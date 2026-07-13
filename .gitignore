@@ -4,3 +4,5 @@ __pycache__
 .venv
 .mypy_cache
 profiles/active
+# секреты его виджетов (API-ключи) — живут только локально
+profiles/*/hypr/scripts/quickshell/calendar/.env
