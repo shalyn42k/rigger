@@ -6,3 +6,5 @@ __pycache__
 profiles/active
 # секреты его виджетов (API-ключи) — живут только локально
 profiles/*/hypr/scripts/quickshell/calendar/.env
+# генерится dotprofile colors из config.jsonc.template
+.config/fastfetch/config.jsonc
