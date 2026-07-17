@@ -4,6 +4,7 @@ __pycache__
 .venv
 .mypy_cache
 profiles/active
+profiles/.last-lua
 # секреты его виджетов (API-ключи) — живут только локально
 profiles/*/hypr/scripts/quickshell/calendar/.env
 # генерится dotprofile colors из config.jsonc.template
