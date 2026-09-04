@@ -130,3 +130,19 @@ function __rig.count(owner)
     local owned = registry[owner]
     return owned and #owned or 0
 end
+
+-- Кто владеет этим биндом.
+--
+-- Нужно извлекателю (bin/rigbinds-dump): он читает набор рига под стабом и
+-- обязан отличать контрактные бинды от риговых — иначе справочник не сможет
+-- сказать, какая комба означает одно и то же во всех ригах.
+--
+-- Линейный поиск: набор рига — около сотни биндов, а зовут отсюда из CLI, а не
+-- с пути загрузки конфига.
+function __rig.owner_of(handle)
+    for owner, owned in pairs(registry) do
+        for i = 1, #owned do
+            if owned[i].handle == handle then return owner end
+        end
+    end
+end

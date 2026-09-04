@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# rigbinds-dump — печатает бинды рига как JSON.
+#
+#   rigbinds-dump <риг>            — набор рига, включая НЕактивный
+#   rigbinds-dump <риг> --verify   — сверить с живым замером (только активный)
+#
+# Зачем не `hyprctl binds`: он показывает только тот риг, в котором сидишь.
+# Набор неактивного нигде не загружен, и прочитать его можно единственным
+# способом — выполнить его точку входа с подменённым `hl`. Метод сверен с живым
+# замером caelestia: 92 из 92 (KEYBINDS.md).
+#
+# Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+set -euo pipefail
+
+DOTFILES="$HOME/dotfiles"
+
+rig="${1:-}"
+[[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
+
+# Отсутствие каталога рига — не повод промолчать: это нарушение контракта, как
+# и отсутствующий каталог из CONTESTED.
+[[ -d "$DOTFILES/profiles/$rig" ]] \
+    || { echo "rigbinds-dump: нет рига '$rig' в $DOTFILES/profiles" >&2; exit 1; }
+
+# Имя рига идёт переменной окружения, а не позиционным аргументом: первый
+# непарный аргумент lua считает ИМЕНЕМ СКРИПТА и пытается его открыть, даже
+# когда чанк уже задан через -e.
+if [[ "${2:-}" == "--verify" ]]; then
+    # Сверять можно только активный риг: hyprctl показывает набор того рига, в
+    # котором сидишь, а не того, о котором спрашивают.
+    active="$(basename "$(readlink -f "$DOTFILES/profiles/active")")"
+    [[ "$active" == "$rig" ]] \
+        || { echo "rigbinds-dump: --verify только для активного рига (сейчас '$active')" >&2; exit 1; }
+
+    # Без exec: он внутри пайплайна заменяет подоболочку, а не сам скрипт, и
+    # выполнение пошло бы дальше — печатать поверх отчёта ещё и весь дамп.
+    set +e
+    hyprctl binds -j | env RIGBINDS_RIG="$rig" lua -e '
+    local home = os.getenv("HOME") .. "/dotfiles/"
+    package.path = home .. "lib/?.lua;" .. package.path
+    local ok, report = require("rigbinds_verify").report(
+        home, os.getenv("RIGBINDS_RIG"), io.read("a"))
+    print(report)
+    os.exit(ok and 0 or 1)
+    '
+    exit $?
+fi
+
+exec env RIGBINDS_RIG="$rig" lua -e '
+local home = os.getenv("HOME") .. "/dotfiles/"
+package.path = home .. "lib/?.lua;" .. package.path
+print(require("rigbinds_dump").build(home, os.getenv("RIGBINDS_RIG")))
+'

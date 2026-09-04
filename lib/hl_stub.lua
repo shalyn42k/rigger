@@ -49,6 +49,26 @@ function M.new()
         end
     end
 
+    -- Как бинд выглядит в колонке «что делает».
+    --
+    -- Диспатчер приходит уже построенным: hl.dsp.exec_cmd("…") вернул заглушку,
+    -- чьё имя вместе с аргументами и есть готовое представление. Ведущее "dsp."
+    -- срезаем — оно одинаково почти у всех и только съедает ширину колонки.
+    local function render_dispatcher(d)
+        if d == nil then return nil end
+        if type(d) == "string" then return d end
+        -- Функцию печатаем без адреса: tostring даёт "function: 0x55…", и адрес
+        -- меняется от запуска к запуску — два прогона на одних и тех же ригах
+        -- дали бы разный JSON, и diff вывода перестал бы что-либо значить.
+        if type(d) == "function" then return "function" end
+        local mt = getmetatable(d)
+        if mt and mt.__tostring then
+            local s = tostring(d):match("^<hl%.(.*)>$") or tostring(d)
+            return (s:gsub("^dsp%.", ""))
+        end
+        return tostring(d)
+    end
+
     function hl.bind(keys, dispatcher, opts)
         local dead = false
         local handle = setmetatable({}, {
@@ -67,6 +87,7 @@ function M.new()
         })
         live[#live + 1] = {
             handle = handle, keys = keys, dispatcher = dispatcher, opts = opts,
+            render = render_dispatcher(dispatcher),
             kill = function() dead = true end,
         }
         return handle
@@ -111,17 +132,42 @@ function M.new()
         ["dsp.workspace"] = true,
     }
 
+    -- Как аргумент вызова попадает в представление. Вложенная заглушка
+    -- печатается своим именем: это не данные, а форма вызова.
+    local function show(v)
+        local t = type(v)
+        if t == "string" then return v end
+        if t == "number" or t == "boolean" then return tostring(v) end
+        if t == "table" then
+            local mt = getmetatable(v)
+            if mt and mt.__tostring then return tostring(v) end
+            local parts = {}
+            for k, item in pairs(v) do
+                parts[#parts + 1] = tostring(k) .. "=" .. show(item)
+            end
+            -- pairs() порядка не даёт, а вывод обязан быть стабильным: иначе
+            -- два прогона извлекателя дадут разный JSON на одних и тех же ригах.
+            table.sort(parts)
+            return "{" .. table.concat(parts, ", ") .. "}"
+        end
+        return "<" .. t .. ">"
+    end
+
     local function auto(name)
         local mt
         local function arith() return auto(name .. "<arith>") end
         mt = {
             __index = function(_, key) return auto(name .. "." .. tostring(key)) end,
-            __call = function()
+            __call = function(_, ...)
                 if NAMESPACES[name] then
                     error(("attempt to call a table value (field '%s')")
                         :format(name:match("[^.]+$") or name), 2)
                 end
-                return auto(name .. "()")
+                local args = {}
+                for i = 1, select("#", ...) do
+                    args[i] = show((select(i, ...)))
+                end
+                return auto(name .. "(" .. table.concat(args, ", ") .. ")")
             end,
             __tostring = function() return "<hl." .. name .. ">" end,
             __add = arith, __sub = arith, __mul = arith, __div = arith,
