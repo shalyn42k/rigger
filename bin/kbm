@@ -6,6 +6,7 @@
 #   kbm diff                        — где риги разъехались
 #   kbm set <действие> <комба>      — сменить контрактную комбу
 #   kbm apply                       — применить контракт к живой сессии
+#   kbm ui                          — открыть поверхность (SUPER + SHIFT + B)
 #
 # Меняет ТОЛЬКО контракт — файл самой свистелки. В риги не пишет: у
 # вендоренного шелла дефолтные бинды лежат в сабмодуле, и `rig-update` затирает
@@ -183,13 +184,29 @@ cmd_apply() {
 }
 
 
+# Поверхность: та же граница «логика/визуал», что у свитчера — QML ест готовый
+# JSON от rigbinds-dump и про lua не знает.
+cmd_ui() {
+    # Абсолютным путём, как это делает dotprofile menu: голый `qs` ловил из PATH
+    # чужую сборку quickshell.
+    [[ -x /usr/bin/qs ]] || { echo "kbm: нет /usr/bin/qs" >&2; exit 1; }
+
+    # Toggle: вторым нажатием комбы окно закрывается, а не открывается второе.
+    if pgrep -f '/usr/bin/qs -c rigkbm' >/dev/null; then
+        pkill -f '/usr/bin/qs -c rigkbm'
+        exit 0
+    fi
+    exec /usr/bin/qs -c rigkbm
+}
+
 case "${1:-}" in
     contract) cmd_contract ;;
     list)     cmd_list "${2:-}" ;;
     diff)     cmd_diff ;;
     set)      cmd_set "${2:-}" "${3:-}" ;;
     apply)    cmd_apply ;;
+    ui)       cmd_ui ;;
     *)
-        echo "usage: kbm contract | list [<риг>] | diff | set <действие> <комба> | apply" >&2
+        echo "usage: kbm contract | list [<риг>] | diff | set <действие> <комба> | apply | ui" >&2
         exit 1 ;;
 esac

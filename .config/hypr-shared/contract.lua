@@ -9,6 +9,10 @@ local M = {}
 -- выход, и файл, который можно испортить, не должен уметь его отобрать.
 M.SWITCHER_KEYS = "SUPER + SHIFT + D"
 
+-- Комба справочника биндов. Здесь по той же причине, что и свитчер: это
+-- поверхность проекта, одинаковая в любом риге, а не действие рига.
+M.KBM_KEYS = "SUPER + SHIFT + B"
+
 -- Нормализация обязана совпадать с lib/combo.lua. Своя, потому что в
 -- композиторе package.path указывает не туда, а тащить туда весь lib ради
 -- сорока строк — лишняя связность.
@@ -76,9 +80,9 @@ function M.read(path)
                 error(("contract %s:%d: комба %q уже занята действием %q")
                     :format(path, n, keys, by_keys[keys]), 2)
             end
-            if keys == M.SWITCHER_KEYS then
+            if keys == M.SWITCHER_KEYS or keys == M.KBM_KEYS then
                 f:close()
-                error(("contract %s:%d: %s — комба свитчера, занимать нельзя")
+                error(("contract %s:%d: %s — комба самой свистелки, занимать нельзя")
                     :format(path, n, keys), 2)
             end
 

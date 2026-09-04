@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Выводит по ригу: name<TAB>engine<TAB>абсолютный-путь-обоев (или пусто)<TAB>role.
+#
+# role — однословная метка из <риг>/role (см. 2026-07-14-fastfetch-rig-design):
+# rigswitch читает её, чтобы transition-анимация опиралась на реальную
+# идентичность рига, а не на выдуманные соответствия.
+#
+# Имён ригов здесь нет и быть не должно. Список берётся из реестра, а где у
+# рига обои — отвечает он сам, исполняемым theme/wallpaper. Раньше на этот
+# вопрос отвечал case по имени рига прямо здесь, и третий риг потребовал бы
+# правки кода свистелки.
+set -u
+source "$HOME/dotfiles/lib/rigs.sh"
+
+while read -r name; do
+    dir="$(rigs_path "$name")" || continue
+
+    engine=hyprlang
+    [[ -f "$dir/hypr/hyprland.lua" ]] && engine=lua
+
+    role="$(cat "$dir/role" 2>/dev/null)"
+
+    # Обои: печатаем только существующий файл. Битый путь в карточке рига
+    # выглядит как «обоев нет», и причину не отличить от «не выставлены».
+    wallpaper=""
+    if [[ -x "$dir/theme/wallpaper" ]]; then
+        p="$("$dir/theme/wallpaper" 2>/dev/null)"
+        [[ -f "$p" ]] && wallpaper="$p"
+    fi
+
+    printf '%s\t%s\t%s\t%s\n' "$name" "$engine" "$wallpaper" "$role"
+done < <(rigs_names)

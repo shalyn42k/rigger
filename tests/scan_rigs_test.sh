@@ -8,7 +8,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCAN="$REPO/.config/quickshell/rigswitch/scan-rigs.sh"
+SCAN="$REPO/src/switch/scan-rigs.sh"
 source "$REPO/lib/rigs.sh"
 
 failed=0

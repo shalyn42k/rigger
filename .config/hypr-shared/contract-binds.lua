@@ -24,6 +24,10 @@
 -- установлена свистелка.
 local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
 package.path = here .. "/?.lua;" .. package.path
+-- Сбрасываем кеш модуля перед загрузкой: package.loaded держит копию с
+-- прошлого применения, и добавленное в contract.lua поле в ней отсутствует —
+-- bind() получил бы nil вместо комбы и уронил всё применение.
+package.loaded["contract"] = nil
 local contract = require("contract")
 
 local dot   = os.getenv("HOME") .. "/.config/hypr-shared/bin/"
@@ -70,6 +74,11 @@ __rig.own("shared", function()
     -- который можно испортить, не должен уметь его отобрать.
     bind(contract.SWITCHER_KEYS, hl.dsp.exec_cmd(dot .. "dotprofile menu"))
     applied[#applied + 1] = contract.SWITCHER_KEYS
+
+    -- Справочник биндов. Тоже поверхность проекта, а не действие рига: она
+    -- одинакова в любом риге и зовётся напрямую, минуя rigdo.
+    bind(contract.KBM_KEYS, hl.dsp.exec_cmd(dot .. "kbm ui"))
+    applied[#applied + 1] = contract.KBM_KEYS
 
     -- Остальное — из contract.conf. Что комба делает, решает риг файлом в
     -- своём actions/; здесь только «какая комба означает какое действие».
