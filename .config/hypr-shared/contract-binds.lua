@@ -20,7 +20,13 @@
 --
 -- То же на свитче: набор нового рига может занять контрактную комбу, поэтому
 -- dotprofile переприменяет контракт после загрузки рига.
-local dot   = os.getenv("HOME") .. "/dotfiles/bin/"
+-- Свой каталог: модуль должен находить соседей независимо от того, куда
+-- установлена свистелка.
+local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
+package.path = here .. "/?.lua;" .. package.path
+local contract = require("contract")
+
+local dot   = os.getenv("HOME") .. "/.config/hypr-shared/bin/"
 local rigdo = dot .. "rigdo "
 
 -- Снять комбу, затем повесить свою: иначе бинд рига продолжит срабатывать
@@ -30,22 +36,39 @@ local function bind(keys, dispatcher, opts)
     return hl.bind(keys, dispatcher, opts)
 end
 
-__rig.own("shared", function()
-    -- Сам свитчер.
-    bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(dot .. "dotprofile menu"))
+-- Комбы, которые контракт занял в этот раз, пишем в state: сменив комбу
+-- действия, надо снять ПРЕЖНЮЮ, а она известна только по прошлому применению.
+-- Само снятие делает bin/kbm apply отдельными вызовами: изнутри этого dofile
+-- снятие устаревшей комбы молча не срабатывало, а снаружи результат виден.
+local applied_file = (os.getenv("XDG_STATE_HOME")
+    or (os.getenv("HOME") .. "/.local/state")) .. "/rigswitch/contract-applied"
 
-    -- Действия, которые у каждого рига свои, но комба общая.
-    bind("SHIFT + TAB",       hl.dsp.exec_cmd(rigdo .. "launcher"))
-    bind("SUPER + M",         hl.dsp.exec_cmd(rigdo .. "shell"))
-    bind("SUPER + Y",         hl.dsp.exec_cmd(rigdo .. "wallpaper"))
-    bind("SUPER + SHIFT + O", hl.dsp.exec_cmd(rigdo .. "settings"))
-    bind("SUPER + SHIFT + S", hl.dsp.exec_cmd(rigdo .. "screenshot"))
-    bind("SUPER + grave",     hl.dsp.exec_cmd(rigdo .. "clipboard"))
-    bind("SUPER + F1",        hl.dsp.exec_cmd(rigdo .. "lock"), { locked = true })
-    bind("SUPER + B",         hl.dsp.exec_cmd(rigdo .. "battery"))
-    bind("SUPER + N",         hl.dsp.exec_cmd(rigdo .. "network"))
-    bind("SUPER + H",         hl.dsp.exec_cmd(rigdo .. "guide"))
-    bind("SUPER + ALT + M",   hl.dsp.exec_cmd(rigdo .. "music"))
-    bind("SUPER + ALT + S",   hl.dsp.exec_cmd(rigdo .. "calendar"))
-    bind("SUPER + ALT + P",   hl.dsp.exec_cmd(rigdo .. "movies"))
+local function remember(keys)
+    os.execute("mkdir -p '" .. applied_file:gsub("/[^/]+$", "") .. "'")
+    local f = io.open(applied_file, "w")
+    if not f then return end
+    f:write(table.concat(keys, "\n"), "\n")
+    f:close()
+end
+
+-- Читаем и проверяем ДО того, как что-либо вешать: упади разбор на середине —
+-- и сессия осталась бы с половиной контракта.
+local entries = contract.read()
+
+__rig.own("shared", function()
+    local applied = {}
+
+    -- Сам свитчер. В данных его НЕТ намеренно: это аварийный выход, и файл,
+    -- который можно испортить, не должен уметь его отобрать.
+    bind(contract.SWITCHER_KEYS, hl.dsp.exec_cmd(dot .. "dotprofile menu"))
+    applied[#applied + 1] = contract.SWITCHER_KEYS
+
+    -- Остальное — из contract.conf. Что комба делает, решает риг файлом в
+    -- своём actions/; здесь только «какая комба означает какое действие».
+    for _, entry in ipairs(entries) do
+        bind(entry.keys, hl.dsp.exec_cmd(rigdo .. entry.action), entry.opts)
+        applied[#applied + 1] = entry.keys
+    end
+
+    remember(applied)
 end)
