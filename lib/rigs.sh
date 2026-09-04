@@ -34,3 +34,26 @@ rigs_path() {
 rigs_names() {
     awk '/^[[:space:]]*#/ { next } NF >= 2 { print $1 }' "$(rigs_config)"
 }
+
+# Симлинк на активный риг.
+#
+# Это не «ещё один путь к ригам», а точка опоры всей раскладки: ~/.config/hypr,
+# gtk-4.0, qt6ct и matugen — симлинки ВНУТРЬ него. Поэтому он обязан оставаться
+# одним стабильным путём, даже когда риги разъедутся по своим репозиториям, и
+# определён ровно здесь — чтобы переезд был правкой одной строки.
+rigs_active_link() {
+    echo "${RIGS_ACTIVE_LINK:-$HOME/dotfiles/profiles/active}"
+}
+
+# Имя активного рига, либо пустая строка и ненулевой код.
+rigs_active() {
+    local link
+    link="$(rigs_active_link)"
+    [[ -L "$link" ]] || return 1
+    basename "$(readlink -f "$link")"
+}
+
+# Каталог состояния свистелки: что она помнит между запусками.
+rigs_state_dir() {
+    echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigswitch"
+}

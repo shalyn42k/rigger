@@ -3,8 +3,14 @@
 set -euo pipefail
 
 DOTFILES="$HOME/dotfiles"
-PROFILES="$DOTFILES/profiles"
-ACTIVE="$PROFILES/active"
+source "$DOTFILES/lib/rigs.sh"
+
+# Где лежит риг, знает только реестр (rigs.conf). Здесь — ни одного пути к
+# каталогу рига, иначе переезд рига в свой репозиторий превращается в поиск по
+# коду.
+rig_dir() { rigs_path "$1"; }
+
+ACTIVE="$(rigs_active_link)"
 CONTESTED=(hypr gtk-3.0 gtk-4.0 qt5ct qt6ct matugen)
 # OPTIONAL_LINKS — каталоги, которые есть НЕ у всех ригов. Формат
 # «источник-в-профиле:цель-в-.config». ensure_links ставит симлинк, если у
@@ -22,8 +28,10 @@ usage() {
 
 current() { [[ -L "$ACTIVE" ]] && basename "$(readlink -f "$ACTIVE")"; }
 
+# Список ригов — из реестра, а не перебором каталога. Перебор означал бы, что
+# риг обязан лежать внутри проекта.
 list_profiles() {
-    find "$PROFILES" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
+    rigs_names
 }
 
 ensure_links() {
@@ -33,14 +41,14 @@ ensure_links() {
         # безусловно: если каталога у рига нет, в ~/.config оставался битый
         # симлинк, и всё, что туда пишет, тихо падало. Так у end4 пропала
         # GTK4-тема целиком — его matugen рендерил gtk.css в никуда.
-        if [[ ! -d "$PROFILES/active/$d" ]]; then
+        if [[ ! -d "$ACTIVE/$d" ]]; then
             missing+=("$d")
             continue
         fi
         # реальный каталог (не наш симлинк) — снести, иначе ln положит симлинк
         # ВНУТРЬ (напр. ~/.config/matugen/matugen). matugen/end4 сюда попадали.
         [[ -e "$HOME/.config/$d" && ! -L "$HOME/.config/$d" ]] && rm -rf "$HOME/.config/${d:?}"
-        ln -sfn "$PROFILES/active/$d" "$HOME/.config/$d"
+        ln -sfn "$ACTIVE/$d" "$HOME/.config/$d"
     done
     if (( ${#missing[@]} )); then
         echo "ensure_links: у рига '$(current)' нет обязательных каталогов: ${missing[*]}" >&2
@@ -50,7 +58,7 @@ ensure_links() {
     local pair src dst target link
     for pair in "${OPTIONAL_LINKS[@]}"; do
         src="${pair%%:*}"; dst="${pair##*:}"
-        target="$PROFILES/active/$src"
+        target="$ACTIVE/$src"
         link="$HOME/.config/$dst"
         if [[ -d "$target" ]]; then
             mkdir -p "$(dirname "$link")"
@@ -84,8 +92,8 @@ apply_rig_colors() {
     # переставала зависеть от рига. Риг со своей схемой (caelestia) скрипт
     # пропускает сам.
     "$DOTFILES/bin/rig-theme" "$name" 2>/dev/null || true
-    local cconf="$PROFILES/$name/hypr/colors.conf"
-    local clua="$PROFILES/$name/hypr/scheme/current.lua"
+    local cconf="$(rig_dir "$name")/hypr/colors.conf"
+    local clua="$(rig_dir "$name")/hypr/scheme/current.lua"
     if [[ -f "$cconf" ]]; then
         active="$(awk -F' = ' '/^\$active_border/{print $2}' "$cconf")"
         inactive="$(awk -F' = ' '/^\$inactive_border/{print $2}' "$cconf")"
@@ -115,7 +123,7 @@ apply_rig_colors() {
         local r=$((16#${hex:0:2})) g=$((16#${hex:2:2})) b=$((16#${hex:4:2}))
         # два прохода: сниппет рига вставляется первым (текст из r-файла не
         # проходит через s-команды того же sed), акцент красит и сниппет
-        sed -e "/{{RIG_MODULES}}/r $PROFILES/$name/fastfetch.modules" \
+        sed -e "/{{RIG_MODULES}}/r $(rig_dir "$name")/fastfetch.modules" \
             -e "/{{RIG_MODULES}}/d" "$tmpl" \
             | sed "s/{{ACCENT}}/38;2;$r;$g;$b/g" \
             > "$DOTFILES/.config/fastfetch/config.jsonc"
@@ -127,7 +135,7 @@ apply_rig_colors() {
     # только один захардкоженный риг, из-за чего у остальных тема молча
     # падала на дефолт caelestia.
     local dsrc="$HOME/.cache/matugen/discord-$name.theme.css"
-    [[ -f "$dsrc" ]] || dsrc="$PROFILES/caelestia/discord.theme.css"
+    [[ -f "$dsrc" ]] || dsrc="$(rig_dir caelestia)/discord.theme.css"
     if [[ -f "$dsrc" ]]; then
         local client
         for client in vesktop equibop Vencord; do
@@ -138,7 +146,7 @@ apply_rig_colors() {
     # Obsidian: CSS-сниппет rig-theme в вольте, контент по ригу (как Discord)
     local vault="$HOME/Documents/Obsidian Vault/Shalyn_Vault"
     local osrc="$HOME/.cache/matugen/obsidian-$name.css"
-    [[ -f "$osrc" ]] || osrc="$PROFILES/caelestia/obsidian.css"
+    [[ -f "$osrc" ]] || osrc="$(rig_dir caelestia)/obsidian.css"
     if [[ -d "$vault/.obsidian" && -f "$osrc" ]]; then
         mkdir -p "$vault/.obsidian/snippets"
         cp "$osrc" "$vault/.obsidian/snippets/rig-theme.css"
@@ -148,7 +156,7 @@ apply_rig_colors() {
     # форсим перепарс каскада переключением темы туда-обратно (краткий блик
     # Adwaita, зато цвета применяются без рестарта приложений).
     local gtheme
-    gtheme="$(awk -F= '/^gtk-theme-name/{print $2}' "$PROFILES/$name/gtk-3.0/settings.ini" 2>/dev/null)"
+    gtheme="$(awk -F= '/^gtk-theme-name/{print $2}' "$(rig_dir "$name")/gtk-3.0/settings.ini" 2>/dev/null)"
     if [[ -n "$gtheme" ]] && command -v gsettings >/dev/null; then
         gsettings set org.gnome.desktop.interface gtk-theme Adwaita 2>/dev/null || true
         sleep 0.2
@@ -162,14 +170,17 @@ hypr_provider() {
 
 # Движок конфига рига: lua если есть hyprland.lua, иначе hyprlang.
 rig_engine() {
-    [[ -f "$PROFILES/$1/hypr/hyprland.lua" ]] && echo lua || echo hyprlang
+    [[ -f "$(rig_dir "$1")/hypr/hyprland.lua" ]] && echo lua || echo hyprlang
 }
 
 # Запомнить последний lua-риг — читает legacy-запись hyprland-lua
 # (start-hyprland-profile --lua). Единая запись hyprland-rig берёт риг из
 # profiles/active и в этом файле не нуждается.
 write_last_lua() {
-    [[ "$(rig_engine "$1")" == lua ]] && echo "$1" > "$PROFILES/.last-lua" || true
+    # Состояние свистелки живёт в state-каталоге, а не среди ригов: каталог
+    # profiles/ исчезнет, когда риги разъедутся по своим репозиториям.
+    mkdir -p "$(rigs_state_dir)"
+    [[ "$(rig_engine "$1")" == lua ]] && echo "$1" > "$(rigs_state_dir)/last-lua" || true
 }
 
 # Кросс-движковый переход невозможен в живой сессии (Hyprland фиксирует
@@ -209,13 +220,13 @@ trigger_relogin() {
 # в который зашёл: вкладки, гапсы и скругления не менялись вовсе.
 apply_rig_settings() {
     local name="$1"
-    local chunk="$PROFILES/$name/settings-runtime.lua"
+    local chunk="$(rig_dir "$name")/settings-runtime.lua"
     [[ -f "$chunk" ]] && hyprctl eval "dofile('$chunk')" >/dev/null || true
 }
 
 apply_rig_animations() {
     local name="$1"
-    local chunk="$PROFILES/$name/animations-runtime.lua"
+    local chunk="$(rig_dir "$name")/animations-runtime.lua"
     [[ -f "$chunk" ]] && hyprctl eval "dofile('$chunk')" >/dev/null || true
 }
 
@@ -238,9 +249,9 @@ apply_rig_binds() {
     # разные риги кладут их под hypr/hyprland или hypr/custom, serpantinum —
     # одним файлом hypr/overrides.lua. Рига без нужного файла просто не имеет —
     # [[ -f ]] отсеивает недостающее, дублировать список под каждый риг не надо.
-    for f in "$PROFILES/$new/hypr/hyprland/keybinds.lua" \
-             "$PROFILES/$new/hypr/custom/keybinds.lua" \
-             "$PROFILES/$new/hypr/overrides.lua"; do
+    for f in "$(rig_dir "$new")/hypr/hyprland/keybinds.lua" \
+             "$(rig_dir "$new")/hypr/custom/keybinds.lua" \
+             "$(rig_dir "$new")/hypr/overrides.lua"; do
         [[ -f "$f" ]] && files+=("$f")
     done
     (( ${#files[@]} )) || { echo "apply_rig_binds: у рига '$new' нет файлов биндов" >&2; return 1; }
@@ -289,7 +300,7 @@ apply_rig_binds() {
 # целят классы уже закрытого чужого шелла. Идеально чисто — на релогине.
 apply_rig_rules() {
     local name="$1"
-    local chunk="$PROFILES/$name/rules-runtime.lua"
+    local chunk="$(rig_dir "$name")/rules-runtime.lua"
     [[ -f "$chunk" ]] && hyprctl eval "dofile('$chunk')" >/dev/null || true
 }
 
@@ -348,7 +359,7 @@ stage() {
 cmd_switch() {
     local name="${1:-}"; [[ -n "$name" ]] || usage
     local links_only="${2:-}"
-    [[ -d "$PROFILES/$name" ]] || { echo "no such profile: $name" >&2; exit 1; }
+    [[ -d $(rig_dir "$name") ]] || { echo "no such profile: $name" >&2; exit 1; }
     local old; old="$(current || true)"
 
     ln -sfn "$name" "$ACTIVE"
@@ -419,11 +430,11 @@ cmd_switch() {
 # Шелл и демоны рига: погасить старый, поднять новый.
 swap_session_daemons() {
     local old="$1" new="$2"
-    if [[ -n "$old" && -x "$PROFILES/$old/session.sh" ]]; then
-        "$PROFILES/$old/session.sh" stop || true
+    if [[ -n "$old" && -x "$(rig_dir "$old")/session.sh" ]]; then
+        "$(rig_dir "$old")/session.sh" stop || true
     fi
-    [[ -x "$PROFILES/$new/session.sh" ]] || return 0
-    "$PROFILES/$new/session.sh" start
+    [[ -x "$(rig_dir "$new")/session.sh" ]] || return 0
+    "$(rig_dir "$new")/session.sh" start
 }
 
 cmd_menu() {
@@ -455,14 +466,14 @@ cmd_doctor() {
     for rig in $(list_profiles); do
         local missing=()
         for d in "${CONTESTED[@]}"; do
-            [[ -d "$PROFILES/$rig/$d" ]] || missing+=("$d")
+            [[ -d "$(rig_dir "$rig")/$d" ]] || missing+=("$d")
         done
         # lua-риг без прелюдии реестра — значит его hypr/hyprland.lua подменили
         # (так и случилось 2026-09-03: поверх легла голая копия конфига
         # апстрима). Внешне это выглядит как «бинды не мои»: набор рига и
         # контракт §2 просто не грузятся, а Hyprland про это молчит, потому
         # что подменённый файл сам по себе валиден.
-        local entry="$PROFILES/$rig/hypr/hyprland.lua"
+        local entry="$(rig_dir "$rig")/hypr/hyprland.lua"
         if [[ -f "$entry" ]] && ! grep -q "hypr-shared/rigbinds.lua" "$entry"; then
             printf '%-10s hypr/hyprland.lua БЕЗ прелюдии реестра — набор биндов рига не загрузится\n' "$rig"
             printf '           восстановить: git checkout -- profiles/%s/hypr/hyprland.lua\n' "$rig"
@@ -518,7 +529,7 @@ restore() {
             rm -rf "$HOME/.config/${d:?}" 2>/dev/null || true
         fi
         if [[ ! -e "$HOME/.config/$d" || -L "$HOME/.config/$d" ]]; then
-            ln -sfn "$PROFILES/active/$d" "$HOME/.config/$d" || true
+            ln -sfn "$ACTIVE/$d" "$HOME/.config/$d" || true
         else
             echo "warning: не смог восстановить ~/.config/$d — убери каталог руками и запусти: dotprofile switch $UPDATE_PREV --links-only" >&2
         fi
@@ -527,7 +538,7 @@ restore() {
 
 cmd_update() {
     local name="${1:-}"; [[ -n "$name" ]] || usage
-    [[ -d "$PROFILES/$name" ]] || { echo "no such profile: $name" >&2; exit 1; }
+    [[ -d $(rig_dir "$name") ]] || { echo "no such profile: $name" >&2; exit 1; }
     UPDATE_PREV="$(current || echo caelestia)"
 
     trap restore EXIT INT TERM
@@ -535,17 +546,17 @@ cmd_update() {
     ln -sfn "$name" "$ACTIVE"
     for d in "${CONTESTED[@]}"; do
         rm -rf "$HOME/.config/${d:?}"
-        cp -a "$PROFILES/$name/$d" "$HOME/.config/$d"
+        cp -a "$(rig_dir "$name")/$d" "$HOME/.config/$d"
     done
     echo ">>> Каталоги материализованы. Запусти installer профиля '$name'."
     echo ">>> Enter когда installer закончит (или Ctrl+C для отмены):"
     read -r
 
     for d in "${CONTESTED[@]}"; do
-        rm -rf "$PROFILES/$name/${d:?}.new"
-        cp -a "$HOME/.config/$d" "$PROFILES/$name/$d.new"
-        rm -rf "$PROFILES/$name/${d:?}"
-        mv "$PROFILES/$name/$d.new" "$PROFILES/$name/$d"
+        rm -rf "$(rig_dir "$name")/${d:?}.new"
+        cp -a "$HOME/.config/$d" "$(rig_dir "$name")/$d.new"
+        rm -rf "$(rig_dir "$name")/${d:?}"
+        mv "$(rig_dir "$name")/$d.new" "$(rig_dir "$name")/$d"
     done
 
     trap - EXIT INT TERM
@@ -553,8 +564,8 @@ cmd_update() {
 
     # Пост-обработка снапшота (например, вернуть source-строки, которые
     # затирает installer профиля)
-    if [[ -x "$PROFILES/$name/post-update.sh" ]]; then
-        "$PROFILES/$name/post-update.sh" || echo "warning: post-update.sh завершился с ошибкой" >&2
+    if [[ -x "$(rig_dir "$name")/post-update.sh" ]]; then
+        "$(rig_dir "$name")/post-update.sh" || echo "warning: post-update.sh завершился с ошибкой" >&2
     fi
     echo "profile '$name' updated; active: $UPDATE_PREV"
 }
