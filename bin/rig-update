@@ -19,6 +19,49 @@ set -euo pipefail
 DOTFILES="$HOME/dotfiles"
 PROFILES="$DOTFILES/profiles"
 
+# Шелл узнаёт свою версию не из git, а из $XDG_STATE_HOME/<риг>/version —
+# строки <РИГ>_VERSION=. Пишет её ИХ инсталлер, которого мы не запускаем.
+# Пока файла нет, и сам шелл, и его scripts/updater.py берут вшитый дефолт
+# «2.0.0»: 2026-09-04 риг стоял на v2.1.0, а гайд показывал 2.0 и вечно
+# предлагал обновиться на то, что уже установлено. Забрав шелл в вендоринг, мы
+# забрали и обязанность писать этот файл.
+sync_version_state() {
+    local rig="$1" shell_dir="$2"
+
+    local version_file
+    for version_file in "$shell_dir/version.txt" "$shell_dir/src/version.txt"; do
+        [[ -f "$version_file" ]] && break
+        version_file=""
+    done
+    # Нет version.txt — у рига нет такой версии, и придумывать её не наше дело.
+    [[ -n "$version_file" ]] || return 0
+
+    local version
+    version="$(tr -d '[:space:]' < "$version_file")"
+    [[ -n "$version" ]] || return 0
+
+    local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/$rig"
+    local state_file="$state_dir/version"
+    local key="${rig^^}_VERSION"
+
+    mkdir -p "$state_dir"
+    if [[ -f "$state_file" ]] && grep -q "^$key=" "$state_file"; then
+        # Правим строку, а не переписываем файл: рядом лежат TELEMETRY_ID и
+        # ENABLE_TELEMETRY того же инсталлера. Затереть их — выдать новый
+        # телеметрийный id и включить отправку, от которой отписались.
+        sed -i "s|^$key=.*|$key=$version|" "$state_file"
+    else
+        echo "$key=$version" >> "$state_file"
+    fi
+    echo "версия в state: $key=$version"
+}
+
+# tests/rig_version_state_test.sh подгружает функции выше через source. Ниже
+# начинается работа, которой в тесте быть не должно.
+if [[ -n "${RIG_UPDATE_SOURCE_ONLY:-}" ]]; then
+    return 0
+fi
+
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rig-update <риг> [ref|--check]" >&2; exit 1; }
 shell_dir="$PROFILES/$rig/shell"
@@ -35,6 +78,12 @@ resolved="$(git -C "$shell_dir" rev-parse "$target")"
 
 if [[ "$current" == "$resolved" ]]; then
     echo "уже на $(git -C "$shell_dir" log --oneline -1 "$resolved")"
+    # Пин может стоять правильно, а state-файл отставать: до 2026-09-04 его не
+    # писал никто. Поэтому синхронизируем и на «обновлять нечего» — иначе такую
+    # установку не вылечить, она уже на свежем коммите.
+    if ! $check_only; then
+        sync_version_state "$rig" "$shell_dir"
+    fi
     exit 0
 fi
 
@@ -124,6 +173,9 @@ if [[ -n "$danger" ]]; then
     echo "    git -C $shell_dir diff > $PROFILES/$rig/patches/0001-disarm-update-button.patch" >&2
     exit 1
 fi
+
+echo
+sync_version_state "$rig" "$shell_dir"
 
 # Шелл держит QML в памяти: без перезапуска обновление визуально «не приехало»,
 # а свежий патч кнопки не действует.
