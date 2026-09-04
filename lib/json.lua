@@ -5,6 +5,13 @@
 -- намеренно: JSON здесь — граница наружу, читать его в проекте некому.
 local M = {}
 
+-- Явный null.
+--
+-- В lua поле со значением nil — это отсутствующее поле, так что «ошибки не
+-- было» нечем отличить от «поле забыли положить». Потребителю разница важна:
+-- пропавший ключ partial читается как неполный вывод.
+M.null = setmetatable({}, { __tostring = function() return "null" end })
+
 local ESCAPES = {
     ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f",
     ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t",
@@ -34,6 +41,7 @@ function M.encode(v)
     if t == "boolean" then return tostring(v) end
     if t == "number" then return tostring(v) end
     if t == "string" then return quote(v) end
+    if v == M.null then return "null" end
     if t ~= "table" then
         error("json: нечего кодировать из типа " .. t, 2)
     end

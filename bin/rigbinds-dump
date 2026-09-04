@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# rigbinds-dump — печатает бинды рига как JSON.
+#
+#   rigbinds-dump <риг>          — набор рига, включая НЕактивный
+#
+# Зачем не `hyprctl binds`: он показывает только тот риг, в котором сидишь.
+# Набор неактивного нигде не загружен, и прочитать его можно единственным
+# способом — выполнить его точку входа с подменённым `hl`. Метод сверен с живым
+# замером caelestia: 92 из 92 (KEYBINDS.md).
+#
+# Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+set -euo pipefail
+
+DOTFILES="$HOME/dotfiles"
+
+rig="${1:-}"
+[[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
+
+# Отсутствие каталога рига — не повод промолчать: это нарушение контракта, как
+# и отсутствующий каталог из CONTESTED.
+[[ -d "$DOTFILES/profiles/$rig" ]] \
+    || { echo "rigbinds-dump: нет рига '$rig' в $DOTFILES/profiles" >&2; exit 1; }
+
+# Имя рига идёт переменной окружения, а не позиционным аргументом: первый
+# непарный аргумент lua считает ИМЕНЕМ СКРИПТА и пытается его открыть, даже
+# когда чанк уже задан через -e.
+exec env RIGBINDS_RIG="$rig" lua -e '
+local home = os.getenv("HOME") .. "/dotfiles/"
+package.path = home .. "lib/?.lua;" .. package.path
+print(require("rigbinds_dump").build(home, os.getenv("RIGBINDS_RIG")))
+'
