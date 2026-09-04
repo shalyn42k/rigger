@@ -57,6 +57,10 @@ function M.new()
     local function render_dispatcher(d)
         if d == nil then return nil end
         if type(d) == "string" then return d end
+        -- Функцию печатаем без адреса: tostring даёт "function: 0x55…", и адрес
+        -- меняется от запуска к запуску — два прогона на одних и тех же ригах
+        -- дали бы разный JSON, и diff вывода перестал бы что-либо значить.
+        if type(d) == "function" then return "function" end
         local mt = getmetatable(d)
         if mt and mt.__tostring then
             local s = tostring(d):match("^<hl%.(.*)>$") or tostring(d)

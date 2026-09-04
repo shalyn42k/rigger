@@ -55,6 +55,15 @@ it("таблица опций разворачивается в ключ=зна�
     eq(live[1].render, "exec_cmd(wofi, {flags=drun})", "render")
 end)
 
+it("диспатчер-функция рендерится без адреса", function()
+    -- tostring(function) даёт "function: 0x55…", и адрес меняется от запуска к
+    -- запуску: два прогона извлекателя на одних и тех же ригах давали бы разный
+    -- JSON, а diff вывода переставал быть пригодным для сверки.
+    local hl, live = hl_stub.new()
+    hl.bind("SUPER + G", function() end)
+    eq(live[1].render, "function", "render")
+end)
+
 it("namespace по-прежнему вызвать нельзя", function()
     local hl = hl_stub.new()
     local ok, err = pcall(function() return hl.dsp.workspace("3") end)
