@@ -6,8 +6,8 @@
 -- биндах. Здесь — та же механика на том, что реально лежит в профилях: набор
 -- обязан загрузиться целиком, попасть в реестр под своим владельцем и не
 -- содержать двух записей на одну комбу.
-package.path = "./?.lua;" .. package.path
-local hl_stub = require("support.hl_stub")
+package.path = "../lib/?.lua;./?.lua;" .. package.path
+local hl_stub = require("hl_stub")
 
 local passed, failed = 0, 0
 local function it(name, fn)

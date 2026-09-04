@@ -11,8 +11,8 @@
 -- другого, КРОМЕ комбо, явно перечисленных ниже как уникальные. Список
 -- уникальных — это и есть место, где расхождение разрешается сознательно.
 -- Добавил риговую фичу — впиши её сюда, и тест снова зелёный.
-package.path = "./?.lua;" .. package.path
-local hl_stub = require("support.hl_stub")
+package.path = "../lib/?.lua;./?.lua;" .. package.path
+local hl_stub = require("hl_stub")
 
 local passed, failed = 0, 0
 local function it(name, fn)

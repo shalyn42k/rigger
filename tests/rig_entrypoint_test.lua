@@ -11,8 +11,8 @@
 -- Сессия 2026-09-02 закончилась двумя падениями композитора именно потому, что
 -- проверки шли на живом десктопе. Этот файл — попытка перенести всё, что можно,
 -- на стол.
-package.path = "./?.lua;" .. package.path
-local hl_stub = require("support.hl_stub")
+package.path = "../lib/?.lua;./?.lua;" .. package.path
+local hl_stub = require("hl_stub")
 
 local passed, failed = 0, 0
 local function it(name, fn)

@@ -1,7 +1,7 @@
 -- Тесты реестра владения биндами (.config/hypr-shared/rigbinds.lua).
 -- Спека: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
-package.path = "./?.lua;" .. package.path
-local hl_stub = require("support.hl_stub")
+package.path = "../lib/?.lua;./?.lua;" .. package.path
+local hl_stub = require("hl_stub")
 
 local passed, failed = 0, 0
 local function it(name, fn)
