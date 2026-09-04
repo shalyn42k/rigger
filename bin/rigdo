@@ -12,6 +12,31 @@ SERP="$HOME/dotfiles/profiles/serpantinum/shell/bin/serpantinum"
 
 hint() { notify-send -u low "rigdo" "$1"; }
 
+# Комба, которой риг покрывает действие, когда контрактной у него нет.
+#
+# Раньше комба была вписана в текст подсказки литералом. Ветки case, где эти
+# литералы живут, удаляет шаг 1 контракта — файл profiles/<риг>/twins их
+# переживёт. Тот же файл читает bin/rigbinds-dump: два источника правды на
+# вопрос «чем этот риг покрывает действие» разошлись бы.
+#
+# Действие не объявлено или файла нет — пустая строка. Выдуманная комба хуже
+# молчания: подсказка, отсылающая не туда, стоит дороже её отсутствия.
+twin_hint() {
+    local rig="$1" action="$2"
+    local f="$HOME/dotfiles/profiles/$rig/twins"
+    [[ -f "$f" ]] || return 0
+    awk -v want="$action" '
+        /^[[:space:]]*#/ { next }
+        $1 == want { $1 = ""; sub(/^[[:space:]]+/, ""); print; exit }
+    ' "$f"
+}
+
+# tests/rigdo_hint_test.sh подгружает функции выше через source; ниже начинается
+# работа, которой в тесте быть не должно.
+if [[ -n "${RIGDO_SOURCE_ONLY:-}" ]]; then
+    return 0
+fi
+
 # global-диспатчер caelestia-шелла. Все риги теперь на lua-провайдере, поэтому
 # проверка движка ушла — при hyprlang-риге здесь был второй синтаксис.
 hypr_global() { hyprctl dispatch "hl.dsp.global(\"$1\")"; }
@@ -22,7 +47,7 @@ case "${1:-}" in
         else caelestia shell drawers toggle launcher; fi ;;
     wallpaper)
         if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle wallpaper
-        else hint "wallpaper picker: caelestia uses its own scheme, see SUPER+SHIFT+N"; fi ;;
+        else hint "wallpaper picker: caelestia uses its own scheme, see $(twin_hint caelestia wallpaper)"; fi ;;
     settings)
         # в serpantinum отдельного таргета "settings" нет: qs_manager.sh отдаёт
         # только "guide" — тот же экран (WindowRegistry.js: id "guide", name "Settings")
@@ -30,7 +55,7 @@ case "${1:-}" in
         else hint "no settings panel in caelestia"; fi ;;
     music)
         if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle music
-        else hint "no music widget in caelestia (feishin: SUPER+Z)"; fi ;;
+        else hint "no music widget in caelestia (feishin: $(twin_hint caelestia music))"; fi ;;
     calendar)
         if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle calendar
         else hint "no calendar widget in caelestia"; fi ;;
@@ -62,6 +87,6 @@ case "${1:-}" in
         else hint "no network widget in caelestia"; fi ;;
     guide)
         if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle guide
-        else hint "no guide in caelestia (keybinds: SUPER+T)"; fi ;;
+        else hint "no guide in caelestia (keybinds: $(twin_hint caelestia guide))"; fi ;;
     *) echo "usage: rigdo launcher|wallpaper|settings|music|calendar|movies|clipboard|screenshot|lock|shell|battery|network|guide" >&2; exit 1 ;;
 esac
