@@ -7,6 +7,8 @@
 # и на свитче её не надо переставлять — меняется только результат.
 set -u
 
+source "$HOME/dotfiles/lib/rigs.sh"
+
 ACTIVE="$(basename "$(readlink -f "$HOME/dotfiles/profiles/active")" 2>/dev/null || echo caelestia)"
 SERP="$HOME/dotfiles/profiles/serpantinum/shell/bin/serpantinum"
 
@@ -23,7 +25,9 @@ hint() { notify-send -u low "rigdo" "$1"; }
 # молчания: подсказка, отсылающая не туда, стоит дороже её отсутствия.
 twin_hint() {
     local rig="$1" action="$2"
-    local f="$HOME/dotfiles/profiles/$rig/twins"
+    local dir
+    dir="$(rigs_path "$rig")" || return 0
+    local f="$dir/twins"
     [[ -f "$f" ]] || return 0
     awk -v want="$action" '
         /^[[:space:]]*#/ { next }

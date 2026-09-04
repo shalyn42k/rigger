@@ -3,6 +3,7 @@
 -- Отдельным файлом, а не строкой в `lua -e`: это тридцать строк логики
 -- сопоставления действий, и внутри кавычек bash их не прочитать.
 local rigload = require("rigload")
+local rigs    = require("rigs")
 local twins   = require("twins")
 local combo   = require("combo")
 local json    = require("json")
@@ -17,9 +18,9 @@ local CONTRACT = {
     network = true, guide = true, music = true, calendar = true, movies = true,
 }
 
-function M.build(repo, rig)
-    local declared = twins.read(repo .. "profiles/" .. rig .. "/twins")
-    local binds, partial = rigload.load(repo, rig)
+function M.build(rig)
+    local declared = twins.read(rigs.path(rig) .. "/twins")
+    local binds, partial = rigload.load(rig)
 
     local out = {}
     for _, b in ipairs(binds) do
