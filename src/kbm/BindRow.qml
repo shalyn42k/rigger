@@ -22,13 +22,12 @@ Rectangle {
     readonly property bool partial: bind.mark === "·"
     readonly property bool rebindable: bind.rebindable === true
     property bool selected: false
-    readonly property bool capturing: rebindable && Rebind.capturing === bind.action
+
 
     width: 300
     height: content.implicitHeight + 18
     radius: (hovered || selected) ? Tokens.radRow : Tokens.radLarge
-    color: capturing ? Tokens.c.primary
-         : (hovered || selected) ? Tokens.c.secondaryContainer
+    color: (hovered || selected) ? Tokens.c.secondaryContainer
                                  : Tokens.c.surfaceContainer
     border.width: (diverged || selected) ? 1.5 : 1
     border.color: (selected || diverged) ? Tokens.c.primary : Tokens.c.outlineVariant
@@ -58,10 +57,8 @@ Rectangle {
                 id: keysText
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                // Во время захвата строка сама говорит, чего от неё ждут.
-                text: row.capturing ? "press a key…" : row.bind.keys
-                color: row.capturing ? Tokens.c.surface
-                     : (row.hovered || row.selected) ? Tokens.c.onSecondaryContainer
+                text: row.bind.keys
+                color: (row.hovered || row.selected) ? Tokens.c.onSecondaryContainer
                                                      : Tokens.c.onSurface
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
@@ -97,7 +94,7 @@ Rectangle {
                 anchors.right: dot.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                visible: row.selected && row.rebindable && !row.capturing
+                visible: row.selected && row.rebindable
                 text: "click to rebind"
                 color: Tokens.c.onSecondaryContainer
                 font.pixelSize: 11

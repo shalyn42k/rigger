@@ -18,6 +18,15 @@ ShellRoot {
     property string query: ""
     property bool onlyDivergent: false
     property int selected: 0
+    // Пусто — список; иначе перебиндиваем это действие клавиатурой.
+    property string picking: ""
+
+    // Занятые комбы для картинки клавиатуры: нормализованная комба -> строка.
+    readonly property var takenByCombo: {
+        const out = ({});
+        for (const r of Binds.rows) out[r.keys] = r;
+        return out;
+    }
 
     readonly property var rigNames: {
         const out = [];
@@ -188,7 +197,8 @@ ShellRoot {
                         // Захват комбы перехватывает ВСЁ, включая Esc и
                         // стрелки: иначе перебиндить на них было бы нельзя.
                         Keys.onPressed: event => {
-                            if (Rebind.handleKey(event)) {
+                            if (root.picking !== "" && event.key === Qt.Key_Escape) {
+                                root.picking = "";
                                 event.accepted = true;
                                 return;
                             }
@@ -213,7 +223,7 @@ ShellRoot {
                                 const rowsNow = Binds.rows.filter(root.matches);
                                 const bind = rowsNow[root.selected];
                                 if (bind && bind.rebindable)
-                                    Rebind.start(bind.action);
+                                    root.picking = bind.action;
                                 event.accepted = true;
                             }
                         }
@@ -231,8 +241,22 @@ ShellRoot {
                 }
 
                 // ── список ───────────────────────────────────────────────
+                KeyPicker {
+                    width: parent.width
+                    height: parent.height - 106
+                    visible: root.picking !== ""
+                    action: root.picking === "" ? "" : root.picking
+                    taken: root.takenByCombo
+                    onCancelled: root.picking = ""
+                    onChosen: combo => {
+                        Rebind.apply(root.picking, combo);
+                        root.picking = "";
+                    }
+                }
+
                 ListView {
                     id: list
+                    visible: root.picking === ""
                     width: parent.width
                     height: parent.height - 106
                     clip: true
@@ -250,15 +274,14 @@ ShellRoot {
                         // Клик = выбрать строку и сразу ждать новую комбу.
                         // Отдельный шаг «сначала выдели, потом жми Enter» на
                         // мыши лишний: ткнул — значит эту и меняю.
+                        // Клик открывает клавиатуру выбора. Не захват нажатия:
+                        // тот требовал, чтобы фокус в нужный момент был ровно
+                        // там, где его слушают, и молча не срабатывал, когда
+                        // это было не так.
                         onPicked: {
                             root.selected = index;
-                            if (!bind.rebindable)
-                                return;
-                            // Комбу читает Keys.onPressed поля поиска, поэтому
-                            // фокус обязан вернуться туда — иначе после клика
-                            // мышью нажатие клавиши уходит в никуда.
-                            search.forceActiveFocus();
-                            Rebind.start(bind.action);
+                            if (bind.rebindable)
+                                root.picking = bind.action;
                         }
                     }
 
@@ -284,9 +307,8 @@ ShellRoot {
                 anchors.margins: 10
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                visible: Rebind.status !== "" || Rebind.capturing !== ""
-                text: Rebind.capturing !== "" ? "press a key for " + Rebind.capturing
-                                              : Rebind.status
+                visible: Rebind.status !== ""
+                text: Rebind.status
                 color: Rebind.busy ? Tokens.c.onSurfaceVariant : Tokens.c.primary
                 font.pixelSize: 12
             }
