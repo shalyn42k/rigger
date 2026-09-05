@@ -17,6 +17,7 @@ ShellRoot {
 
     property string query: ""
     property bool onlyDivergent: false
+    property int selected: 0
 
     readonly property var rigNames: {
         const out = [];
@@ -55,11 +56,14 @@ ShellRoot {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-        // Клик мимо панели закрывает: то же, что Esc, но мышью.
-        Rectangle {
+        // Клик мимо панели закрывает — но БЕЗ затемнения экрана.
+        //
+        // Серая заливка поверх всего читалась как «прилетело что-то чужое»:
+        // окно справочника перекрывало рабочий стол, вместо того чтобы лечь
+        // на него. Прозрачная область даёт то же поведение мыши без этого.
+        MouseArea {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.5)
-            MouseArea { anchors.fill: parent; onClicked: Qt.quit() }
+            onClicked: Qt.quit()
         }
 
         Rectangle {
@@ -72,16 +76,15 @@ ShellRoot {
             border.color: Tokens.c.outlineVariant
             border.width: 1
 
-            // Панель приезжает, а не появляется рывком — как оверлей свитчера.
+            // Панель проявляется на месте, без наезда сверху: движение по
+            // вертикали и было тем, что читалось как «прилетело».
             opacity: 0
-            scale: 0.97
-            Component.onCompleted: { opacity = 1; scale = 1; }
-            Behavior on opacity { NumberAnimation { duration: Tokens.durEffects } }
-            Behavior on scale {
+            Component.onCompleted: opacity = 1
+            Behavior on opacity {
                 NumberAnimation {
-                    duration: Tokens.durSpring
+                    duration: Tokens.durEffects
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Tokens.springCurve
+                    easing.bezierCurve: Tokens.effectsCurve
                 }
             }
 
@@ -171,14 +174,39 @@ ShellRoot {
                         selectionColor: Tokens.c.primary
                         font.pixelSize: 14
                         focus: true
-                        onTextChanged: root.query = text
+                        // Новый запрос — новый список: держать выделение на
+                        // прежнем номере значит выделять случайную строку.
+                        onTextChanged: { root.query = text; root.selected = 0; }
 
-                        Keys.onEscapePressed: Qt.quit()
+                        // Захват комбы перехватывает ВСЁ, включая Esc и
+                        // стрелки: иначе перебиндить на них было бы нельзя.
                         Keys.onPressed: event => {
-                            // Фильтр под рукой: тянуться мышью к чипу посреди
-                            // набора — то же самое, что не иметь фильтра.
-                            if (event.key === Qt.Key_Tab) {
+                            if (Rebind.handleKey(event)) {
+                                event.accepted = true;
+                                return;
+                            }
+
+                            if (event.key === Qt.Key_Escape) {
+                                Qt.quit();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Tab) {
+                                // Фильтр под рукой: тянуться мышью к чипу
+                                // посреди набора — всё равно что не иметь его.
                                 root.onlyDivergent = !root.onlyDivergent;
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Down) {
+                                root.selected = Math.min(root.selected + 1, list.count - 1);
+                                list.positionViewAtIndex(root.selected, ListView.Contain);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Up) {
+                                root.selected = Math.max(root.selected - 1, 0);
+                                list.positionViewAtIndex(root.selected, ListView.Contain);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                const rowsNow = Binds.rows.filter(root.matches);
+                                const bind = rowsNow[root.selected];
+                                if (bind && bind.rebindable)
+                                    Rebind.start(bind.action);
                                 event.accepted = true;
                             }
                         }
@@ -188,7 +216,7 @@ ShellRoot {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 14
-                        text: "комба или действие   ·   Tab — только расхождения   ·   Esc"
+                        text: "комба или действие   ·   ↑↓ выбор   ·   Enter — сменить   ·   Tab — расхождения"
                         color: Tokens.c.outline
                         font.pixelSize: 13
                         visible: search.text === ""
@@ -206,9 +234,11 @@ ShellRoot {
 
                     delegate: BindRow {
                         required property var modelData
+                        required property int index
                         bind: modelData
                         rigNames: root.rigNames
                         width: list.width
+                        selected: index === root.selected
                     }
 
                     // Пустой результат — состояние, а не пустота: иначе не
@@ -222,6 +252,22 @@ ShellRoot {
                         font.pixelSize: 13
                     }
                 }
+            }
+
+            // Итог правки — внизу панели, а не уведомлением: отказ («комба
+            // занята») относится к тому, что на экране, и читать его надо здесь.
+            Text {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 10
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                visible: Rebind.status !== "" || Rebind.capturing !== ""
+                text: Rebind.capturing !== "" ? "жду комбу для «" + Rebind.capturing + "» · Esc — отмена"
+                                              : Rebind.status
+                color: Rebind.busy ? Tokens.c.onSurfaceVariant : Tokens.c.primary
+                font.pixelSize: 12
             }
         }
     }

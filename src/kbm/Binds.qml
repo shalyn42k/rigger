@@ -47,6 +47,16 @@ Singleton {
                 else if (b.dispatcher !== first) differs = true;
             }
             row.mark = !everywhere ? "·" : (differs ? "≠" : "=");
+
+            // Контрактное действие можно перебиндить: комба живёт в
+            // contract.conf, файле самой свистелки. Риговый бинд — нет, его
+            // источник у рига, и у вендоренного шелла он в сабмодуле.
+            row.action = null;
+            for (const rig of root.rigs) {
+                const b = row.per[rig.name];
+                if (b && b.source === "contract" && b.action) { row.action = b.action; break; }
+            }
+            row.rebindable = row.action !== null;
             out.push(row);
         }
         return out;

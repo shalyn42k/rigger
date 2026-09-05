@@ -19,13 +19,18 @@ Rectangle {
 
     readonly property bool diverged: bind.mark === "≠"
     readonly property bool partial: bind.mark === "·"
+    readonly property bool rebindable: bind.rebindable === true
+    property bool selected: false
+    readonly property bool capturing: rebindable && Rebind.capturing === bind.action
 
     width: 300
     height: content.implicitHeight + 18
-    radius: hovered ? Tokens.radRow : Tokens.radLarge
-    color: hovered ? Tokens.c.secondaryContainer : Tokens.c.surfaceContainer
-    border.width: diverged ? 1.5 : 1
-    border.color: diverged ? Tokens.c.primary : Tokens.c.outlineVariant
+    radius: (hovered || selected) ? Tokens.radRow : Tokens.radLarge
+    color: capturing ? Tokens.c.primary
+         : (hovered || selected) ? Tokens.c.secondaryContainer
+                                 : Tokens.c.surfaceContainer
+    border.width: (diverged || selected) ? 1.5 : 1
+    border.color: (selected || diverged) ? Tokens.c.primary : Tokens.c.outlineVariant
     clip: true
 
     Behavior on color { ColorAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
@@ -52,8 +57,11 @@ Rectangle {
                 id: keysText
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: row.bind.keys
-                color: row.hovered ? Tokens.c.onSecondaryContainer : Tokens.c.onSurface
+                // Во время захвата строка сама говорит, чего от неё ждут.
+                text: row.capturing ? "жму комбу…" : row.bind.keys
+                color: row.capturing ? Tokens.c.surface
+                     : (row.hovered || row.selected) ? Tokens.c.onSecondaryContainer
+                                                     : Tokens.c.onSurface
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
@@ -82,6 +90,27 @@ Rectangle {
 
             // Точка статуса вместо значка: у свитчера ей же помечен активный
             // риг, и глаз уже знает, что она значит «смотри сюда».
+            // Метка «эту можно перебиндить». Без неё пришлось бы жать Enter
+            // наугад, чтобы выяснить, что строка не правится.
+            Text {
+                anchors.right: dot.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: row.selected && row.rebindable && !row.capturing
+                text: "Enter — сменить комбу"
+                color: Tokens.c.onSecondaryContainer
+                font.pixelSize: 11
+            }
+            Text {
+                anchors.right: dot.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: row.selected && !row.rebindable
+                text: "бинд рига — правится у рига"
+                color: Tokens.c.outline
+                font.pixelSize: 11
+            }
+
             Rectangle {
                 id: dot
                 anchors.right: parent.right
