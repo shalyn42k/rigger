@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import "../shared"
 
 // Строка рига в списке-пикере: лого рига + имя + сабтайтл (движок·режим),
 // active-dot / бейдж relogin справа. State-морф по current (signature caelestia):

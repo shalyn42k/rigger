@@ -1,7 +1,6 @@
 pragma Singleton
 import Quickshell
 import QtQuick
-import "../shared"
 
 // Идентичность рига для transition-анимации в shell.qml: акцент (цвет
 // "пришивается" собранным кусочкам) и почерк сборки (раскладка кусочков).
