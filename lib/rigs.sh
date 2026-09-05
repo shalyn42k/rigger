@@ -24,6 +24,7 @@ rigs_path() {
     local out
     out="$(awk -v want="$name" '
         /^[[:space:]]*#/ { next }
+        $2 == "=" { next }                      # директива, не риг
         NF >= 2 && $1 == want { $1 = ""; sub(/^[[:space:]]+/, ""); print; exit }
     ' "$(rigs_config)")"
     [[ -n "$out" ]] || return 1
@@ -32,7 +33,8 @@ rigs_path() {
 
 # Имена всех объявленных ригов, по одному в строке, в порядке файла.
 rigs_names() {
-    awk '/^[[:space:]]*#/ { next } NF >= 2 { print $1 }' "$(rigs_config)"
+    # Строки вида «ключ = значение» — директивы (active), а не риги.
+    awk '/^[[:space:]]*#/ { next } $2 == "=" { next } NF >= 2 { print $1 }' "$(rigs_config)"
 }
 
 # Симлинк на активный риг.
@@ -42,7 +44,12 @@ rigs_names() {
 # одним стабильным путём, даже когда риги разъедутся по своим репозиториям, и
 # определён ровно здесь — чтобы переезд был правкой одной строки.
 rigs_active_link() {
-    echo "${RIGS_ACTIVE_LINK:-$HOME/rigger/profiles/active}"
+    [[ -n "${RIGS_ACTIVE_LINK:-}" ]] && { echo "$RIGS_ACTIVE_LINK"; return; }
+    local from_conf
+    from_conf="$(awk '/^[[:space:]]*#/ { next }
+                      $1 == "active" && $2 == "=" { print $3; exit }' "$(rigs_config)")"
+    [[ -n "$from_conf" ]] || { echo "rigs: в rigs.conf нет строки «active = <путь>»" >&2; return 1; }
+    echo "${from_conf/#\~/$HOME}"
 }
 
 # Имя активного рига, либо пустая строка и ненулевой код.

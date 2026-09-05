@@ -12,7 +12,7 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-DOTFILES="$HOME/rigger"
+source "$HOME/rigger/lib/rigs.sh"
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
@@ -26,7 +26,7 @@ rig="${1:-}"
 if [[ "${2:-}" == "--verify" ]]; then
     # Сверять можно только активный риг: hyprctl показывает набор того рига, в
     # котором сидишь, а не того, о котором спрашивают.
-    active="$(basename "$(readlink -f "$DOTFILES/profiles/active")")"
+    active="$(rigs_active || true)"
     [[ "$active" == "$rig" ]] \
         || { echo "rigbinds-dump: --verify только для активного рига (сейчас '$active')" >&2; exit 1; }
 

@@ -25,6 +25,17 @@ function M.config_path()
     return (here or ".") .. "/../rigs.conf"
 end
 
+-- Симлинк активного рига. Живёт РЯДОМ С РИГАМИ, а не внутри проекта: риги —
+-- личные, проект — общий, и вписывать сюда чужой путь значило бы вернуть
+-- свистелке знание о том, где чьи файлы.
+function M.active_link(path)
+    for line in io.lines(path or M.config_path()) do
+        local value = line:match("^%s*active%s*=%s*(.+)%s*$")
+        if value and not line:match("^%s*#") then return expand(value) end
+    end
+    error("rigs: в rigs.conf нет строки «active = <путь>»", 2)
+end
+
 -- Массив { name = <имя>, path = <абсолютный путь> } в порядке файла.
 function M.list(path)
     path = path or M.config_path()
@@ -38,15 +49,20 @@ function M.list(path)
         n = n + 1
         local trimmed = line:match("^%s*(.-)%s*$")
         if trimmed ~= "" and not trimmed:match("^#") then
-            local name, dir = trimmed:match("^(%S+)%s+(.+)$")
+            -- Строки вида «ключ = значение» — директивы (active), а не риги.
+            local name, dir = nil, nil
+            if not trimmed:match("^%S+%s*=%s*") then
+                name, dir = trimmed:match("^(%S+)%s+(.+)$")
+            end
             -- Молча пропустить строку значит потерять риг: он исчезнет из
             -- свитчера, и понять почему можно будет только чтением конфига.
-            if not name then
+            if name then
+                out[#out + 1] = { name = name, path = expand(dir) }
+            elseif not trimmed:match("^%S+%s*=%s*") then
                 f:close()
                 error(("rigs %s:%d: ожидалось «<имя> <путь>», получено %q")
                     :format(path, n, trimmed), 2)
             end
-            out[#out + 1] = { name = name, path = expand(dir) }
         end
     end
 

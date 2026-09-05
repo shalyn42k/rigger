@@ -17,7 +17,7 @@ if ! command -v hyprctl >/dev/null 2>&1 || ! hyprctl binds -j >/dev/null 2>&1; t
     exit 0
 fi
 
-active="$(basename "$(readlink -f "$REPO/profiles/active")")"
+active="$("$REPO/bin/rig-active")"
 failed=0
 
 # Неактивный риг сверять не с чем: hyprctl показывает набор активного.
