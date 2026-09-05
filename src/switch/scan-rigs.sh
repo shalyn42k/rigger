@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Выводит по ригу: name<TAB>engine<TAB>абсолютный-путь-обоев (или пусто)<TAB>role.
+# Выводит по ригу: name<TAB>engine<TAB>обои<TAB>role<TAB>логотип.
 #
 # role — однословная метка из <риг>/role (см. 2026-07-14-fastfetch-rig-design):
 # rigswitch читает её, чтобы transition-анимация опиралась на реальную
@@ -28,5 +28,10 @@ while read -r name; do
         [[ -f "$p" ]] && wallpaper="$p"
     fi
 
-    printf '%s\t%s\t%s\t%s\n' "$name" "$engine" "$wallpaper" "$role"
+    # Логотип живёт У РИГА. Раньше лежал в каталоге свистелки, и «добавить
+    # риг» означало положить файл внутрь неё — ровно то, чего контракт избегает.
+    logo=""
+    [[ -f "$dir/logo.svg" ]] && logo="$dir/logo.svg"
+
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$engine" "$wallpaper" "$role" "$logo"
 done < <(rigs_names)

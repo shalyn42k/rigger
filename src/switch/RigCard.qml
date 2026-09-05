@@ -12,10 +12,9 @@ Rectangle {
     signal hovered()
     signal activated()
 
-    // Лого рига (vendored) по имени: logos/<name>.svg. Drop-in: положил
-    // logos/<newrig>.svg — появится. Нет файла → fallback первая буква.
-    readonly property string logoPath:
-        "logos/" + rig.name + ".svg"
+    // Лого приходит от самого рига (<риг>/logo.svg) — путь строит scan-rigs.
+    // Нет файла → первая буква имени.
+    readonly property string logoPath: rig.logo ? "file://" + rig.logo : ""
 
     width: 300
     height: 58

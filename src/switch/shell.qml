@@ -315,7 +315,14 @@ ShellRoot {
                             id: splashLogo
                             anchors.centerIn: parent
                             width: 52; height: 52
-                            source: root.target ? "logos/" + root.target + ".svg" : ""
+                            // Логотип берём у самого рига через Rigs, а не по имени файла в
+                            // каталоге свистелки.
+                            source: {
+                                for (const r of Rigs.list)
+                                    if (r.name === root.target && r.logo)
+                                        return "file://" + r.logo;
+                                return "";
+                            }
                             visible: status === Image.Ready
                             fillMode: Image.PreserveAspectFit
                             sourceSize.height: 104

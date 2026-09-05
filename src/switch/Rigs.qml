@@ -33,12 +33,12 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }
 
-    property var scanned: []   // [{name, engine, wallpaper, role}]
+    property var scanned: []   // [{name, engine, wallpaper, role, logo}]
     function parseScan(t) {
-        // строки вида: name<TAB>engine<TAB>путь-превью-или-пусто<TAB>role-или-пусто
+        // строки вида: name<TAB>engine<TAB>обои<TAB>role<TAB>логотип (пустые допустимы)
         root.scanned = t.trim().split("\n").filter(l => l).map(l => {
             const p = l.split("\t");
-            return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "" };
+            return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "" };
         });
         root.refresh();
     }
@@ -51,7 +51,8 @@ Singleton {
             active: r.name === root.active,
             relogin: root.sessionEngine !== "" && r.engine !== root.sessionEngine,
             wallpaper: r.wallpaper ? "file://" + r.wallpaper : "",
-            role: r.role
+            role: r.role,
+            logo: r.logo
         }));
     }
 
