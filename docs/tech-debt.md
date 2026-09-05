@@ -118,7 +118,7 @@ ilyamiro (`profiles/ilyamiro/hypr/settings.json` → `scripts/reload.sh`) —
 проверки провайдера там нет.
 
 **Настоящее лечение:** запускать Hyprland с явным путём конфига конкретного
-профиля (`Hyprland -c ~/dotfiles/profiles/<rig>/hypr/hyprland.lua`), а не
+профиля (`Hyprland -c ~/rigger/profiles/<rig>/hypr/hyprland.lua`), а не
 через симлинк `active`. Тогда сессия всегда знает свой реальный конфиг, что
 бы ни делал симлинк, и reload работает всегда. Требует правки
 `bin/start-hyprland-profile` и SDDM-сессий; проверить, что относительные

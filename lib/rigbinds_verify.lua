@@ -48,9 +48,9 @@ function M.live_set(raw)
 end
 
 -- Возвращает (ok, отчёт).
-function M.report(repo, rig, raw)
+function M.report(rig, raw)
     local live = M.live_set(raw)
-    local binds, partial = rigload.load(repo, rig)
+    local binds, partial = rigload.load(rig)
 
     local derived = {}
     for _, b in ipairs(binds) do derived[combo.normalize(b.keys)] = true end

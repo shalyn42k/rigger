@@ -155,7 +155,7 @@ set -u
 action="${1:-}"
 [[ -n "$action" ]] || { echo "usage: rigdo <action>" >&2; exit 1; }
 
-cmd="$HOME/dotfiles/profiles/active/actions/$action"
+cmd="$HOME/rigger/profiles/active/actions/$action"
 if [[ -x "$cmd" ]]; then
     exec "$cmd" "${@:2}"
 fi
@@ -229,7 +229,7 @@ echo "$HOME/.cache/serpantinum/wallpaper/current_wallpaper.png"
 ## 5. Что решить до старта
 
 - **Где живут риги, если свитчер отдельный проект.** Сейчас — жёстко
-  `~/dotfiles/profiles/*`. Список путей в конфиге пользователя? Каталог с
+  `~/rigger/profiles/*`. Список путей в конфиге пользователя? Каталог с
   симлинками? От этого зависит, что́ читает `scan-rigs.sh`.
 - **Молчать или показывать hint**, когда у рига нет `actions/<действие>`. Выше
   предложен hint (как сейчас), но при 13 комбах и риге, который умеет 5, это

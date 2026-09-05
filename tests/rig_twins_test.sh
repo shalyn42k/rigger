@@ -17,7 +17,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 failed=0
 
 for rig in caelestia serpantinum; do
-    f="$REPO/profiles/$rig/twins"
+    f="$(rigs_path "$rig")/twins"
     # Нет файла — у рига нет твинов. Нормальное состояние.
     [[ -f "$f" ]] || { echo "  ok   $rig: твинов не объявлено"; continue; }
 

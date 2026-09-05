@@ -16,7 +16,7 @@
 # то, что надо помнить руками.
 set -euo pipefail
 
-DOTFILES="$HOME/dotfiles"
+DOTFILES="$HOME/rigger"
 PROFILES="$DOTFILES/profiles"
 
 # Шелл узнаёт свою версию не из git, а из $XDG_STATE_HOME/<риг>/version —

@@ -1,92 +1,59 @@
 #!/usr/bin/env bash
-# rigdo — риг-зависимый диспетчер действий для горячего переключения.
-# Бинды всех ригов зовут `rigdo <action>`; команда выбирается по активному
-# профилю (profiles/active), а не по тому, с чем стартовала сессия.
+# rigdo — запускает действие активного рига.
 #
-# Так одна комба контракта (KEYBINDS.md §2.1) означает своё в каждом риге,
-# и на свитче её не надо переставлять — меняется только результат.
+# Про сами риги не знает ничего: что риг умеет, определяется наличием
+# исполняемого файла в его actions/. Раньше здесь стоял case из 13 веток на два
+# рига — то есть свистелка держала список умений каждого рига, и третий риг
+# требовал правки этого файла.
+#
+# Бинды всех ригов зовут `rigdo <действие>`; риг выбирается в МОМЕНТ нажатия, а
+# не по тому, с чем стартовала сессия. Поэтому одна комба контракта
+# (KEYBINDS.md §2) означает своё в каждом риге, и на свитче её не надо
+# переставлять — меняется только результат.
 set -u
 
-ACTIVE="$(basename "$(readlink -f "$HOME/dotfiles/profiles/active")" 2>/dev/null || echo caelestia)"
-SERP="$HOME/dotfiles/profiles/serpantinum/shell/bin/serpantinum"
+source "$HOME/rigger/lib/rigs.sh"
 
 hint() { notify-send -u low "rigdo" "$1"; }
 
 # Комба, которой риг покрывает действие, когда контрактной у него нет.
 #
-# Раньше комба была вписана в текст подсказки литералом. Ветки case, где эти
-# литералы живут, удаляет шаг 1 контракта — файл profiles/<риг>/twins их
-# переживёт. Тот же файл читает bin/rigbinds-dump: два источника правды на
-# вопрос «чем этот риг покрывает действие» разошлись бы.
-#
-# Действие не объявлено или файла нет — пустая строка. Выдуманная комба хуже
-# молчания: подсказка, отсылающая не туда, стоит дороже её отсутствия.
+# Тот же файл читает bin/rigbinds-dump: два источника правды на вопрос «чем
+# этот риг покрывает действие» разошлись бы. Пустой ответ, если действие не
+# объявлено: выдуманная комба хуже молчания.
 twin_hint() {
-    local rig="$1" action="$2"
-    local f="$HOME/dotfiles/profiles/$rig/twins"
-    [[ -f "$f" ]] || return 0
-    awk -v want="$action" '
+    local rig="$1" want="$2" dir
+    dir="$(rigs_path "$rig")" || return 0
+    [[ -f "$dir/twins" ]] || return 0
+    awk -v want="$want" '
         /^[[:space:]]*#/ { next }
         $1 == want { $1 = ""; sub(/^[[:space:]]+/, ""); print; exit }
-    ' "$f"
+    ' "$dir/twins"
 }
 
-# tests/rigdo_hint_test.sh подгружает функции выше через source; ниже начинается
-# работа, которой в тесте быть не должно.
+# tests/rigdo_hint_test.sh подгружает функции выше через source; ниже — работа,
+# которой в тесте быть не должно.
 if [[ -n "${RIGDO_SOURCE_ONLY:-}" ]]; then
     return 0
 fi
 
-# global-диспатчер caelestia-шелла. Все риги теперь на lua-провайдере, поэтому
-# проверка движка ушла — при hyprlang-риге здесь был второй синтаксис.
-hypr_global() { hyprctl dispatch "hl.dsp.global(\"$1\")"; }
+action="${1:-}"
+[[ -n "$action" ]] || { echo "usage: rigdo <действие>" >&2; exit 1; }
 
-case "${1:-}" in
-    launcher)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle launcher
-        else caelestia shell drawers toggle launcher; fi ;;
-    wallpaper)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle wallpaper
-        else hint "wallpaper picker: caelestia uses its own scheme, see $(twin_hint caelestia wallpaper)"; fi ;;
-    settings)
-        # в serpantinum отдельного таргета "settings" нет: qs_manager.sh отдаёт
-        # только "guide" — тот же экран (WindowRegistry.js: id "guide", name "Settings")
-        if [[ "$ACTIVE" == serpantinum ]]; then hint "settings are the guide screen (SUPER+H)"
-        else hint "no settings panel in caelestia"; fi ;;
-    music)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle music
-        else hint "no music widget in caelestia (feishin: $(twin_hint caelestia music))"; fi ;;
-    calendar)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle calendar
-        else hint "no calendar widget in caelestia"; fi ;;
-    movies)
-        if [[ "$ACTIVE" == serpantinum ]]; then hint "no movies widget in serpantinum"
-        else hint "no movies widget in this rig"; fi ;;
-    clipboard)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle clipboard
-        else pkill fuzzel || caelestia clipboard; fi ;;
-    screenshot)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" screenshot
-        else hypr_global caelestia:screenshotFreeze; fi ;;
-    lock)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" lock
-        else hypr_global caelestia:lock; fi ;;
-    shell)  # рестарт шелла активного рига
-        if [[ "$ACTIVE" == serpantinum ]]; then
-            "$SERP" reload
-        else
-            qs -c caelestia kill; qs -c caelestia -d
-        fi ;;
-    battery)
-        # отдельного виджета батареи в serpantinum нет — заряд показан внутри
-        # системной панели (compositors/hyprland/config/keybinds.lua: SUPER+B → toggle system)
-        if [[ "$ACTIVE" == serpantinum ]]; then hint "battery lives in the system panel (SUPER+B)"
-        else hint "no battery widget in caelestia"; fi ;;
-    network)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle network
-        else hint "no network widget in caelestia"; fi ;;
-    guide)
-        if [[ "$ACTIVE" == serpantinum ]]; then "$SERP" msg toggle guide
-        else hint "no guide in caelestia (keybinds: $(twin_hint caelestia guide))"; fi ;;
-    *) echo "usage: rigdo launcher|wallpaper|settings|music|calendar|movies|clipboard|screenshot|lock|shell|battery|network|guide" >&2; exit 1 ;;
-esac
+rig="$(rigs_active || true)"
+[[ -n "$rig" ]] || { hint "активный риг не выбран"; exit 1; }
+
+dir="$(rigs_path "$rig")" || { hint "риг «$rig» не объявлен в rigs.conf"; exit 1; }
+
+# Есть исполняемый файл — он и есть действие рига. Чего нет — того у рига нет.
+cmd="$dir/actions/$action"
+if [[ -x "$cmd" ]]; then
+    exec "$cmd" "${@:2}"
+fi
+
+twin="$(twin_hint "$rig" "$action")"
+if [[ -n "$twin" ]]; then
+    hint "«$action» у рига «$rig» — на $twin"
+else
+    hint "действия «$action» у рига «$rig» нет"
+fi

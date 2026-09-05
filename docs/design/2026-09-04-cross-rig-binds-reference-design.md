@@ -113,7 +113,7 @@ hl.dsp.exec_cmd(rigdo .. "launcher")   →  <hl.dsp.exec_cmd()>
 { "rig": "serpantinum",
   "partial": null,
   "binds": [
-    { "keys": "SUPER + ALT + M", "dispatcher": "exec_cmd(~/dotfiles/bin/rigdo music)",
+    { "keys": "SUPER + ALT + M", "dispatcher": "exec_cmd(~/rigger/bin/rigdo music)",
       "owner": "shared", "action": "music", "source": "contract" },
     { "keys": "SUPER + Z", "dispatcher": "exec_cmd(feishin)",
       "owner": "rig", "action": "music", "source": "twin" }

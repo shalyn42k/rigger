@@ -13,6 +13,10 @@
 -- Добавил риговую фичу — впиши её сюда, и тест снова зелёный.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
+-- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
+-- REPO .. "profiles/" искал бы их внутри него.
+local rigs = require("rigs")
+
 
 local passed, failed = 0, 0
 local function it(name, fn)
@@ -91,10 +95,10 @@ local function load_rig(rig)
     local saved_path = package.path
     local saved_loaded = {}
     for k, v in pairs(package.loaded) do saved_loaded[k] = v end
-    package.path = REPO .. "profiles/" .. rig .. "/hypr/?.lua;" ..
-                   REPO .. "profiles/" .. rig .. "/hypr/?/init.lua;" .. saved_path
+    package.path = rigs.path(rig) .. "/hypr/?.lua;" ..
+                   rigs.path(rig) .. "/hypr/?/init.lua;" .. saved_path
 
-    local ok, err = pcall(dofile, REPO .. "profiles/" .. rig .. "/hypr/hyprland.lua")
+    local ok, err = pcall(dofile, rigs.path(rig) .. "/hypr/hyprland.lua")
 
     package.path = saved_path
     for k in pairs(package.loaded) do

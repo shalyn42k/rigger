@@ -8,6 +8,10 @@
 -- содержать двух записей на одну комбу.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
+-- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
+-- REPO .. "profiles/" искал бы их внутри него.
+local rigs = require("rigs")
+
 
 local passed, failed = 0, 0
 local function it(name, fn)
@@ -27,17 +31,17 @@ local RIGBINDS = REPO .. ".config/hypr-shared/rigbinds.lua"
 -- Набор биндов рига: точка входа и каталоги, из которых он резолвит require.
 local RIGS = {
     caelestia = {
-        entry = "profiles/caelestia/hypr/hyprland/keybinds.lua",
-        paths = { "profiles/caelestia/hypr/?.lua", "profiles/caelestia/hypr/?/init.lua" },
+        entry = "/hypr/hyprland/keybinds.lua",
+        paths = { "/hypr/?.lua", "/hypr/?/init.lua" },
     },
     serpantinum = {
-        entry = "profiles/serpantinum/hypr/overrides.lua",
-        paths = { "profiles/serpantinum/shell/compositors/hyprland/?.lua" },
+        entry = "/hypr/overrides.lua",
+        paths = { "/shell/compositors/hyprland/?.lua" },
     },
 }
 
 -- Загрузить набор рига под свежим стабом. Возвращает (ok, err, live, rig).
-local function load_rig(spec, owner)
+local function load_rig(name, spec, owner)
     local hl, live = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
@@ -51,12 +55,12 @@ local function load_rig(spec, owner)
 
     local saved_path = package.path
     local prefixes = {}
-    for _, p in ipairs(spec.paths) do prefixes[#prefixes + 1] = REPO .. p end
+    for _, p in ipairs(spec.paths) do prefixes[#prefixes + 1] = rigs.path(name) .. p end
     package.path = table.concat(prefixes, ";") .. ";" .. saved_path
 
     dofile(RIGBINDS)
     local rig = _G.__rig
-    local ok, err = rig.own(owner, function() dofile(REPO .. spec.entry) end)
+    local ok, err = rig.own(owner, function() dofile(rigs.path(name) .. spec.entry) end)
 
     package.path = saved_path
     return ok, err, live, rig
@@ -64,7 +68,7 @@ end
 
 for name, spec in pairs(RIGS) do
     it(name .. ": bind set loads and lands in the registry", function()
-        local ok, err, live, rig = load_rig(spec, "rig")
+        local ok, err, live, rig = load_rig(name, spec, "rig")
         if not ok then error(tostring(err), 2) end
         if #live == 0 then error("no binds were created", 2) end
         if rig.count("rig") ~= #live then
@@ -112,10 +116,10 @@ for name, spec in pairs(RIGS) do
 
         local saved_path = package.path
         local prefixes = {}
-        for _, p in ipairs(spec.paths) do prefixes[#prefixes + 1] = REPO .. p end
+        for _, p in ipairs(spec.paths) do prefixes[#prefixes + 1] = rigs.path(name) .. p end
         package.path = table.concat(prefixes, ";") .. ";" .. saved_path
         rig.begin("rig")
-        local ok, err = pcall(dofile, REPO .. spec.entry)
+        local ok, err = pcall(dofile, rigs.path(name) .. spec.entry)
         package.path = saved_path
         if not ok then error(tostring(err), 2) end
 

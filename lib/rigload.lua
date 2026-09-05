@@ -9,10 +9,15 @@
 -- `hyprctl binds` показывает только тот риг, в котором сидишь, а набор
 -- неактивного нигде не загружен.
 local hl_stub = require("hl_stub")
+local rigs = require("rigs")
 
 local M = {}
 
-function M.load(repo, rig)
+-- Риг адресуется ИМЕНЕМ, путь спрашивается у реестра. Иначе каждый потребитель
+-- знал бы, где риги лежат, и переезд рига в свой репозиторий стал бы поиском
+-- по коду.
+function M.load(rig, config)
+    local dir = rigs.path(rig, config)
     local hl, live = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
@@ -31,12 +36,12 @@ function M.load(repo, rig)
     -- риг. Подставляем каталог читаемого рига, иначе неактивный риг подтянет
     -- модули активного и покажет чужие бинды.
     package.path = table.concat({
-        repo .. "profiles/" .. rig .. "/hypr/?.lua",
-        repo .. "profiles/" .. rig .. "/hypr/?/init.lua",
+        dir .. "/hypr/?.lua",
+        dir .. "/hypr/?/init.lua",
         saved_path,
     }, ";")
 
-    local entry = repo .. "profiles/" .. rig .. "/hypr/hyprland.lua"
+    local entry = dir .. "/hypr/hyprland.lua"
     local ok, err = pcall(dofile, entry)
 
     package.path = saved_path

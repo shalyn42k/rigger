@@ -12,15 +12,13 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-DOTFILES="$HOME/dotfiles"
+source "$HOME/rigger/lib/rigs.sh"
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
 
-# Отсутствие каталога рига — не повод промолчать: это нарушение контракта, как
-# и отсутствующий каталог из CONTESTED.
-[[ -d "$DOTFILES/profiles/$rig" ]] \
-    || { echo "rigbinds-dump: нет рига '$rig' в $DOTFILES/profiles" >&2; exit 1; }
+# Где лежит риг, знает только реестр (rigs.conf). Проверку существования делает
+# он же: незаявленный риг — ошибка конфига, и она обязана быть громкой.
 
 # Имя рига идёт переменной окружения, а не позиционным аргументом: первый
 # непарный аргумент lua считает ИМЕНЕМ СКРИПТА и пытается его открыть, даже
@@ -28,7 +26,7 @@ rig="${1:-}"
 if [[ "${2:-}" == "--verify" ]]; then
     # Сверять можно только активный риг: hyprctl показывает набор того рига, в
     # котором сидишь, а не того, о котором спрашивают.
-    active="$(basename "$(readlink -f "$DOTFILES/profiles/active")")"
+    active="$(rigs_active || true)"
     [[ "$active" == "$rig" ]] \
         || { echo "rigbinds-dump: --verify только для активного рига (сейчас '$active')" >&2; exit 1; }
 
@@ -36,10 +34,10 @@ if [[ "${2:-}" == "--verify" ]]; then
     # выполнение пошло бы дальше — печатать поверх отчёта ещё и весь дамп.
     set +e
     hyprctl binds -j | env RIGBINDS_RIG="$rig" lua -e '
-    local home = os.getenv("HOME") .. "/dotfiles/"
+    local home = os.getenv("HOME") .. "/rigger/"
     package.path = home .. "lib/?.lua;" .. package.path
     local ok, report = require("rigbinds_verify").report(
-        home, os.getenv("RIGBINDS_RIG"), io.read("a"))
+        os.getenv("RIGBINDS_RIG"), io.read("a"))
     print(report)
     os.exit(ok and 0 or 1)
     '
@@ -47,7 +45,14 @@ if [[ "${2:-}" == "--verify" ]]; then
 fi
 
 exec env RIGBINDS_RIG="$rig" lua -e '
-local home = os.getenv("HOME") .. "/dotfiles/"
+local home = os.getenv("HOME") .. "/rigger/"
 package.path = home .. "lib/?.lua;" .. package.path
-print(require("rigbinds_dump").build(home, os.getenv("RIGBINDS_RIG")))
+-- Ошибку реестра показываем строкой, а не трейсом: незаявленный риг — это
+-- опечатка в rigs.conf, и адрес в стеке про неё ничего не говорит.
+local ok, out = pcall(require("rigbinds_dump").build, os.getenv("RIGBINDS_RIG"))
+if not ok then
+    io.stderr:write("rigbinds-dump: " .. tostring(out):gsub("^.-:%d+: ", "") .. "\n")
+    os.exit(1)
+end
+print(out)
 '

@@ -15,7 +15,8 @@
 # линтуем уже с -I. Тогда межкомпонентные обращения проверяются по-настоящему.
 set -uo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.config/quickshell/rigswitch"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIRS=("$REPO/src/shared" "$REPO/src/switch" "$REPO/src/kbm")
 QMLLINT=/usr/lib/qt6/bin/qmllint
 
 if [[ ! -x "$QMLLINT" ]]; then
@@ -25,14 +26,21 @@ fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+
+# Все поверхности линтуются одним модулем: qmllint не знает наших типов (их
+# генерит quickshell на лету), поэтому модуль мы собираем сами — копия файлов
+# плюс сгенерированный qmldir. Общие токены из src/shared кладём туда же:
+# в рабочей раскладке они приезжают относительным импортом "../shared".
 mkdir -p "$tmp/qs"
-cp "$DIR"/*.qml "$tmp/qs/"
+for d in "${DIRS[@]}"; do
+    cp "$d"/*.qml "$tmp/qs/" 2>/dev/null || true
+done
 
 # qmldir по факту: singleton — те, у кого есть pragma. shell.qml — точка входа,
 # компонентом не объявляется.
 {
     echo "module qs"
-    for f in "$DIR"/*.qml; do
+    for f in "$tmp"/qs/*.qml; do
         n="$(basename "$f" .qml)"
         [[ "$n" == "shell" ]] && continue
         if grep -q "^pragma Singleton" "$f"; then

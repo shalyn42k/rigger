@@ -13,6 +13,10 @@
 -- на стол.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
+-- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
+-- REPO .. "profiles/" искал бы их внутри него.
+local rigs = require("rigs")
+
 
 local passed, failed = 0, 0
 local function it(name, fn)
@@ -30,8 +34,8 @@ local REPO = "../"
 
 -- Все риги теперь на lua-провайдере: hyprlang-ветка ушла вместе с ilyamiro.
 local ENTRYPOINTS = {
-    caelestia   = "profiles/caelestia/hypr/hyprland.lua",
-    serpantinum = "profiles/serpantinum/hypr/hyprland.lua",
+    caelestia   = "/hypr/hyprland.lua",
+    serpantinum = "/hypr/hyprland.lua",
 }
 
 -- Точка входа резолвит require через ~/.config/hypr — симлинк на АКТИВНЫЙ риг.
@@ -54,12 +58,12 @@ local function load_entrypoint(rig, entry)
     for k, v in pairs(package.loaded) do saved_loaded[k] = v end
 
     package.path = table.concat({
-        REPO .. "profiles/" .. rig .. "/hypr/?.lua",
-        REPO .. "profiles/" .. rig .. "/hypr/?/init.lua",
+        rigs.path(rig) .. "/hypr/?.lua",
+        rigs.path(rig) .. "/hypr/?/init.lua",
         saved_path,
     }, ";")
 
-    local ok, err = pcall(dofile, REPO .. entry)
+    local ok, err = pcall(dofile, rigs.path(rig) .. entry)
 
     package.path = saved_path
     -- Точки входа ригов делают require своих модулей; без сброса второй риг
@@ -142,7 +146,7 @@ for rig in pairs(ENTRYPOINTS) do
     it(rig .. ": has every runtime chunk the switch applies", function()
         local missing = {}
         for _, chunk in ipairs(REQUIRED_CHUNKS) do
-            local f = io.open(REPO .. "profiles/" .. rig .. "/" .. chunk, "r")
+            local f = io.open(rigs.path(rig) .. "/" .. chunk, "r")
             if f then f:close() else missing[#missing + 1] = chunk end
         end
         if #missing > 0 then
@@ -165,7 +169,7 @@ for rig in pairs(ENTRYPOINTS) do
         local saved_loaded = {}
         for k, v in pairs(package.loaded) do saved_loaded[k] = v end
 
-        local ok, err = pcall(dofile, REPO .. "profiles/" .. rig .. "/settings-runtime.lua")
+        local ok, err = pcall(dofile, rigs.path(rig) .. "/settings-runtime.lua")
 
         package.path = saved_path
         for k in pairs(package.loaded) do
