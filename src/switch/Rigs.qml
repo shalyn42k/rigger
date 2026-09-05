@@ -14,7 +14,7 @@ Singleton {
     // Активный риг спрашиваем командой, а не читаем симлинк по вписанному
     // пути: где лежат риги, знает реестр, а не разметка.
     Process {
-        command: [root.home + "/dotfiles/bin/rig-active"]
+        command: [root.home + "/rigger/bin/rig-active"]
         running: true
         stdout: StdioCollector { onStreamFinished: { root.active = this.text.trim(); root.refresh(); } }
     }

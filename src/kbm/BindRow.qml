@@ -16,6 +16,7 @@ Rectangle {
     required property var bind      // { keys, per: {риг: бинд}, mark }
     required property var rigNames  // порядок колонок
     property bool hovered: false
+    signal picked()
 
     readonly property bool diverged: bind.mark === "≠"
     readonly property bool partial: bind.mark === "·"
@@ -58,7 +59,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 // Во время захвата строка сама говорит, чего от неё ждут.
-                text: row.capturing ? "жму комбу…" : row.bind.keys
+                text: row.capturing ? "press a key…" : row.bind.keys
                 color: row.capturing ? Tokens.c.surface
                      : (row.hovered || row.selected) ? Tokens.c.onSecondaryContainer
                                                      : Tokens.c.onSurface
@@ -97,7 +98,7 @@ Rectangle {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 visible: row.selected && row.rebindable && !row.capturing
-                text: "Enter — сменить комбу"
+                text: "click to rebind"
                 color: Tokens.c.onSecondaryContainer
                 font.pixelSize: 11
             }
@@ -106,7 +107,7 @@ Rectangle {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 visible: row.selected && !row.rebindable
-                text: "бинд рига — правится у рига"
+                text: "rig bind"
                 color: Tokens.c.outline
                 font.pixelSize: 11
             }
@@ -161,7 +162,11 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
+        // Курсор говорит, что строка кликабельна, до клика — иначе про
+        // возможность перебиндить узнаёшь только ткнув наугад.
+        cursorShape: row.rebindable ? Qt.PointingHandCursor : Qt.ArrowCursor
         onEntered: row.hovered = true
         onExited: row.hovered = false
+        onClicked: row.picked()
     }
 }

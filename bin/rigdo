@@ -12,7 +12,7 @@
 # переставлять — меняется только результат.
 set -u
 
-source "$HOME/dotfiles/lib/rigs.sh"
+source "$HOME/rigger/lib/rigs.sh"
 
 hint() { notify-send -u low "rigdo" "$1"; }
 

@@ -76,6 +76,13 @@ ShellRoot {
             border.color: Tokens.c.outlineVariant
             border.width: 1
 
+            // Панель гасит клики: без этого клик по её пустому месту
+            // проваливался на подложку и закрывал окно.
+            MouseArea {
+                anchors.fill: parent
+                onClicked: search.forceActiveFocus()
+            }
+
             // Панель проявляется на месте, без наезда сверху: движение по
             // вертикали и было тем, что читалось как «прилетело».
             opacity: 0
@@ -102,7 +109,7 @@ ShellRoot {
                         id: title
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "бинды ригов"
+                        text: "binds"
                         color: Tokens.c.onSurface
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
@@ -112,7 +119,7 @@ ShellRoot {
                         anchors.left: title.right
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.rigNames.join(" · ")
+                        text: root.rigNames.join("  ")
                         color: Tokens.c.outline
                         font.pixelSize: 12
                     }
@@ -138,7 +145,7 @@ ShellRoot {
                         Text {
                             id: chipText
                             anchors.centerIn: parent
-                            text: Binds.divergent + " расхождений"
+                            text: Binds.divergent + " differ"
                             color: root.onlyDivergent ? Tokens.c.onSecondaryContainer
                                                       : Tokens.c.onSurfaceVariant
                             font.pixelSize: 12
@@ -216,7 +223,7 @@ ShellRoot {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 14
-                        text: "комба или действие   ·   ↑↓ выбор   ·   Enter — сменить   ·   Tab — расхождения"
+                        text: "search"
                         color: Tokens.c.outline
                         font.pixelSize: 13
                         visible: search.text === ""
@@ -239,6 +246,20 @@ ShellRoot {
                         rigNames: root.rigNames
                         width: list.width
                         selected: index === root.selected
+
+                        // Клик = выбрать строку и сразу ждать новую комбу.
+                        // Отдельный шаг «сначала выдели, потом жми Enter» на
+                        // мыши лишний: ткнул — значит эту и меняю.
+                        onPicked: {
+                            root.selected = index;
+                            if (!bind.rebindable)
+                                return;
+                            // Комбу читает Keys.onPressed поля поиска, поэтому
+                            // фокус обязан вернуться туда — иначе после клика
+                            // мышью нажатие клавиши уходит в никуда.
+                            search.forceActiveFocus();
+                            Rebind.start(bind.action);
+                        }
                     }
 
                     // Пустой результат — состояние, а не пустота: иначе не
@@ -247,7 +268,7 @@ ShellRoot {
                         anchors.centerIn: parent
                         visible: list.count === 0
                         text: Binds.error !== "" ? Binds.error
-                            : (Binds.rigs.length === 0 ? "читаю риги…" : "ничего не нашлось")
+                            : (Binds.rigs.length === 0 ? "loading…" : "nothing found")
                         color: Tokens.c.outline
                         font.pixelSize: 13
                     }
@@ -264,7 +285,7 @@ ShellRoot {
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 visible: Rebind.status !== "" || Rebind.capturing !== ""
-                text: Rebind.capturing !== "" ? "жду комбу для «" + Rebind.capturing + "» · Esc — отмена"
+                text: Rebind.capturing !== "" ? "press a key for " + Rebind.capturing
                                               : Rebind.status
                 color: Rebind.busy ? Tokens.c.onSurfaceVariant : Tokens.c.primary
                 font.pixelSize: 12

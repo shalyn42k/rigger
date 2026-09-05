@@ -12,7 +12,7 @@ Singleton {
     id: root
 
     readonly property string home: Quickshell.env("HOME")
-    readonly property string bin: home + "/dotfiles/bin/"
+    readonly property string bin: home + "/rigger/bin/"
 
     // rigs[i] = { name, binds: [{ keys, dispatcher, action, source, owner }] }
     property var rigs: []
@@ -79,7 +79,7 @@ Singleton {
     Process {
         id: rigListProc
         command: ["sh", "-c", "sed -e 's/#.*//' -e '/^[[:space:]]*$/d' " +
-                  root.home + "/dotfiles/rigs.conf | awk '{print $1}'"]
+                  root.home + "/rigger/rigs.conf | awk '{print $1}'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const names = this.text.trim().split("\n").filter(n => n.length > 0);

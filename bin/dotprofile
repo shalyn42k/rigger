@@ -2,7 +2,7 @@
 # dotprofile — переключатель риг-профилей.
 set -euo pipefail
 
-DOTFILES="$HOME/dotfiles"
+DOTFILES="$HOME/rigger"
 source "$DOTFILES/lib/rigs.sh"
 
 # Где лежит риг, знает только реестр (rigs.conf). Здесь — ни одного пути к

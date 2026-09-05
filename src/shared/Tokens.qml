@@ -47,7 +47,7 @@ Singleton {
     // Активный риг спрашиваем командой: путь к ригам знает реестр, разметка —
     // нет.
     Process {
-        command: [Quickshell.env("HOME") + "/dotfiles/bin/rig-active"]
+        command: [Quickshell.env("HOME") + "/rigger/bin/rig-active"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: root.activeRig = this.text.trim()

@@ -14,7 +14,7 @@ rigs_config() {
     if [[ -f "$xdg/rigswitch/rigs.conf" ]]; then
         echo "$xdg/rigswitch/rigs.conf"
     else
-        echo "$HOME/dotfiles/rigs.conf"
+        echo "$HOME/rigger/rigs.conf"
     fi
 }
 
@@ -42,7 +42,7 @@ rigs_names() {
 # одним стабильным путём, даже когда риги разъедутся по своим репозиториям, и
 # определён ровно здесь — чтобы переезд был правкой одной строки.
 rigs_active_link() {
-    echo "${RIGS_ACTIVE_LINK:-$HOME/dotfiles/profiles/active}"
+    echo "${RIGS_ACTIVE_LINK:-$HOME/rigger/profiles/active}"
 }
 
 # Имя активного рига, либо пустая строка и ненулевой код.

@@ -10,7 +10,7 @@
 # вопрос отвечал case по имени рига прямо здесь, и третий риг потребовал бы
 # правки кода свистелки.
 set -u
-source "$HOME/dotfiles/lib/rigs.sh"
+source "$HOME/rigger/lib/rigs.sh"
 
 while read -r name; do
     dir="$(rigs_path "$name")" || continue

@@ -16,7 +16,7 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-DOTFILES="$HOME/dotfiles"
+DOTFILES="$HOME/rigger"
 source "$DOTFILES/lib/rigs.sh"
 
 # Путь к контракту переопределяется для тестов: они не имеют права трогать
@@ -25,7 +25,7 @@ CONTRACT="${KBM_CONTRACT:-$DOTFILES/.config/hypr-shared/contract.conf}"
 
 lua_run() {
     env KBM_CONTRACT="$CONTRACT" KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" lua -e "
-        local home = os.getenv('HOME') .. '/dotfiles/'
+        local home = os.getenv('HOME') .. '/rigger/'
         package.path = home .. 'lib/?.lua;' .. home .. '.config/hypr-shared/?.lua;' .. package.path
         $3
     "
@@ -66,7 +66,7 @@ cmd_list() {
     [[ -n "$rig" ]] || rig="$(rigs_active)"
     "$DOTFILES/bin/rigbinds-dump" "$rig" \
         | lua -e '
-            local home = os.getenv("HOME") .. "/dotfiles/"
+            local home = os.getenv("HOME") .. "/rigger/"
             package.path = home .. "lib/?.lua;" .. package.path
             -- Разбирать JSON не нужно: печатаем построчно тем же порядком.
             for line in io.read("a"):gmatch("{(.-)}") do

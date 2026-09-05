@@ -33,8 +33,8 @@ end
 
 it("строковый аргумент диспатчера доходит до записи", function()
     local hl, live = hl_stub.new()
-    hl.bind("SUPER + M", hl.dsp.exec_cmd("/home/u/dotfiles/bin/rigdo shell"))
-    eq(live[1].render, "exec_cmd(/home/u/dotfiles/bin/rigdo shell)", "render")
+    hl.bind("SUPER + M", hl.dsp.exec_cmd("/home/u/rigger/bin/rigdo shell"))
+    eq(live[1].render, "exec_cmd(/home/u/rigger/bin/rigdo shell)", "render")
 end)
 
 it("диспатчер без аргументов рендерится без мусора в скобках", function()

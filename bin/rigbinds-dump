@@ -12,7 +12,7 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-DOTFILES="$HOME/dotfiles"
+DOTFILES="$HOME/rigger"
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
@@ -34,7 +34,7 @@ if [[ "${2:-}" == "--verify" ]]; then
     # выполнение пошло бы дальше — печатать поверх отчёта ещё и весь дамп.
     set +e
     hyprctl binds -j | env RIGBINDS_RIG="$rig" lua -e '
-    local home = os.getenv("HOME") .. "/dotfiles/"
+    local home = os.getenv("HOME") .. "/rigger/"
     package.path = home .. "lib/?.lua;" .. package.path
     local ok, report = require("rigbinds_verify").report(
         os.getenv("RIGBINDS_RIG"), io.read("a"))
@@ -45,7 +45,7 @@ if [[ "${2:-}" == "--verify" ]]; then
 fi
 
 exec env RIGBINDS_RIG="$rig" lua -e '
-local home = os.getenv("HOME") .. "/dotfiles/"
+local home = os.getenv("HOME") .. "/rigger/"
 package.path = home .. "lib/?.lua;" .. package.path
 -- Ошибку реестра показываем строкой, а не трейсом: незаявленный риг — это
 -- опечатка в rigs.conf, и адрес в стеке про неё ничего не говорит.

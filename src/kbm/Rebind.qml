@@ -12,7 +12,7 @@ import QtQuick
 Singleton {
     id: root
 
-    readonly property string bin: Quickshell.env("HOME") + "/dotfiles/bin/"
+    readonly property string bin: Quickshell.env("HOME") + "/rigger/bin/"
 
     // Действие, чью комбу сейчас ждём. Пусто — захвата нет.
     property string capturing: ""
@@ -87,7 +87,7 @@ Singleton {
 
     function apply(action, combo) {
         root.busy = true;
-        root.status = action + " → " + combo + "…";
+        root.status = action + " → " + combo;
         setProc.command = [root.bin + "kbm", "set", action, combo];
         setProc.running = true;
     }
@@ -105,7 +105,7 @@ Singleton {
         onExited: exitCode => {
             if (exitCode !== 0) {
                 root.busy = false;
-                if (root.status.endsWith("…")) root.status = "не вышло";
+                if (root.status.endsWith("…")) root.status = "failed";
                 return;
             }
             // Применяем к живой сессии сразу: правка, которую надо
@@ -119,7 +119,7 @@ Singleton {
         command: [root.bin + "kbm", "apply"]
         onExited: exitCode => {
             root.busy = false;
-            root.status = exitCode === 0 ? "готово" : "правка записана, но не применилась";
+            root.status = exitCode === 0 ? "done" : "written, not applied";
             // Перечитываем: таблица обязана показывать то, что в сессии.
             Binds.reload();
         }
