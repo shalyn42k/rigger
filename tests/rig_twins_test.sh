@@ -14,6 +14,10 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Без этого rigs_path не определён, путь к ригу выходил пустым, и КАЖДЫЙ риг
+# отчитывался «твинов не объявлено» — при живом profiles/caelestia/twins.
+# Тест зеленел, ничего не проверив.
+source "$REPO/lib/rigs.sh"
 failed=0
 
 for rig in caelestia serpantinum; do
