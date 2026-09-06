@@ -16,8 +16,17 @@
 # то, что надо помнить руками.
 set -euo pipefail
 
-DOTFILES="$HOME/rigger"
-PROFILES="$DOTFILES/profiles"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
+# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
+# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
+# опереться. Так репа переживает переезд куда угодно.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
+
+# Где лежит риг, знает только реестр. Раньше здесь стояло $HOME/rigger/profiles
+# — после сплита свистелки из личных дотфайлов такого каталога нет, и скрипт
+# падал на любом риге.
+DOTFILES="$(rigs_dotfiles_dir)"
 
 # Шелл узнаёт свою версию не из git, а из $XDG_STATE_HOME/<риг>/version —
 # строки <РИГ>_VERSION=. Пишет её ИХ инсталлер, которого мы не запускаем.
@@ -64,17 +73,28 @@ fi
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rig-update <риг> [ref|--check]" >&2; exit 1; }
-shell_dir="$PROFILES/$rig/shell"
+rig_dir="$(rigs_path "$rig")" || { echo "rig-update: риг '$rig' не заявлен в rigs.conf" >&2; exit 1; }
+shell_dir="$rig_dir/shell"
 # .git у сабмодуля — ФАЙЛ с gitdir-указателем, а не каталог, отсюда -e.
 [[ -e "$shell_dir/.git" ]] || { echo "rig-update: у рига '$rig' нет вендоренного шелла" >&2; exit 1; }
 
-target="${2:-origin/master}"
 check_only=false
-[[ "$target" == "--check" ]] && { check_only=true; target="origin/master"; }
+target="${2:-}"
+[[ "$target" == "--check" ]] && { check_only=true; target=""; }
 
 current="$(git -C "$shell_dir" rev-parse HEAD)"
 git -C "$shell_dir" fetch --quiet origin
-resolved="$(git -C "$shell_dir" rev-parse "$target")"
+
+# Ветка по умолчанию — та, что объявил сам апстрим, а не «master». У caelestia
+# это main, у serpantinum master; вшитое имя молча ломало бы половину ригов.
+if [[ -z "$target" ]]; then
+    git -C "$shell_dir" symbolic-ref --quiet refs/remotes/origin/HEAD >/dev/null 2>&1 \
+        || git -C "$shell_dir" remote set-head origin --auto >/dev/null 2>&1 || true
+    target="$(git -C "$shell_dir" symbolic-ref --short --quiet refs/remotes/origin/HEAD || echo origin/master)"
+fi
+
+resolved="$(git -C "$shell_dir" rev-parse "$target")" \
+    || { echo "rig-update: не разрешается ref '$target'" >&2; exit 1; }
 
 if [[ "$current" == "$resolved" ]]; then
     echo "уже на $(git -C "$shell_dir" log --oneline -1 "$resolved")"
@@ -113,7 +133,7 @@ fi
 # глядя. Поэтому сравниваем список изменённых файлов с тем, что трогают патчи:
 # совпало — молча продолжаем, что-то сверх того — это правка руками, и её
 # checkout затрёт без следа.
-patched_files="$(sed -n 's|^+++ b/||p' "$PROFILES/$rig"/patches/*.patch 2>/dev/null | sort -u)"
+patched_files="$(sed -n 's|^+++ b/||p' "$rig_dir"/patches/*.patch 2>/dev/null | sort -u)"
 dirty_files="$(git -C "$shell_dir" status --porcelain | awk '{print $2}' | sort -u)"
 unexpected="$(comm -23 <(echo "$dirty_files") <(echo "$patched_files") | grep -v '^$' || true)"
 
@@ -130,7 +150,7 @@ fi
 git -C "$shell_dir" checkout --quiet --force "$resolved"
 
 # Патчи рига поверх свежего апстрима.
-patches=("$PROFILES/$rig"/patches/*.patch)
+patches=("$rig_dir"/patches/*.patch)
 if [[ -e "${patches[0]}" ]]; then
     echo
     for p in "${patches[@]}"; do
@@ -170,8 +190,25 @@ if [[ -n "$danger" ]]; then
     echo "  Это значит, что патч не лёг, и кнопка Update снова запускает их" >&2
     echo "  инсталлер. НЕ НАЖИМАЙ ЕЁ. Пересобери патч:" >&2
     echo "    \$EDITOR $shell_dir/src/quickshell/guide/AboutTab.qml" >&2
-    echo "    git -C $shell_dir diff > $PROFILES/$rig/patches/0001-disarm-update-button.patch" >&2
+    echo "    git -C $shell_dir diff > $rig_dir/patches/0001-disarm-update-button.patch" >&2
     exit 1
+fi
+
+# ── Хук рига ────────────────────────────────────────────────────────────────
+# Не всякому ригу хватает checkout: caelestia запускается не из исходников, а
+# из того, что положил `cmake --install` — свежий пин без переустановки не
+# доедет до quickshell вообще. У кого есть такой шаг, тот кладёт update.sh
+# рядом с session.sh; у кого нет — файла просто нет, и это не ошибка.
+#
+# Свистелка не знает, ЧТО там внутри: она знает только имя файла. Это тот же
+# контракт, что session.sh — риг сам решает, как ему собраться.
+if [[ -x "$rig_dir/update.sh" ]]; then
+    echo
+    echo "хук рига: update.sh"
+    if ! "$rig_dir/update.sh"; then
+        echo "rig-update: update.sh рига упал — пин сдвинут, но риг НЕ пересобран" >&2
+        exit 1
+    fi
 fi
 
 echo
@@ -180,14 +217,14 @@ sync_version_state "$rig" "$shell_dir"
 # Шелл держит QML в памяти: без перезапуска обновление визуально «не приехало»,
 # а свежий патч кнопки не действует.
 echo
-if [[ "$(basename "$(readlink -f "$PROFILES/active")")" == "$rig" ]]; then
+if [[ "$(basename "$(readlink -f "$(rigs_active_link)")")" == "$rig" ]]; then
     echo "перезапускаю шелл, чтобы новая версия и патчи вступили в силу…"
-    "$DOTFILES/bin/rigdo" shell >/dev/null 2>&1 || true
+    "$RIGGER/bin/rigdo" shell >/dev/null 2>&1 || true
 else
     echo "риг не активен — шелл перезапустится сам при следующем входе в него"
 fi
 
 echo
 echo "готово. Осталось зафиксировать пин:"
-echo "  git -C $DOTFILES add profiles/$rig/shell"
+echo "  git -C $DOTFILES add $shell_dir"
 echo "  git -C $DOTFILES commit -m 'chore($rig): bump vendored shell to ${resolved:0:7}'"
