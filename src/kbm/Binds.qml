@@ -12,7 +12,7 @@ Singleton {
     id: root
 
     readonly property string home: Quickshell.env("HOME")
-    readonly property string bin: home + "/rigger/bin/"
+    readonly property string bin: home + "/.config/hypr-shared/bin/"
 
     // rigs[i] = { name, binds: [{ keys, dispatcher, action, source, owner }] }
     property var rigs: []
@@ -76,10 +76,13 @@ Singleton {
     Component.onCompleted: root.reload()
 
     // Список ригов — из реестра, именами. Где они лежат, поверхность не знает.
+    //
+    // Спрашиваем командой, а не парсим rigs.conf своими sed+awk: это была
+    // вторая реализация формата реестра и второй путь к нему — вписанный
+    // ~/rigger/rigs.conf, который умер вместе с переездом репы.
     Process {
         id: rigListProc
-        command: ["sh", "-c", "sed -e 's/#.*//' -e '/^[[:space:]]*$/d' " +
-                  root.home + "/rigger/rigs.conf | awk '{print $1}'"]
+        command: [root.bin + "rig-active", "--list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const names = this.text.trim().split("\n").filter(n => n.length > 0);

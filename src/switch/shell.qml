@@ -83,7 +83,7 @@ ShellRoot {
         const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
         const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
         root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
-        const dotprofile = Quickshell.env("HOME") + "/rigger/bin/dotprofile";
+        const dotprofile = Quickshell.env("HOME") + "/.config/hypr-shared/bin/dotprofile";
         // "rm -f .../rigswitch-*.log" — старые логи от прошлых запусков
         // оверлея (каждый select() берёт новый уникальный путь, старые
         // никто не подчищал). Паттерн жёстко привязан к нашему префиксу и

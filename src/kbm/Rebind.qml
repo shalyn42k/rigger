@@ -12,7 +12,7 @@ import QtQuick
 Singleton {
     id: root
 
-    readonly property string bin: Quickshell.env("HOME") + "/rigger/bin/"
+    readonly property string bin: Quickshell.env("HOME") + "/.config/hypr-shared/bin/"
 
     // Действие, чью комбу сейчас ждём. Пусто — захвата нет.
     property string capturing: ""
