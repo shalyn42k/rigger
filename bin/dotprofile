@@ -2,8 +2,16 @@
 # dotprofile — переключатель риг-профилей.
 set -euo pipefail
 
-DOTFILES="$HOME/rigger"
-source "$DOTFILES/lib/rigs.sh"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
+# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
+# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
+# опереться. Так репа переживает переезд куда угодно.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
+
+# Личная репа дотфайлов — НЕ проект. После сплита это разные каталоги, и путь к
+# личной репе спрашивается у реестра (директива «dotfiles =»), а не вшивается.
+DOTFILES="$(rigs_dotfiles_dir)"
 
 # Где лежит риг, знает только реестр (rigs.conf). Здесь — ни одного пути к
 # каталогу рига, иначе переезд рига в свой репозиторий превращается в поиск по
@@ -106,7 +114,12 @@ apply_rig_colors() {
     # gtk.css рига, оставался от того рига, кто трогал его последним — тема
     # переставала зависеть от рига. Риг со своей схемой (caelestia) скрипт
     # пропускает сам.
-    "$DOTFILES/bin/rig-theme" "$name" 2>/dev/null || true
+    # stderr НЕ глушим. Раньше здесь стояло `2>/dev/null || true`, и когда
+    # rig-theme сломался на вшитом пути (сплит свистелки), свитч продолжал
+    # рапортовать успех, а тема молча переставала зависеть от рига. Сутки не
+    # видно. `|| true` остаётся: перекраска не обязана валить свитч, но и
+    # молчать о падении не должна.
+    "$DOTFILES/bin/rig-theme" "$name" || echo "dotprofile: rig-theme упал — тема осталась от прошлого рига" >&2
     local cconf="$(rig_dir "$name")/hypr/colors.conf"
     local clua="$(rig_dir "$name")/hypr/scheme/current.lua"
     if [[ -f "$cconf" ]]; then
@@ -128,6 +141,13 @@ apply_rig_colors() {
     })" >/dev/null || true
 
     # fastfetch: акцент рига в конфиг из шаблона (truecolor 38;2;R;G;B)
+    #
+    # Рендерим в rig.jsonc, а НЕ в config.jsonc — имя по умолчанию, которое
+    # fastfetch подхватывает сам. В config.jsonc пишет matugen вендоренного
+    # шелла serpantinum (src/assets/matugen/config.toml, [templates.fastfetch])
+    # на каждую смену обоев, и наш баннер жил там до первой смены. Отнимать имя
+    # у апстрима значило бы патчить его файл; вместо этого мы просто перестали
+    # это имя читать — fish_greeting зовёт fastfetch с явным -c.
     local tmpl="$DOTFILES/.config/fastfetch/config.jsonc.template"
     local hex="${accent_hex:-}"
     if [[ -z "$hex" ]]; then
@@ -141,7 +161,7 @@ apply_rig_colors() {
         sed -e "/{{RIG_MODULES}}/r $(rig_dir "$name")/fastfetch.modules" \
             -e "/{{RIG_MODULES}}/d" "$tmpl" \
             | sed "s/{{ACCENT}}/38;2;$r;$g;$b/g" \
-            > "$DOTFILES/.config/fastfetch/config.jsonc"
+            > "$DOTFILES/.config/fastfetch/rig.jsonc"
     fi
 
     # Vencord-тема Discord (rig.theme.css в vesktop/equibop): контент по ригу.
@@ -285,7 +305,7 @@ apply_rig_binds() {
             else
                 st = 'load-failed'
             end
-            dofile('$DOTFILES/.config/hypr-shared/contract-binds.lua')
+            dofile('$RIGGER/.config/hypr-shared/contract-binds.lua')
         else
             st = 'no-registry'
         end
