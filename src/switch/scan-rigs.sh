@@ -10,7 +10,12 @@
 # вопрос отвечал case по имени рига прямо здесь, и третий риг потребовал бы
 # правки кода свистелки.
 set -u
-source "$HOME/rigger/lib/rigs.sh"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
+# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
+# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
+# опереться. Так репа переживает переезд куда угодно.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
 
 while read -r name; do
     dir="$(rigs_path "$name")" || continue

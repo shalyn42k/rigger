@@ -14,7 +14,9 @@ rigs_config() {
     if [[ -f "$xdg/rigswitch/rigs.conf" ]]; then
         echo "$xdg/rigswitch/rigs.conf"
     else
-        echo "$HOME/rigger/rigs.conf"
+        # Проектный конфиг — рядом с этим модулем, а не по вшитому пути:
+        # репозиторий должен работать из любого каталога.
+        echo "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)/rigs.conf"
     fi
 }
 
@@ -58,6 +60,23 @@ rigs_active() {
     link="$(rigs_active_link)"
     [[ -L "$link" ]] || return 1
     basename "$(readlink -f "$link")"
+}
+
+# Корень ЛИЧНОЙ репы дотфайлов — не проекта. Оттуда берутся вещи, которые
+# принадлежат пользователю, а не свистелке: шаблон баннера fastfetch, bin/
+# личных скриптов. До сплита это был один и тот же каталог, поэтому в коде
+# стояло $HOME/rigger — и после сплита такие пути стали указывать в пустоту.
+#
+# Только для bash: единственный потребитель — dotprofile. В lib/rigs.lua
+# зеркала нет намеренно, там это никому не нужно; tests/rigs_parity_test.sh
+# сверяет список ригов и пути, директивы в парность не входят.
+rigs_dotfiles_dir() {
+    [[ -n "${RIGS_DOTFILES_DIR:-}" ]] && { echo "$RIGS_DOTFILES_DIR"; return; }
+    local from_conf
+    from_conf="$(awk '/^[[:space:]]*#/ { next }
+                      $1 == "dotfiles" && $2 == "=" { print $3; exit }' "$(rigs_config)")"
+    [[ -n "$from_conf" ]] || { echo "rigs: в rigs.conf нет строки «dotfiles = <путь>»" >&2; return 1; }
+    echo "${from_conf/#\~/$HOME}"
 }
 
 # Каталог состояния свистелки: что она помнит между запусками.

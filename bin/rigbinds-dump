@@ -12,7 +12,12 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-source "$HOME/rigger/lib/rigs.sh"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
+# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
+# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
+# опереться. Так репа переживает переезд куда угодно.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
@@ -33,8 +38,8 @@ if [[ "${2:-}" == "--verify" ]]; then
     # Без exec: он внутри пайплайна заменяет подоболочку, а не сам скрипт, и
     # выполнение пошло бы дальше — печатать поверх отчёта ещё и весь дамп.
     set +e
-    hyprctl binds -j | env RIGBINDS_RIG="$rig" lua -e '
-    local home = os.getenv("HOME") .. "/rigger/"
+    hyprctl binds -j | env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
+    local home = os.getenv("RIGGER_ROOT") .. "/"
     package.path = home .. "lib/?.lua;" .. package.path
     local ok, report = require("rigbinds_verify").report(
         os.getenv("RIGBINDS_RIG"), io.read("a"))
@@ -44,8 +49,8 @@ if [[ "${2:-}" == "--verify" ]]; then
     exit $?
 fi
 
-exec env RIGBINDS_RIG="$rig" lua -e '
-local home = os.getenv("HOME") .. "/rigger/"
+exec env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
+local home = os.getenv("RIGGER_ROOT") .. "/"
 package.path = home .. "lib/?.lua;" .. package.path
 -- Ошибку реестра показываем строкой, а не трейсом: незаявленный риг — это
 -- опечатка в rigs.conf, и адрес в стеке про неё ничего не говорит.

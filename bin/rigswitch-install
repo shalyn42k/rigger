@@ -13,7 +13,9 @@
 # Куда это указывает, решает установка. Риг знает только сам путь.
 set -euo pipefail
 
-DOTFILES="$HOME/rigger"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: репозиторий
+# должен ставиться из любого каталога, куда его склонировали.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 install_link() {
@@ -33,8 +35,8 @@ install_link() {
 }
 
 # Общие lua-модули: их ищут точки входа ригов.
-install_link "$DOTFILES/.config/hypr-shared" "$CONFIG/hypr-shared"
+install_link "$RIGGER/.config/hypr-shared" "$CONFIG/hypr-shared"
 
 # Поверхности: quickshell ищет конфигурацию по имени в ~/.config/quickshell.
-install_link "$DOTFILES/src/switch" "$CONFIG/quickshell/rigswitch"
-install_link "$DOTFILES/src/kbm"    "$CONFIG/quickshell/rigkbm"
+install_link "$RIGGER/src/switch" "$CONFIG/quickshell/rigswitch"
+install_link "$RIGGER/src/kbm"    "$CONFIG/quickshell/rigkbm"

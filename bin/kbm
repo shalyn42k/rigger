@@ -16,16 +16,20 @@
 # Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-DOTFILES="$HOME/rigger"
-source "$DOTFILES/lib/rigs.sh"
+# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
+# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
+# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
+# опереться. Так репа переживает переезд куда угодно.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
 
 # Путь к контракту переопределяется для тестов: они не имеют права трогать
 # рабочий файл.
-CONTRACT="${KBM_CONTRACT:-$DOTFILES/.config/hypr-shared/contract.conf}"
+CONTRACT="${KBM_CONTRACT:-$RIGGER/.config/hypr-shared/contract.conf}"
 
 lua_run() {
-    env KBM_CONTRACT="$CONTRACT" KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" lua -e "
-        local home = os.getenv('HOME') .. '/rigger/'
+    env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" lua -e "
+        local home = os.getenv('RIGGER_ROOT') .. '/'
         package.path = home .. 'lib/?.lua;' .. home .. '.config/hypr-shared/?.lua;' .. package.path
         $3
     "
@@ -64,9 +68,9 @@ cmd_contract() {
 cmd_list() {
     local rig="${1:-}"
     [[ -n "$rig" ]] || rig="$(rigs_active)"
-    "$DOTFILES/bin/rigbinds-dump" "$rig" \
+    "$RIGGER/bin/rigbinds-dump" "$rig" \
         | lua -e '
-            local home = os.getenv("HOME") .. "/rigger/"
+            local home = os.getenv("RIGGER_ROOT") .. "/"
             package.path = home .. "lib/?.lua;" .. package.path
             -- Разбирать JSON не нужно: печатаем построчно тем же порядком.
             for line in io.read("a"):gmatch("{(.-)}") do
