@@ -55,50 +55,72 @@ list_profiles() {
     rigs_names
 }
 
+# Поставить наш симлинк link -> target, не уничтожая чужого.
+#
+# На месте настоящий каталог — это конфиг пользователя, лежавший тут до
+# свистелки. Раньше его сносили `rm -rf` (иначе ln положил бы симлинк ВНУТРЬ
+# каталога), и у человека, впервые поставившего свистелку, первый же свитч
+# молча стирал ~/.config/hypr. Теперь каталог уезжает в <link>.pre-rig, и
+# release_link вернёт его, когда активный риг это место не займёт.
+#
+# Бэкап уже занят — отказ без единого изменения: какой из двух каталогов
+# важнее, решать не нам.
+claim_link() {
+    local target="$1" link="$2" backup="$2.pre-rig"
+    if [[ -e "$link" && ! -L "$link" ]]; then
+        if [[ -e "$backup" || -L "$backup" ]]; then
+            echo "dotprofile: $link — не симлинк, а $backup уже занят; не трогаю ни то, ни другое" >&2
+            return 1
+        fi
+        mv "$link" "$backup" || return 1
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -sfn "$target" "$link"
+}
+
+# Снять наш симлинк и вернуть то, что лежало здесь до свистелки.
+#
+# Оставить симлинк битым значит тихо ронять всё, что туда пишет: так у end4
+# пропала GTK4-тема целиком, потому что matugen рендерил gtk.css в никуда.
+# Настоящий каталог на этом месте — не наш, его не трогаем.
+release_link() {
+    local link="$1" backup="$1.pre-rig"
+    [[ -L "$link" ]] && rm -f "$link"
+    if [[ ! -e "$link" && ! -L "$link" && -e "$backup" ]]; then
+        mv "$backup" "$link"
+    fi
+    return 0
+}
+
 ensure_links() {
-    local missing=()
+    local missing=() refused=()
     for d in "${LINKABLE[@]}"; do
-        if [[ ! -d "$ACTIVE/$d" ]]; then
-            # Нет каталога — снимаем СВОЙ симлинк. Оставить его битым значит
-            # тихо ронять всё, что туда пишет: так у end4 пропала GTK4-тема
-            # целиком, потому что matugen рендерил gtk.css в никуда.
-            [[ -L "$HOME/.config/$d" ]] && rm -f "$HOME/.config/$d"
-            for r in "${REQUIRED[@]}"; do
-                [[ "$d" == "$r" ]] && missing+=("$d")
-            done
+        if [[ -d "$ACTIVE/$d" ]]; then
+            claim_link "$ACTIVE/$d" "$HOME/.config/$d" || refused+=("$d")
             continue
         fi
-        # реальный каталог (не наш симлинк) — снести, иначе ln положит симлинк
-        # ВНУТРЬ (напр. ~/.config/matugen/matugen). matugen/end4 сюда попадали.
-        [[ -e "$HOME/.config/$d" && ! -L "$HOME/.config/$d" ]] && rm -rf "$HOME/.config/${d:?}"
-        ln -sfn "$ACTIVE/$d" "$HOME/.config/$d"
+        release_link "$HOME/.config/$d"
+        for r in "${REQUIRED[@]}"; do
+            [[ "$d" == "$r" ]] && missing+=("$d")
+        done
     done
     if (( ${#missing[@]} )); then
         echo "ensure_links: у рига '$(current)' нет обязательного: ${missing[*]}" >&2
         return 1
     fi
     # Опциональные — ставим/снимаем по наличию у активного рига.
-    local pair src dst target link
+    local pair src dst
     for pair in "${OPTIONAL_LINKS[@]}"; do
         src="${pair%%:*}"; dst="${pair##*:}"
-        target="$ACTIVE/$src"
-        link="$HOME/.config/$dst"
-        if [[ -d "$target" ]]; then
-            mkdir -p "$(dirname "$link")"
-            # чужой РЕАЛЬНЫЙ каталог не затираем — бэкапим один раз
-            [[ -e "$link" && ! -L "$link" ]] && mv "$link" "$link.pre-rig"
-            ln -sfn "$target" "$link"
+        if [[ -d "$ACTIVE/$src" ]]; then
+            claim_link "$ACTIVE/$src" "$HOME/.config/$dst" || refused+=("$dst")
         else
-            # активный риг каталога не имеет — убрать наш симлинк, вернуть бэкап
-            [[ -L "$link" ]] && rm -f "$link"
-            [[ -e "$link.pre-rig" ]] && mv "$link.pre-rig" "$link"
+            release_link "$HOME/.config/$dst"
         fi
     done
-    # Последняя пара может кончиться ложным [[ -e ]] (риг без опц-каталога,
-    # напр. caelestia без kde-material-you-colors) — тогда функция вернула бы 1
-    # на ровном месте. Поэтому итог считаем ЯВНО и только по CONTESTED:
-    # отсутствие опционального каталога — норма, обязательного — нет.
-    (( ${#missing[@]} == 0 ))
+    # Итог считаем ЯВНО: отсутствие опционального каталога — норма, а
+    # обязательного или отказ занять место чужого каталога — нет.
+    (( ${#missing[@]} == 0 && ${#refused[@]} == 0 ))
 }
 
 # Цвет рамок окон задаётся конфиг-движком при старте сессии; при горячем
@@ -577,6 +599,17 @@ cmd_update() {
     local name="${1:-}"; [[ -n "$name" ]] || usage
     [[ -d $(rig_dir "$name") ]] || { echo "no such profile: $name" >&2; exit 1; }
     UPDATE_PREV="$(current || echo caelestia)"
+
+    # Ниже каталоги ~/.config удаляются и подменяются копиями рига. Настоящий
+    # каталог здесь — конфиг пользователя, и он был бы стёрт. Отказываемся до
+    # первого изменения; switch --links-only уберёт его в бэкап.
+    for d in "${CONTESTED[@]}"; do
+        if [[ -e "$HOME/.config/$d" && ! -L "$HOME/.config/$d" ]]; then
+            echo "dotprofile update: ~/.config/$d — настоящий каталог, а не симлинк рига." >&2
+            echo "  сначала: dotprofile switch $name --links-only (уберёт его в $d.pre-rig)" >&2
+            exit 1
+        fi
+    done
 
     trap restore EXIT INT TERM
 
