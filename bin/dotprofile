@@ -511,7 +511,9 @@ cmd_doctor() {
         local entry="$(rig_dir "$rig")/hypr/hyprland.lua"
         if [[ -f "$entry" ]] && ! grep -q "hypr-shared/rigbinds.lua" "$entry"; then
             printf '%-10s hypr/hyprland.lua БЕЗ прелюдии реестра — набор биндов рига не загрузится\n' "$rig"
-            printf '           восстановить: git checkout -- profiles/%s/hypr/hyprland.lua\n' "$rig"
+            # Путь печатаем настоящий, из реестра: риги живут в чужом
+            # репозитории, и «git checkout» отсюда их не восстановит.
+            printf '           восстановить точку входа: %s\n' "$entry"
             rc=1
         fi
 
