@@ -10,14 +10,24 @@
 > замером **точно, 92 из 92** (расходятся только `Caps_Lock`/`Num_Lock` —
 > индикаторные бинды шелла, не пользовательские).
 
+> **Перемеряно 2026-09-06.** `rigbinds-dump caelestia --verify` → **93 из 93**,
+> живой замер и вывод из кода сходятся точно. Комб: caelestia 93, serpantinum
+> 107, union — 114 (было 113: `SUPER+SHIFT+B` ушла под `kbm ui`).
+
+> **Обновление 2026-09-06.** Свистелка отделена от личных дотфайлов, и путей
+> вида `profiles/<риг>/…` внутри этого репозитория больше нет: где лежит риг,
+> знает только `rigs.conf`. Ниже такой каталог обозначен `<риг>/` — разверни
+> его через реестр (`~/dotfiles/profiles/<риг>` у автора). Точка опоры
+> раскладки — симлинк `active` из той же строки реестра.
+
 ---
 
 ## 1. Откуда бинды берутся
 
 | Риг | Порядок загрузки |
 | :--- | :--- |
-| **caelestia** | 1) `.config/hypr-shared/rigbinds.lua` — реестр владения (первой строкой)<br>2) `profiles/caelestia/hypr/hyprland/keybinds.lua` — набор рига<br>3) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
-| **serpantinum** | 1) `.config/hypr-shared/rigbinds.lua`<br>2) `shell/compositors/hyprland/config/keybinds.lua` — дефолты апстрима (submodule, **не править**)<br>3) `profiles/serpantinum/hypr/overrides.lua` — наши бинды поверх апстрима<br>4) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
+| **caelestia** | 1) `.config/hypr-shared/rigbinds.lua` — реестр владения (первой строкой)<br>2) `<caelestia>/hypr/hyprland/keybinds.lua` — набор рига<br>3) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
+| **serpantinum** | 1) `.config/hypr-shared/rigbinds.lua`<br>2) `<serpantinum>/shell/compositors/hyprland/config/keybinds.lua` — дефолты апстрима (submodule, **не править**)<br>3) `<serpantinum>/hypr/overrides.lua` — наши бинды поверх апстрима<br>4) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
 
 Два правила, из которых следует всё остальное:
 
@@ -32,8 +42,8 @@
 
 **Как одна комба означает разное в разных ригах:** контрактные бинды зовут
 `~/.config/hypr-shared/bin/rigdo <действие>`, а тот в момент нажатия читает
-`profiles/active`. Поэтому контракт не надо переставлять на свитче — меняется
-только результат.
+симлинк `active` из реестра. Поэтому контракт не надо переставлять на свитче —
+меняется только результат.
 
 ---
 
@@ -41,30 +51,40 @@
 
 Комба одна, действие «то же по смыслу», реализация у каждого рига своя.
 
-⚠️ **Не всё из этого реально что-то делает.** Ниже — во что `rigdo`
-разворачивается на самом деле. Где «hint» — комба только показывает
-уведомление, что такого виджета в риге нет.
+Данные контракта — `.config/hypr-shared/contract.conf` (правится `kbm set`), и
+**список ниже вторичен по отношению к нему**. Что комба делает, решает риг
+файлом `actions/<действие>` у себя: есть исполняемый файл — риг это умеет,
+нет — `rigdo` показывает уведомление.
+
+Две комбы в данных отсутствуют намеренно и живут в коде
+(`contract-binds.lua`): свитчер и справочник биндов. Файл, который можно
+испортить, не должен уметь отобрать аварийный выход.
 
 | Комба | Действие | caelestia | serpantinum |
 | :--- | :--- | :--- | :--- |
-| `SUPER+SHIFT+D` | **Свитчер ригов** | `dotprofile menu` | `dotprofile menu` |
-| `SHIFT+TAB` | Лаунчер | `shell drawers toggle launcher` | `msg toggle launcher` |
-| `SUPER+M` | Рестарт шелла | `qs -c caelestia kill; qs -c caelestia -d` | `serpantinum reload` |
-| `SUPER+F1` | Локскрин | global `caelestia:lock` | `serpantinum lock` |
-| `SUPER+SHIFT+S` | Скриншот | global `caelestia:screenshotFreeze` | `serpantinum screenshot` |
-| `SUPER+grave` | Буфер обмена | `pkill fuzzel \|\| caelestia clipboard` | `msg toggle clipboard` |
-| `SUPER+Y` | Обои | ⚠ hint → `SUPER+SHIFT+N` | `msg toggle wallpaper` |
-| `SUPER+N` | Сеть | ⚠ hint (виджета нет) | `msg toggle network` |
-| `SUPER+H` | Гайд | ⚠ hint → `SUPER+T` | `msg toggle guide` |
-| `SUPER+ALT+M` | Музыка (виджет) | ⚠ hint → `SUPER+Z` | `msg toggle music` |
-| `SUPER+ALT+S` | Календарь | ⚠ hint (виджета нет) | `msg toggle calendar` |
-| `SUPER+SHIFT+O` | Настройки | ⚠ hint (панели нет) | ⚠ hint → `SUPER+H` |
-| `SUPER+B` | Батарея | ⚠ hint (виджета нет) | ⚠ **сломано**, см. §7 |
-| `SUPER+ALT+P` | Кино | ⚠ hint | ⚠ hint |
+| `SUPER+SHIFT+D` | **Свитчер ригов** (в коде) | `dotprofile menu` | `dotprofile menu` |
+| `SUPER+SHIFT+B` | **Справочник биндов** (в коде) | `kbm ui` | `kbm ui` |
+| `SHIFT+TAB` | Лаунчер | ✔ `actions/launcher` | ✔ `actions/launcher` |
+| `SUPER+M` | Рестарт шелла | ✔ `actions/shell` | ✔ `actions/shell` |
+| `SUPER+F1` | Локскрин (`locked`) | ✔ `actions/lock` | ✔ `actions/lock` |
+| `SUPER+SHIFT+S` | Скриншот | ✔ `actions/screenshot` | ✔ `actions/screenshot` |
+| `SUPER+grave` | Буфер обмена | ✔ `actions/clipboard` | ✔ `actions/clipboard` |
+| `SUPER+Y` | Обои | twin → `SUPER+SHIFT+N` | ✔ `actions/wallpaper` |
+| `SUPER+H` | Гайд | twin → `SUPER+T` | ✔ `actions/guide` |
+| `SUPER+ALT+M` | Музыка (виджет) | twin → `SUPER+Z` | ✔ `actions/music` |
+| `SUPER+N` | Сеть | — нет | ✔ `actions/network` |
+| `SUPER+ALT+S` | Календарь | — нет | ✔ `actions/calendar` |
+| `SUPER+SHIFT+O` | Настройки | — нет | ✔ `actions/settings` (тот же экран, что гайд) |
+| `SUPER+B` | Батарея | — нет | ✔ `actions/battery` → системная панель |
+| `SUPER+ALT+P` | Кино | — нет | — нет |
 
-**Счёт:** из 13 действий `rigdo` по-настоящему реализованы 5 в caelestia и 10 в
-serpantinum. `movies` — заглушка в обоих, то есть `SUPER+ALT+P` не делает
-ничего нигде.
+**Счёт:** из 13 действий контракта реализованы 5 в caelestia и 12 в
+serpantinum. `movies` не реализован нигде — `SUPER+ALT+P` не делает ничего.
+
+**Twin** — действие у рига есть, но на своей комбе, а не на контрактной; риг
+объявляет это файлом `twins` (у caelestia три строки, у serpantinum файла нет).
+`rigdo` тогда показывает «"wallpaper" у рига "caelestia" — на SUPER + SHIFT + N».
+Где twin не объявлен и `actions/` пуст — уведомление «действия нет».
 
 ---
 
@@ -217,15 +237,19 @@ Gamemode лочит все бинды сессии, чтобы случайны�
 
 ## 6. Свободные комбы
 
-Посчитано вычитанием union обоих ригов (113 занятых комб) из сетки
-`SUPER` × {—, SHIFT, CTRL, ALT} × {A–Z, спецклавиши}.
+Посчитано вычитанием union обоих ригов (114 занятых комб) из сетки
+`SUPER` × {—, SHIFT, CTRL, ALT} × {A–Z, спецклавиши}. Пересчитать —
+`rigbinds-dump <риг>` по обоим ригам, union их `keys`.
+
+С прошлого пересчёта (2026-09-04, 113 комб) занята одна: **`SUPER+SHIFT+B` ушла
+под справочник биндов** (`kbm ui`, §2) — в списке свободных её больше нет.
 
 ### 6.1 Свободно в обоих ригах — бери и вешай
 
 | Префикс | Буквы | Спецклавиши |
 | :--- | :--- | :--- |
 | `SUPER+` | **U** | `space`\*, `Escape`, `F2`–`F12` |
-| `SUPER+SHIFT+` | A B C E G H M P Q T U V W Y Z | `grave` `TAB` `RETURN` `space` `Escape` `F1`–`F12` |
+| `SUPER+SHIFT+` | A C E G H M P Q T U V W Y Z | `grave` `TAB` `RETURN` `space` `Escape` `F1`–`F12` |
 | `SUPER+CTRL+` | **вся сетка A–Z** | `grave` `TAB` `RETURN` `space` `Escape` `Print` `F1`–`F12` |
 | `SUPER+ALT+` | A B C D E G H O Q R T U V W X Y Z | `grave` `TAB` `RETURN` `Print` `←→↑↓` `F1`–`F11` |
 
@@ -251,38 +275,44 @@ Gamemode лочит все бинды сессии, чтобы случайны�
 
 ### 6.3 Как добавить бинд
 
-Кросс-риг (обязан работать в любом риге) → `.config/hypr-shared/contract-binds.lua`
-через `rigdo`, плюс ветка в `bin/rigdo`. Риг-нативный → `keybinds.lua` рига
-(caelestia) или `overrides.lua` (serpantinum, через `rebind`, не `hl.bind`).
+Кросс-риг (обязан работать в любом риге) → строка в
+`.config/hypr-shared/contract.conf` (или `kbm set <действие> <комба>`), плюс
+исполняемый `actions/<действие>` в КАЖДОМ риге, который это умеет. В `bin/rigdo`
+править нечего: он не знает списка действий, он ищет файл. Риг-нативный →
+`keybinds.lua` рига (caelestia) или `overrides.lua` (serpantinum, через
+`rebind`, не `hl.bind`).
 
-Апстрим serpantinum (`profiles/serpantinum/shell/`) — submodule, править нельзя:
-перезапишется при `rig-update`. Всё поверх него идёт в `overrides.lua`.
+Апстрим serpantinum (`<serpantinum>/shell/`) — submodule, править нельзя:
+`rig-update` делает `checkout --force`. Всё поверх него идёт в `overrides.lua`,
+а правки самого апстримового кода — в `<serpantinum>/patches/*.patch`, которые
+`rig-update` переналагает после каждого сдвига пина.
 
 ---
 
 ## 7. Известные проблемы
 
-**`SUPER+B` в serpantinum — тупик.** Апстрим вешал на неё `msg toggle system`
-(системная панель, там же заряд батареи). Контракт грузится последним и
-перебивает её на `rigdo battery`, а ветка `serpantinum` в `rigdo` только
-показывает подсказку «battery lives in the system panel (SUPER+B)» — то есть
-отсылает к самой себе. Системная панель с клавиатуры недостижима.
-Чинится одной строкой в `bin/rigdo`: `"$SERP" msg toggle system` вместо hint.
+**`SUPER+B` в serpantinum — ПОЧИНЕНО 2026-09-04.** Апстрим вешал на неё
+`msg toggle system` (системная панель, там же заряд батареи), контракт грузился
+последним и перебивал её на `rigdo battery`, а подсказка отсылала к самой себе —
+панель была с клавиатуры недостижима. Закрыто вместе с переходом на `actions/`:
+`<serpantinum>/actions/battery` делает ровно `msg toggle system`. Оставлено
+записью о том, почему hint-подсказки в коде оказались тупиковой идеей.
 
 **Бинды не переключаются на горячем свитче.** `dotprofile switch` меняет
-симлинки, цвета, правила окон и шелл, но стадию `binds` намеренно отключена
-(`bin/dotprofile:405`) — снос набора через хендлы ронял композитор (два SIGSEGV
-2026-09-02, оба в `CLuaKeybind::push`). Следствие: до релогина на комбах висят
-бинды **обоих** ригов сразу. Замерено 2026-09-04 в сессии, где
-`profiles/active` уже был `serpantinum`, а `profiles/.last-lua` — ещё
-`caelestia`: 113 биндов вместо 99, включая живые `SUPER+O` (PiP caelestia) и
-`CTRL+SHIFT+Escape` (sysmon caelestia).
+симлинки, цвета, настройки WM, анимации, правила окон и шелл, но стадия `binds`
+намеренно отключена ([bin/dotprofile:451](bin/dotprofile#L451)) — снос набора
+через хендлы ронял композитор (два SIGSEGV 2026-09-02, оба в
+`CLuaKeybind::push`). Следствие: до релогина на комбах висят бинды **обоих**
+ригов сразу. Замерено 2026-09-04 в сессии, где симлинк `active` уже был
+`serpantinum`, а `$XDG_STATE_HOME/rigswitch/last-lua` — ещё `caelestia`: 113
+биндов вместо 99, включая живые `SUPER+O` (PiP caelestia) и `CTRL+SHIFT+Escape`
+(sysmon caelestia).
 
 Контрактные комбы это переживают — они ходят через `rigdo`, который читает
-`profiles/active` в момент нажатия, поэтому делают правильное сразу. Ломаются
+симлинк `active` в момент нажатия, поэтому делают правильное сразу. Ломаются
 именно риг-нативные: на одной комбе стреляют оба бинда.
 
-Путь к починке — `docs/tech-debt.md` п.8: снимать через `hl.unbind(комба)`
+Путь к починке — `docs/tech-debt.md` п.1: снимать через `hl.unbind(комба)`
 вместо хендлов и проверять в отдельном headless-инстансе Hyprland, а не в
 рабочей сессии.
 
