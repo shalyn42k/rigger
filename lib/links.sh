@@ -138,7 +138,13 @@ links_apply() {
 
     # ~/.config/hypr becomes rigger's own directory. It used to be a symlink to
     # the active rig; now the rig is reached through the entry point instead.
+    #
+    # A symlink can't be moved to a backup directory the way a real one can, so
+    # where it pointed is written down instead — otherwise uninstall would have
+    # nothing to put back, and the previous setup would be gone for good.
     if [[ -L "$cfg/hypr" ]]; then
+        mkdir -p "$(rigger_state_dir)"
+        readlink "$cfg/hypr" > "$(rigger_state_dir)/hypr-was-symlink"
         rm -f "$cfg/hypr"
     elif [[ -d "$cfg/hypr" ]] && ! links__hypr_is_ours; then
         mv "$cfg/hypr" "$cfg/hypr.pre-rig" || return 1
@@ -193,8 +199,17 @@ links_release_all() {
 
     rm -f "$cfg/hypr/hyprland.lua"
     rmdir "$cfg/hypr" 2>/dev/null
-    if [[ ! -e "$cfg/hypr" && ! -L "$cfg/hypr" && -e "$cfg/hypr.pre-rig" ]]; then
-        mv "$cfg/hypr.pre-rig" "$cfg/hypr"
+
+    if [[ ! -e "$cfg/hypr" && ! -L "$cfg/hypr" ]]; then
+        local was="$(rigger_state_dir)/hypr-was-symlink"
+        if [[ -e "$cfg/hypr.pre-rig" ]]; then
+            mv "$cfg/hypr.pre-rig" "$cfg/hypr"
+        elif [[ -s "$was" ]]; then
+            # What was there before rigger was a symlink — the old layout, where
+            # ~/.config/hypr pointed straight at the active rig.
+            ln -sfn "$(cat "$was")" "$cfg/hypr"
+            rm -f "$was"
+        fi
     fi
     return 0
 }

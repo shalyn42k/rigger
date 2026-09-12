@@ -128,4 +128,22 @@ links_release_all >/dev/null 2>&1
     && ok "release: the rig's hypr files are unlinked" \
     || bad "release: hypr files are still linked"
 
+# ── an install over the old layout can be undone ───────────────────────────
+#
+# Before rigger owned ~/.config/hypr, that path was a symlink straight at the
+# active rig. A symlink can't be moved into a backup directory, so where it
+# pointed has to be written down — otherwise uninstall has nothing to put back.
+rm -rf "$CFG/hypr" "$CFG/hypr.pre-rig"
+ln -sfn "$RIGS/alpha/hypr" "$CFG/hypr"
+
+links_apply alpha >/dev/null 2>&1
+[[ -d "$CFG/hypr" && ! -L "$CFG/hypr" ]] \
+    && ok "old layout: the symlink gave way to rigger's directory" \
+    || bad "old layout: ~/.config/hypr is still a symlink"
+
+links_release_all >/dev/null 2>&1
+[[ -L "$CFG/hypr" && "$(readlink "$CFG/hypr")" == "$RIGS/alpha/hypr" ]] \
+    && ok "old layout: uninstall puts the original symlink back" \
+    || bad "old layout: the symlink wasn't restored (now: $(ls -ld "$CFG/hypr" 2>/dev/null))"
+
 exit $failed
