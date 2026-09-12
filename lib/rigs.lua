@@ -254,11 +254,13 @@ end
 -- own entry point lives in ~/.config/hypr.
 function M.links(rig)
     local out = {}
+    local excluded = M.excluded(rig.name)
     local names = capture("ls -1A " .. quote(rig.root) .. " 2>/dev/null") or ""
     for name in names:gmatch("[^\n]+") do
         if name ~= "hypr"
             and name:sub(1, 1) ~= "."
             and not SERVICE_DIRS[name]
+            and not excluded[name]
             and is_dir(rig.root .. "/" .. name)
         then
             out[#out + 1] = name
@@ -266,6 +268,23 @@ function M.links(rig)
     end
     table.sort(out)
     return out
+end
+
+-- Directories next to the rig's config that shouldn't go to ~/.config after all:
+-- a vendored copy of a shell's source, or something the person wants to keep the
+-- same in every rig. One name per line in
+-- ~/.config/rigger/rigs/<name>/exclude — rigger's side, so the rig stays untouched.
+function M.excluded(name)
+    local xdg = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+    local set = {}
+    local f = io.open(xdg .. "/rigger/rigs/" .. name .. "/exclude", "r")
+    if not f then return set end
+    for line in f:lines() do
+        local entry = line:match("^%s*(.-)%s*$")
+        if entry ~= "" and not entry:match("^#") then set[entry] = true end
+    end
+    f:close()
+    return set
 end
 
 return M

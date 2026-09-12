@@ -202,6 +202,34 @@ it("the directories linked into ~/.config are the ones next to hypr", function()
     if links.actions then error("a rigger service directory got into the link set", 2) end
 end)
 
+it("a directory can be excluded from the link set", function()
+    -- A rig often carries things that look like config directories but aren't —
+    -- a vendored copy of a shell's source, for instance. The exclusion lives on
+    -- rigger's side, so the rig stays untouched.
+    sh("mkdir -p '" .. SANDBOX .. "/xdg/rigger/rigs/Alpha' '" .. SANDBOX .. "/rigs/alpha/shell'")
+    local f = assert(io.open(SANDBOX .. "/xdg/rigger/rigs/Alpha/exclude", "w"))
+    f:write("shell\n# a comment\n")
+    f:close()
+
+    local rig = rigs.find("Alpha", conf("Alpha = @/rigs/alpha\n"))
+    local saved = os.getenv("XDG_CONFIG_HOME")
+    -- The lookup reads XDG_CONFIG_HOME, and lua can't set it; the check runs in a
+    -- child that can.
+    local cmd = ("XDG_CONFIG_HOME=%s/xdg lua -e 'package.path=\"../lib/?.lua;./?.lua;\"..package.path; " ..
+        "local r=require(\"rigs\"); local rig=r.find(\"Alpha\", \"%s/rigs.conf\"); " ..
+        "io.write(table.concat(r.links(rig), \" \"))'"):format(SANDBOX, SANDBOX)
+    local pipe = assert(io.popen(cmd))
+    local got = pipe:read("a")
+    pipe:close()
+
+    if got:find("shell", 1, true) then
+        error("the excluded directory is still in the set: " .. got, 2)
+    end
+    if not got:find("kitty", 1, true) then
+        error("the exclusion took out more than it should: " .. got, 2)
+    end
+end)
+
 sh("rm -rf '" .. SANDBOX .. "'")
 print(("\n%d passed, %d failed\n"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -147,13 +147,18 @@ rigs_names() {
 # The directories this rig hands over to ~/.config: everything next to hypr, minus
 # what can't be a config directory. Nothing has to be listed by hand.
 rigs_links() {
-    local root name
+    local root name exclude
     root="$(rigs_root "$1")" || return 1
+    # Directories that shouldn't go to ~/.config after all — a vendored copy of a
+    # shell's source, or something the person keeps the same in every rig. Kept on
+    # rigger's side so the rig itself stays untouched.
+    exclude="${XDG_CONFIG_HOME:-$HOME/.config}/rigger/rigs/$1/exclude"
     while IFS= read -r name; do
         [[ "$name" == .* ]] && continue
         [[ "$name" == "hypr" ]] && continue
         case "$name" in actions|patches|theme) continue ;; esac
         [[ -d "$root/$name" ]] || continue
+        if [[ -f "$exclude" ]] && grep -qx -- "$name" "$exclude"; then continue; fi
         echo "$name"
     done < <(ls -1A "$root" 2>/dev/null | LC_ALL=C sort)
 }
