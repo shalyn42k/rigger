@@ -7,6 +7,12 @@
 -- set has to load completely, land in the registry under its owner, and contain no
 -- two entries for one combo.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
+-- own()/begin() now read $XDG_CONFIG_HOME/rigger/rigs/<owner>/binds (bind-time
+-- remap) on every call. This file loads the REAL profiles, so rigs.conf has to
+-- keep resolving them the same way it does outside the sandbox — only
+-- rigger/rigs/<owner>/ itself is isolated, so a remap table on the machine this
+-- runs on can't change how many binds land in the registry.
+require("sandbox_xdg").ensure(true)
 local hl_stub = require("hl_stub")
 -- The rig's path comes from the registry: rigs live outside the project, and
 -- REPO .. "profiles/" would look for them inside it.

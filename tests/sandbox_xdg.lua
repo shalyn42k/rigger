@@ -1,0 +1,57 @@
+-- Isolating a test's $XDG_CONFIG_HOME from the one thing that changed with
+-- bind-time remap: __rig.begin()/__rig.own() (rigbinds.lua) now resolve
+-- $XDG_CONFIG_HOME/rigger/rigs/<owner>/binds on every call. A test that was pure
+-- in-memory bookkeeping before that (rigbinds_test.lua), or one that loads a REAL
+-- rig's profile through rigs.conf (rig_keybinds_test.lua, rigload_test.lua), must
+-- not have its result depend on whatever remap table happens to exist on the
+-- machine it runs on — creating one is the entire point of the feature, so a test
+-- that isn't sandboxed starts depending on it the moment it exists.
+--
+-- lua has no os.setenv, so isolation means re-executing this same file once, as a
+-- child process that inherits a sandboxed XDG_CONFIG_HOME. A marker env var
+-- stops the child from sandboxing itself again.
+--
+-- Spec: docs/design/2026-09-12-surfaces-rework-design.md
+local M = {}
+
+local function quote(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+-- carry_rigs_conf: true copies whatever rigs.conf the REAL environment already
+-- resolves to (the user's, or the project's example fallback) into the sandbox,
+-- so a test that resolves a rig BY NAME keeps finding the same real profiles it
+-- did before. false leaves the sandbox's rigs.conf absent — for a test that never
+-- looks a rig up by name and has no business touching the registry at all.
+--
+-- Either way, $XDG_CONFIG_HOME/rigger/rigs/ in the sandbox starts and stays
+-- empty: that directory is the only thing being isolated.
+function M.ensure(carry_rigs_conf)
+    if os.getenv("RIGGER_TEST_XDG_SANDBOX") then return end
+
+    local sandbox = os.tmpname()
+    os.remove(sandbox)
+    assert(os.execute("mkdir -p " .. quote(sandbox .. "/rigger/rigs")))
+
+    if carry_rigs_conf then
+        local rigs = require("rigs")
+        local real = io.open(rigs.config_path(), "r")
+        if real then
+            local out = assert(io.open(sandbox .. "/rigger/rigs.conf", "w"))
+            out:write(real:read("a"))
+            real:close()
+            out:close()
+        end
+    end
+
+    -- arg[-1] is the interpreter itself (run.sh may resolve to lua, lua5.4 or
+    -- luajit) and arg[0] this same script — re-running the exact same file the
+    -- exact same way, just with the sandboxed environment added.
+    local cmd = ("RIGGER_TEST_XDG_SANDBOX=1 XDG_CONFIG_HOME=%s %s %s")
+        :format(quote(sandbox), quote(arg[-1] or "lua"), quote(arg[0]))
+    local ok = os.execute(cmd)
+    os.execute("rm -rf " .. quote(sandbox))
+    os.exit(ok and 0 or 1)
+end
+
+return M
