@@ -349,9 +349,17 @@ cmd_install() {
         [[ -L "$CONFIG_HOME/quickshell/$old" ]] && rm -f "$CONFIG_HOME/quickshell/$old"
     done
 
+    # Which rig to start with. Rigger's own state wins; then the rig the old
+    # layout was on, so installing over an existing setup doesn't silently switch
+    # the desktop to whichever rig happens to sort first; then the first declared.
     local name
     name="$(active_name || true)"
-    rigs_path "${name:-}" >/dev/null 2>&1 || name="$first"
+    if ! rigs_path "${name:-}" >/dev/null 2>&1; then
+        name="$(rigs_active 2>/dev/null || true)"
+    fi
+    if ! rigs_path "${name:-}" >/dev/null 2>&1; then
+        name="$first"
+    fi
 
     links_apply "$name" || exit 1
     write_active "$name"
