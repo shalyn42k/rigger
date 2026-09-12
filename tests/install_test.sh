@@ -22,6 +22,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Its own unit namespace: this test starts real systemd scopes, and a stray stop
+# of "the first rigger-* unit" once killed the shell of the session it ran in.
+export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
@@ -36,8 +39,9 @@ RIGGER="$TMP/rigger/bin/rigger"
 # Someone's rig: a Hyprland config, a directory to hand over, a daemon to start.
 RIG="$TMP/rigs/mine"
 mkdir -p "$RIG/hypr" "$RIG/kitty"
+DAEMON_CMD="sh -c 'touch $TMP/daemon-ran; sleep 30'"
 cat > "$RIG/hypr/hyprland.lua" <<EOF
-hl.exec_cmd("sh -c 'touch $TMP/daemon-ran; sleep 30'")
+hl.exec_cmd("$DAEMON_CMD")
 hl.bind("SUPER + F13", hl.dsp.exec_cmd("true"))
 EOF
 echo 'font_size 12' > "$RIG/kitty/kitty.conf"
@@ -119,10 +123,12 @@ for _ in $(seq 1 20); do [[ -f "$TMP/daemon-ran" ]] && break; sleep 0.5; done
 [[ -f "$TMP/daemon-ran" ]] \
     && ok "the rig's daemon was started" \
     || bad "the rig's autostart never ran"
-SCOPE="$(systemctl --user list-units --type=scope --state=active --plain --no-legend 'rigger-*' 2>/dev/null | awk 'NF {print $1; exit}')"
-[[ -n "$SCOPE" ]] \
-    && ok "it runs in a rigger scope, so a switch can stop it ($SCOPE)" \
-    || bad "nothing runs in a rigger scope"
+# The unit this test's own command lands in — named, not "whichever is first".
+source "$TMP/rigger/lib/daemons.sh"
+SCOPE="$(daemons_unit "$DAEMON_CMD").scope"
+systemctl --user is-active "$SCOPE" >/dev/null 2>&1 \
+    && ok "it runs in a scope a switch can stop ($SCOPE)" \
+    || bad "$SCOPE isn't running"
 
 kill "$HYPR_PID" 2>/dev/null; sleep 1; HYPR_PID=""
 

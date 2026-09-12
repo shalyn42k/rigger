@@ -13,17 +13,23 @@
 # watcher, the keyring, the polkit agent). Keyed by the command, a shared one is
 # simply left running across a switch instead of being restarted for nothing.
 
+# The prefix every unit rigger creates carries. Overridable for one reason: a test
+# that exercises real systemd must not be able to name — and therefore stop — a
+# unit belonging to the session it runs in. That happened once, and it took down
+# the author's shell mid-session.
+RIGGER_UNIT_PREFIX="${RIGGER_UNIT_PREFIX:-rigger-}"
+
 # The unit a command runs in. Derived from the command, so the same command always
 # lands in the same unit and a switch can tell "already running" from "new".
 daemons_unit() {
     local hash
     hash="$(printf '%s' "$1" | sha1sum | cut -c1-12)"
-    echo "rigger-$hash"
+    echo "${RIGGER_UNIT_PREFIX}${hash}"
 }
 
 # The rigger scopes that are up right now.
 daemons_running() {
-    systemctl --user list-units --type=scope --state=active --plain --no-legend 'rigger-*' 2>/dev/null \
+    systemctl --user list-units --type=scope --state=active --plain --no-legend "${RIGGER_UNIT_PREFIX}*" 2>/dev/null \
         | awk 'NF { sub(/\.scope$/, "", $1); print $1 }'
 }
 
