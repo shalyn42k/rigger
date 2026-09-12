@@ -1,0 +1,137 @@
+-- Reading and writing a rig's remap table (.config/hypr-shared/remap.lua).
+--
+-- The file moves a rig's own keys WITHOUT touching the rig: the substitution
+-- happens at bind time in the prelude. This module owns the format and nothing
+-- else, so everything here is about parsing, normalizing and round-tripping.
+--
+-- Paths are passed in explicitly rather than taken from the environment: lua has
+-- no os.setenv, and a test that read the real ~/.config would be a test that
+-- touches the machine it runs on. remap.path() is covered from
+-- tests/remap_prelude_test.sh, which can export XDG_CONFIG_HOME.
+--
+-- Spec: docs/design/2026-09-12-surfaces-rework-design.md
+package.path = "../lib/?.lua;./?.lua;../.config/hypr-shared/?.lua;" .. package.path
+local remap    = require("remap")
+local combo    = require("combo")
+local contract = require("contract")
+
+local passed, failed = 0, 0
+local function it(name, fn)
+    local ok, err = pcall(fn)
+    if ok then
+        passed = passed + 1
+        print("  ok   " .. name)
+    else
+        failed = failed + 1
+        print("  FAIL " .. name .. "\n       " .. tostring(err))
+    end
+end
+
+local function assert_eq(got, want, what)
+    if got ~= want then
+        error(("%s: got %s, want %s"):format(what or "value", tostring(got), tostring(want)), 2)
+    end
+end
+
+local SANDBOX = os.tmpname()
+os.remove(SANDBOX)
+os.execute("mkdir -p '" .. SANDBOX .. "'")
+
+local n = 0
+local function write(text)
+    n = n + 1
+    local path = ("%s/binds-%d"):format(SANDBOX, n)
+    local f = assert(io.open(path, "w"))
+    f:write(text)
+    f:close()
+    return path
+end
+
+it("a missing file is not an error and gives no entries", function()
+    local entries, index = remap.read(SANDBOX .. "/nothing-here")
+    assert_eq(#entries, 0, "entry count")
+    assert_eq(next(index), nil, "index is empty")
+end)
+
+it("both sides of a rule are normalized", function()
+    local entries, index = remap.read(write("mod+F = SHIFT + SUPER + F\n"))
+    assert_eq(#entries, 1, "entry count")
+    assert_eq(entries[1].from, "SUPER + F", "from")
+    assert_eq(entries[1].to, "SUPER + SHIFT + F", "to")
+    assert_eq(entries[1].drop, false, "drop")
+    assert_eq(index["SUPER + F"], entries[1], "the index holds the same table")
+end)
+
+it("a new entry has not been applied yet", function()
+    local entries = remap.read(write("SUPER + F = SUPER + G\n"))
+    assert_eq(entries[1].applied, false, "applied")
+end)
+
+it("a dash on the right means the bind goes away", function()
+    local entries = remap.read(write("SUPER + T = -\n"))
+    assert_eq(entries[1].drop, true, "drop")
+    assert_eq(entries[1].to, nil, "to")
+end)
+
+it("comments and blank lines are skipped", function()
+    local entries = remap.read(write("# a note\n\n   \nSUPER + F = SUPER + G\n"))
+    assert_eq(#entries, 1, "entry count")
+end)
+
+it("a malformed line names the file and the line", function()
+    local path = write("SUPER + F = SUPER + G\nnonsense\n")
+    local ok, err = pcall(remap.read, path)
+    assert_eq(ok, false, "read refused")
+    if not tostring(err):match(":2:") then
+        error("the error doesn't name line 2: " .. tostring(err), 2)
+    end
+end)
+
+it("the same combo remapped twice is refused", function()
+    local path = write("SUPER + F = SUPER + G\nmod + F = SUPER + H\n")
+    local ok, err = pcall(remap.read, path)
+    assert_eq(ok, false, "read refused")
+    if not tostring(err):match("twice") then
+        error("unexpected error: " .. tostring(err), 2)
+    end
+end)
+
+it("write then read round-trips a move and a drop", function()
+    local path = SANDBOX .. "/roundtrip/binds"
+    remap.write(path, {
+        { from = "SUPER + F", to = "SUPER + SHIFT + F", drop = false },
+        { from = "SUPER + T", drop = true },
+    })
+    local entries = remap.read(path)
+    assert_eq(#entries, 2, "entry count")
+    assert_eq(entries[1].to, "SUPER + SHIFT + F", "first rule")
+    assert_eq(entries[2].drop, true, "second rule is a drop")
+end)
+
+it("write creates the directory it was pointed at", function()
+    local path = SANDBOX .. "/made/up/deep/binds"
+    remap.write(path, { { from = "SUPER + F", to = "SUPER + G", drop = false } })
+    local f = io.open(path, "r")
+    if not f then error("the file wasn't created", 2) end
+    f:close()
+end)
+
+-- The remap is matched with contract.normalize (the compositor side) but the
+-- reference and the CLI reach for combo.normalize. If those two ever drift, a
+-- rule would be written in one spelling and looked up in another, and the key
+-- would silently stay where it was. Neither file can import the other, so the
+-- agreement is held by a test.
+it("contract.normalize and combo.normalize agree", function()
+    local cases = {
+        "SUPER+SHIFT+D", "SHIFT + SUPER + D", "mod+f", "WIN + ALT + P",
+        "CONTROL + grave", "ALT + CTRL + SUPER + P", "META + Print", "F5",
+        "SUPER + XF86AudioRaiseVolume", "shift+super+space",
+    }
+    for _, c in ipairs(cases) do
+        assert_eq(contract.normalize(c), combo.normalize(c), "normalizing " .. c)
+    end
+end)
+
+os.execute("rm -rf '" .. SANDBOX .. "'")
+print(("remap: %d passed, %d failed"):format(passed, failed))
+os.exit(failed == 0 and 0 or 1)
