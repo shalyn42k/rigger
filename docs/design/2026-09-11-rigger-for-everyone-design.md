@@ -1,410 +1,452 @@
-# Дизайн: rigger для всех — «поставил, прописал путь, работает»
+# Design: rigger for everyone — install, set a path, it works
 
-Дата: 2026-09-11
-Статус: дизайн утверждён по частям в диалоге, реализация не начата
-(кроме безопасной линковки — см. «Уже сделано»)
+Date: 2026-09-11
+Status: implemented 2026-09-12, except the frozen frame
 
-## Проблема
+> **What's in.** The registry and rig discovery, linking with backups and a
+> manifest, `entry.lua`, autostart interception with systemd scopes, the switch
+> pipeline, and the `rigger` CLI (install, uninstall, switch, menu, settings,
+> status, doctor). Covered by `tests/`: registry, links, entry point, daemons,
+> switch pipeline.
+>
+> Verified against the author's real rigs in a nested headless Hyprland: caelestia
+> loads with 98 binds and stays at 98 across a reload, serpantinum at 113 — the
+> set is rebuilt, not stacked. Both rigs' autostart was collected without being
+> started, and the entry point called `rigger login` exactly once.
+>
+> **What's left.** The frozen frame during a switch (part 2), and everything under
+> "Future" below. `dotprofile`, `rigswitch-install`, `rig-new` and `scan-rigs.sh`
+> are gone — `rigger` replaced them.
 
-Rigger умеет держать несколько ригов и переключать их, но работает только у
-автора. Человек на Arch, склонировавший репозиторий, упирается в:
+## Problem
 
-| Что | Почему не работает |
+Rigger can keep several rigs and switch between them, but it only works for
+its author. Someone on Arch who clones the repository runs into this:
+
+| What | Why it doesn't work |
 | :--- | :--- |
-| Старт сессии | `hyprland-rig.desktop` и `start-hyprland-profile` живут в личных дотфайлах автора |
-| Бинд свитчера | `SUPER+SHIFT+D` вешается из точки входа рига прелюдией — у чужого рига её нет |
-| Контракт | 13 комб `contract.conf` грузятся последними и снимают бинды чужого рига |
-| `rigs.conf` | указывает в `~/dotfiles/profiles`; `dotfiles =` обязателен, без него `dotprofile` падает |
-| Личное в коде | rig-theme, fastfetch, Discord, Obsidian `Shalyn_Vault`, fallback на caelestia |
-| Шелл рига | без `session.sh` на свитче старый шелл не гасится, новый не стартует |
-| Линкуемое | вшитые шесть каталогов; `kitty`, `fish`, `quickshell/…` остаются общими |
+| Session start | `hyprland-rig.desktop` and `start-hyprland-profile` live in the author's personal dotfiles |
+| Switcher bind | `SUPER+SHIFT+D` is bound from the rig's entry point by a prelude — someone else's rig doesn't have it |
+| Contract | the 13 combos in `contract.conf` load last and remove the binds of someone else's rig |
+| `rigs.conf` | points at `~/dotfiles/profiles`; `dotfiles =` is required, without it `dotprofile` exits |
+| Personal code | rig-theme, fastfetch, Discord, Obsidian `Shalyn_Vault`, a fallback to caelestia |
+| The rig's shell | without `session.sh` a switch doesn't stop the old shell or start the new one |
+| What gets linked | six hard-coded directories; `kitty`, `fish`, `quickshell/…` stay shared |
 
-Цель: **человек кладёт риги в папки как ему удобно, пишет путь в конфиг — и
-всё работает.** Внутри рига ради rigger ничего не перекладывается и не
-дописывается.
+The goal: **people keep their rigs in folders however they like, write the path
+into a config — and everything works.** Nothing inside a rig is moved or added
+for rigger's sake.
 
-## Решения (утверждены в диалоге 2026-09-11)
+## Decisions (approved in conversation on 2026-09-11)
 
-| Вопрос | Решение |
+| Question | Decision |
 | :--- | :--- |
-| Откуда риг | папка на диске; URL и импорт из `~/.config` — нет |
-| Формат конфига рига | только lua (`hyprland.lua`); `.conf` — будущее |
-| Что линкуется | rigger сам находит `hypr/` и берёт папки рядом с ней |
-| Реестр | и папка с ригами (`rigs =`), и отдельные строки `Имя = путь` |
-| Имя в свитчере | ключ слева от `=`; у сканированных — имя папки |
-| Шелл и демоны | rigger перехватывает автозапуск рига и сверяет его на свитче |
-| Как Hyprland узнаёт про rigger | rigger занимает `~/.config/hypr` своим `hyprland.lua` |
+| Where a rig comes from | a folder on disk; no URLs, no import from `~/.config` |
+| Rig config format | lua only (`hyprland.lua`); `.conf` is future work |
+| What gets linked | rigger finds `hypr/` by itself and takes the folders next to it |
+| Registry | both a folder of rigs (`rigs =`) and single `Name = path` lines |
+| Name in the switcher | the key left of `=`; for scanned rigs, the folder name |
+| Shell and daemons | rigger intercepts the rig's autostart and reconciles it on a switch |
+| How Hyprland learns about rigger | rigger owns `~/.config/hypr` with its own `hyprland.lua` |
 
-## Уже сделано
+## Already done
 
-Безопасная линковка (`bin/dotprofile`, `tests/dotprofile_links_test.sh`):
-настоящий каталог в `~/.config` уезжает в `<каталог>.pre-rig`, риг без этого
-каталога возвращает оригинал, занятый бэкап — отказ без изменений. `dotprofile
-update` отказывается поверх настоящего каталога. Функции `claim_link` /
-`release_link` — основа части 2 ниже.
+Safe linking (`bin/dotprofile`, `tests/dotprofile_links_test.sh`): a real
+directory in `~/.config` is moved to `<dir>.pre-rig`, a rig without that
+directory gives the original back, and an occupied backup means refusing without
+changes. `dotprofile update` refuses to run over a real directory. The
+`claim_link` / `release_link` functions are the basis for part 2 below.
 
 ---
 
-## Часть 1. Как rigger видит риги
+## Part 1. How rigger sees rigs
 
-### Конфиг
+### Config
 
-`$XDG_CONFIG_HOME/rigger/rigs.conf` (по умолчанию `~/.config/rigger/rigs.conf`).
-В репозитории — только `rigs.conf.example`; своих путей проект не несёт.
+`$XDG_CONFIG_HOME/rigger/rigs.conf` (by default `~/.config/rigger/rigs.conf`).
+The repository ships only `rigs.conf.example`; the project carries no paths of
+its own.
 
 ```
-# Папка с ригами: каждая подпапка, где найден hypr/hyprland.lua, — риг.
+# A folder of rigs: every subfolder where hypr/hyprland.lua is found is a rig.
 rigs = ~/dotfiles/rigs
 
-# Риг отдельной строкой: слева имя, как его подписать в свитчере.
-Caelestia  = ~/dotfiles/rigs/caelestia
-Моя работа = ~/work/rig
+# A single rig: on the left, the name to show in the switcher.
+Caelestia = ~/dotfiles/rigs/caelestia
+Work rig  = ~/work/rig
 ```
 
-Грамматика:
+Grammar:
 
-- строка `ключ = значение`; пустые строки и строки, начинающиеся с `#`, игнорируются;
-- ключ `rigs` зарезервирован и может повторяться; всё остальное слева — имя
-  рига (обрезаются крайние пробелы; пробелы внутри и кириллица разрешены);
-- значение — путь, ведущая `~` разворачивается;
-- строка без `=` (старый формат `имя путь`) — ошибка разбора, `rigger doctor`
-  печатает строку и подсказку нового формата.
+- a line is `key = value`; empty lines and lines starting with `#` are ignored;
+- the `rigs` key is reserved and may repeat; anything else on the left is a rig
+  name (outer spaces are trimmed; spaces inside and non-Latin letters are
+  allowed);
+- the value is a path, a leading `~` is expanded;
+- a line without `=` (the old `name path` format) is a parse error; `rigger
+  doctor` prints the line and a hint about the new format.
 
-Маркер корня репозитория для скриптов, ищущих его вверх по дереву, меняется
-с `rigs.conf` на `rigs.conf.example`.
+The repository root marker, which scripts look for by walking up the tree,
+changes from `rigs.conf` to `rigs.conf.example`.
 
-### Поиск рига в папке
+### Finding a rig inside a folder
 
-Для папки `P` rigger ищет каталог `hypr`, содержащий `hyprland.lua`, на глубине
-не больше трёх уровней от `P`:
+For a folder `P`, rigger looks for a `hypr` directory containing `hyprland.lua`
+at most three levels below `P`:
 
 ```
-P/hypr/hyprland.lua                  глубина 1
-P/.config/hypr/hyprland.lua          глубина 2
-P/dots/.config/hypr/hyprland.lua     глубина 3
+P/hypr/hyprland.lua                  depth 1
+P/.config/hypr/hyprland.lua          depth 2
+P/dots/.config/hypr/hyprland.lua     depth 3
 ```
 
-- обход пропускает скрытые каталоги, кроме `.config`, и `node_modules`;
-- берётся самый мелкий найденный;
-- два и больше на одной (самой мелкой) глубине — риг недействителен,
-  `doctor` печатает оба пути;
-- симлинки на каталоги проходятся.
+- the walk skips hidden directories other than `.config`, and `node_modules`;
+- the shallowest match wins;
+- two or more at the same (shallowest) depth make the rig invalid, and `doctor`
+  prints both paths;
+- symlinks to directories are followed.
 
-Найденный каталог `hypr` — **H**, его родитель — **R** (корень конфигов рига).
+The `hypr` directory found is **H**, its parent is **R** (the rig's config root).
 
-### Реестр
+### Registry
 
-Разбор идёт сверху вниз:
+Parsing goes top to bottom:
 
-- `rigs = D` — каждая непосредственная подпапка `D`, в которой найден `H`,
-  становится ригом с именем, равным имени подпапки. Подпапка без `H` — не риг
-  и не ошибка;
-- `Имя = P` — риг с этим именем. `P` без `H` — ошибка `doctor`.
+- `rigs = D` — every direct subfolder of `D` where an `H` is found becomes a rig
+  named after the subfolder. A subfolder without `H` isn't a rig and isn't an
+  error;
+- `Name = P` — a rig with that name. `P` without `H` is a `doctor` error.
 
-Одна и та же папка (по `realpath`) найдена сканом и записана строкой — берётся
-имя из строки, независимо от порядка в файле. Два разных рига с одним именем —
-предупреждение `doctor`, выигрывает первый по порядку файла.
+If the same folder (by `realpath`) is both found by a scan and written as a
+line, the name from the line wins regardless of order in the file. Two
+different rigs with the same name are a `doctor` warning; the first one in file
+order wins.
 
-Скан выполняется при каждом обращении к реестру (открытие свитчера, свитч,
-`doctor`): это обход на глубину 3 и доли секунды. Кеша нет — новый риг
-появляется сразу.
+The scan runs on every registry access (opening the switcher, a switch,
+`doctor`): it's a walk three levels deep and takes a fraction of a second. There's
+no cache, so a new rig shows up immediately.
 
-Реализаций реестра остаётся две — `lib/rigs.sh` и `lib/rigs.lua`, парность
-по-прежнему проверяет `tests/rigs_parity_test.sh`. На каждый риг обе отдают
-`name`, `path` (P), `hypr` (H), `root` (R).
+There are still two registry implementations — `lib/rigs.sh` and `lib/rigs.lua`
+— and `tests/rigs_parity_test.sh` still checks they agree. For every rig both
+return `name`, `path` (P), `hypr` (H), `root` (R).
 
-### Что линкуется в `~/.config`
+### What gets linked into `~/.config`
 
-Набор рига — непосредственные **подкаталоги** `R`, кроме:
+A rig's set is the direct **subdirectories** of `R`, except:
 
-- `hypr` (линкуется особым образом, часть 2);
-- скрытых (`.git`, …);
-- служебных имён rigger: `actions`, `patches`, `theme`;
-- перечисленных в `~/.config/rigger/rigs/<Имя>/exclude` (по имени на строку).
+- `hypr` (linked in a special way, part 2);
+- hidden ones (`.git`, …);
+- rigger's service names: `actions`, `patches`, `theme`;
+- the ones listed in `~/.config/rigger/rigs/<Name>/exclude` (one name per line).
 
-Файлы в `R` не линкуются.
+Files in `R` aren't linked.
 
-### Своё про риг rigger хранит у себя
+### Rigger keeps its own data about a rig
 
-`~/.config/rigger/rigs/<Имя>/` — `actions/`, `session.sh`, `logo.svg`, `role`,
-`twins`, `*-runtime.lua`, `exclude`. Каждый файл ищется сначала там, затем в
-`P`. Так риги, у которых всё это уже лежит внутри (оба рига автора), работают
-без переделки.
+`~/.config/rigger/rigs/<Name>/` — `actions/`, `session.sh`, `logo.svg`, `role`,
+`twins`, `*-runtime.lua`, `exclude`. Each file is looked up there first, then in
+`P`. That way rigs that already carry all of this inside (both of the author's
+rigs) keep working without changes.
 
-Переименование рига в `rigs.conf` руками не переносит `~/.config/rigger/rigs/<старое>/`;
-`doctor` сообщает о каталоге, для которого нет рига.
+Renaming a rig by hand in `rigs.conf` doesn't move
+`~/.config/rigger/rigs/<old>/`; `doctor` reports a directory that has no rig.
 
-### Активный риг
+### The active rig
 
-`$XDG_STATE_HOME/rigger/active` — три строки: имя, `P`, `H`. `rigdo` на каждое
-нажатие и точка входа читают только этот файл — без скана.
+`$XDG_STATE_HOME/rigger/active` — three lines: the name, `P`, `H`. `rigdo` (on
+every key press) and the entry point read only this file — no scan.
 
 ---
 
-## Часть 2. Вход в сессию и переключение
+## Part 2. Session start and switching
 
-### `~/.config/hypr` принадлежит rigger
+### `~/.config/hypr` belongs to rigger
 
-`~/.config/hypr` — настоящий каталог:
+`~/.config/hypr` is a real directory:
 
 ```
 ~/.config/hypr/
   hyprland.lua   -> ~/.config/hypr-shared/entry.lua
-  <каждая запись H, кроме hyprland.lua> -> H/<запись>
+  <every entry of H except hyprland.lua> -> H/<entry>
 ```
 
-Пути рига вида `~/.config/hypr/...` продолжают вести в риг. Файл, созданный
-ригом во время работы прямо в корне `~/.config/hypr`, окажется в каталоге
-rigger; `doctor` показывает такие файлы. Внутрь подкаталогов запись идёт через
-симлинки в риг.
+Rig paths like `~/.config/hypr/...` keep leading into the rig. A file the rig
+creates at runtime right in the root of `~/.config/hypr` ends up in rigger's
+directory; `doctor` shows such files. Writes into subdirectories go through the
+symlinks into the rig.
 
-### Точка входа `entry.lua`
+### The `entry.lua` entry point
 
-Hyprland при входе и на каждом `hyprctl reload` выполняет `entry.lua`:
+Hyprland runs `entry.lua` at login and on every `hyprctl reload`:
 
-1. **Реестр биндов** — `dofile(rigbinds.lua)`. Прелюдия становится
-   повторно-входимой: исходные `hl.bind` / `hl.unbind` запоминаются один раз
-   (повторное выполнение не оборачивает обёртку), реестр владения обнуляется
-   на каждом выполнении — после reload старых биндов и их хендлов нет. Строки
-   прелюдии в точках входа ригов автора безвредны.
-2. **Перехват автозапуска** — `hl.on` оборачивается: подписки на
-   `hyprland.start` складываются в `__rigger.autostart` (обнуляется на каждом
-   выполнении) и Hyprland не передаются; остальные события проходят как есть.
-   Сам rigger держит ровно одну живую подписку на `hyprland.start`.
-3. **Сброс кеша модулей** — `__rig.reset_modules()`: после свитча `require` не
-   отдаст модули прошлого рига. Закрывает `docs/tech-debt.md` п.2.
-4. **Риг** — читается `active`; `__rig.begin(<имя>)`;
-   `pcall(dofile, H .. "/hyprland.lua")` по настоящему пути (самолокация рига
-   через `debug.getinfo` видит свой каталог). Ошибка — уведомление
-   `notify-send` с текстом и запись в `$XDG_STATE_HOME/rigger/last-error`.
-   Файла `active` нет — шаг пропускается, уведомление «активный риг не выбран».
-5. **Бинды rigger** — `contract-binds.lua`: свитчер, справочник, затем
-   контракт. Выполняется всегда, в том числе после упавшего шага 4: выход
-   назад есть в любом состоянии.
+1. **Bind registry** — `dofile(rigbinds.lua)`. The prelude becomes reentrant:
+   the original `hl.bind` / `hl.unbind` are captured once (running it again
+   doesn't wrap the wrapper), and the ownership registry is reset on every run —
+   after a reload the old binds and their handles are gone. The prelude lines in
+   the author's rig entry points are harmless.
+2. **Autostart interception** — `hl.on` is wrapped: subscriptions to
+   `hyprland.start` are collected into `__rigger.autostart` (reset on every run)
+   and not passed to Hyprland; other events pass through untouched. Rigger
+   itself keeps exactly one live subscription to `hyprland.start`.
+3. **Module cache reset** — `__rig.reset_modules()`: after a switch `require`
+   won't hand back the previous rig's modules. Closes `docs/tech-debt.md` #2.
+4. **The rig** — `active` is read; `__rig.begin(<name>)`;
+   `pcall(dofile, H .. "/hyprland.lua")` by its real path (the rig locating
+   itself via `debug.getinfo` sees its own directory). On error: a
+   `notify-send` notification with the text and a record in
+   `$XDG_STATE_HOME/rigger/last-error`. If there's no `active` file, the step is
+   skipped with a "no active rig selected" notification.
+5. **Rigger's binds** — `contract-binds.lua`: the switcher, the reference, then
+   the contract. Always runs, including after a failed step 4: there's a way
+   back from any state.
 
-Подписка rigger на `hyprland.start` выполняет сбор автозапуска (ниже) и зовёт
-`rigger login`: сверка демонов, `session.sh start` активного рига, хук.
+Rigger's `hyprland.start` subscription runs the autostart collection (below) and
+calls `rigger login`: daemon reconciliation, the active rig's
+`session.sh start`, the hook.
 
-### Переключение `rigger switch <Имя>`
+### Switching: `rigger switch <Name>`
 
-Каждая стадия печатает `stage <имя> ok|fail` — протокол с оверлеем свитчера.
+Every stage prints `stage <name> ok|fail` — the protocol with the switcher
+overlay.
 
-| # | Стадия | Что делает | Провал |
+| # | Stage | What it does | On failure |
 | :--- | :--- | :--- | :--- |
-| 1 | `preflight` | каждое место, которое займёт новый риг (в `~/.config/hypr` и `~/.config`), свободно, уже наш симлинк, либо настоящий путь со свободным `.pre-rig` | выход до любых изменений |
-| 2 | `links` | снять симлинки прошлого набора по манифесту, поставить новые (`claim_link` / `release_link`), записать манифест и `active`; перечитать GTK-тему запущенных приложений, если у рига есть `gtk-3.0/settings.ini` | выход, остальные стадии не идут |
-| 3 | `settings`, `animations`, `rules` | `dofile` соответствующего `*-runtime.lua`, если есть | стадия `fail`, свитч продолжается |
-| 4 | `reload` | `hyprctl reload` — Hyprland выполняет `entry.lua` уже с новым ригом | стадия `fail`, свитч продолжается |
-| 5 | `daemons` | сверка автозапуска (ниже), затем `session.sh stop` старого и `start` нового, если есть | стадия `fail`, свитч продолжается |
-| 6 | `hooks` | `~/.config/rigger/hooks/post-switch <имя> <P>`, если исполняемый | стадия `fail` |
+| 1 | `preflight` | every place the new rig will occupy (in `~/.config/hypr` and `~/.config`) is free, already our symlink, or a real path with a free `.pre-rig` | exit before any change |
+| 2 | `links` | remove the previous set's symlinks by the manifest, create the new ones (`claim_link` / `release_link`), write the manifest and `active`; re-apply the GTK theme to running apps if the rig has `gtk-3.0/settings.ini` | exit, no further stages |
+| 3 | `settings`, `animations`, `rules` | `dofile` the matching `*-runtime.lua` if present | stage `fail`, the switch goes on |
+| 4 | `reload` | `hyprctl reload` — Hyprland runs `entry.lua` with the new rig | stage `fail`, the switch goes on |
+| 5 | `daemons` | autostart reconciliation (below), then the old rig's `session.sh stop` and the new one's `start`, if present | stage `fail`, the switch goes on |
+| 6 | `hooks` | `~/.config/rigger/hooks/post-switch <name> <P>`, if executable | stage `fail` |
 
-Манифест — `$XDG_STATE_HOME/rigger/links`: список путей, которые rigger
-поставил. По нему снимается прошлый набор, даже если риг уже удалён из реестра,
-и по нему работает `uninstall`.
+The manifest is `$XDG_STATE_HOME/rigger/links`: the list of paths rigger
+created. The previous set is removed by it even if the rig has already been
+dropped from the registry, and `uninstall` works from it.
 
-### Замороженный кадр
+### Frozen frame
 
-Идея взята у [hypr-shell-switcher](https://github.com/kellyson71/hypr-shell-switcher):
-пока новый шелл поднимается, человек видит неподвижный снимок экрана, а не
-гаснущий бар, пустой стол и новый шелл, появляющийся по кускам.
+The idea comes from [hypr-shell-switcher](https://github.com/kellyson71/hypr-shell-switcher):
+while the new shell comes up, you see a still screenshot of the screen instead
+of a bar going out, an empty desktop and the new shell appearing piece by piece.
 
-- Оверлей свитчера сам запускает `rigger switch`. **До запуска** он снимает
-  каждый монитор (`grim -o <выход>` в `$XDG_RUNTIME_DIR/rigger/freeze-<выход>.png`)
-  и показывает снимок на весь экран, под анимацией стадий. Окно оверлея
-  становится по одному на монитор (сейчас оно одно).
-- Кадр держится до конца стадии `daemons`, затем до появления слоёв нового
-  шелла: набор layer-поверхностей в `hyprctl layers -j` (кроме `rigswitch`) не
-  меняется 500 мс, но не дольше 5 с после `daemons`. Потом кадр плавно гаснет.
-- Escape снимает кадр сразу. Провал `preflight` или `links` — кадр снимается,
-  оверлей показывает ошибку.
-- Нет `grim` — свитч идёт как сейчас, без кадра.
-- Оверлей не попадает под сверку демонов: его запускает бинд, а не автозапуск
-  рига, и в `rigger-*.scope` его нет.
+- The switcher overlay starts `rigger switch` itself. **Before starting it**, it
+  captures every monitor (`grim -o <output>` into
+  `$XDG_RUNTIME_DIR/rigger/freeze-<output>.png`) and shows the capture full
+  screen, under the stage animation. The overlay gets one window per monitor
+  (today it has one).
+- The frame stays until the `daemons` stage ends, then until the new shell's
+  layers appear: the set of layer surfaces in `hyprctl layers -j` (other than
+  `rigswitch`) stops changing for 500 ms, but no longer than 5 s after
+  `daemons`. Then the frame fades out.
+- Escape drops the frame right away. If `preflight` or `links` fails, the frame
+  is dropped and the overlay shows the error.
+- Without `grim` the switch works as it does today, with no frame.
+- The overlay isn't affected by daemon reconciliation: a bind starts it, not the
+  rig's autostart, so it isn't in `rigger-*.scope`.
 
-Удаляются из `dotprofile`: отключённая стадия `binds` (бинды меняет reload —
-закрывает `docs/tech-debt.md` п.1, если это подтвердит проба), стадия `colors`
-целиком (личное автора уезжает в его хук), кросс-движковый релогин
-(`rig_engine`, `hypr_provider`, `trigger_relogin`, `write_last_lua`), стадия
-`state`. `dotprofile update` удаляется: он построен на симлинке `active` и
-фиксированном списке каталогов, которых больше нет.
+Removed from `dotprofile`: the disabled `binds` stage (reload changes binds —
+closes `docs/tech-debt.md` #1 if the probe confirms it), the whole `colors`
+stage (the author's personal bits move into his hook), the cross-engine relogin
+(`rig_engine`, `hypr_provider`, `trigger_relogin`, `write_last_lua`), and the
+`state` stage. `dotprofile update` is removed: it's built on the `active` symlink
+and the fixed directory list, and neither exists anymore.
 
-### Сверка автозапуска
+### Autostart reconciliation
 
-Разделение: lua собирает, bash действует.
+The split: lua collects, bash acts.
 
-1. **Сбор** (lua, в композиторе). `__rigger.collect()` выполняет функции из
-   `__rigger.autostart`, подменив `hl.exec_cmd` сборщиком: команды не
-   запускаются, а складываются в `$XDG_STATE_HOME/rigger/autostart`
-   (NUL-разделённый список). Прочие вызовы внутри функций выполняются как есть.
-   На свитче сбор зовётся через `hyprctl eval` после reload; при входе —
-   из подписки на `hyprland.start`.
-2. **Сверка** (bash, `rigger daemons`). Каждая команда живёт в своём
-   `systemd-run --user --scope --collect --unit=rigger-<первые 12 hex sha1 команды> -- sh -c '<команда>'`.
-   - `running` — активные `rigger-*.scope`;
-   - `wanted` — хеши команд из файла сбора;
+1. **Collect** (lua, inside the compositor). `__rigger.collect()` runs the
+   functions in `__rigger.autostart` with `hl.exec_cmd` swapped for a collector:
+   commands aren't started but written to `$XDG_STATE_HOME/rigger/autostart`
+   (a NUL-separated list). Other calls inside those functions run as usual. On a
+   switch the collection is triggered with `hyprctl eval` after the reload; at
+   login it runs from the `hyprland.start` subscription.
+2. **Reconcile** (bash, `rigger daemons`). Every command lives in its own
+   `systemd-run --user --scope --collect --unit=rigger-<first 12 hex of the command's sha1> -- sh -c '<command>'`.
+   - `running` — the active `rigger-*.scope` units;
+   - `wanted` — the hashes of the commands in the collected file;
    - `running \ wanted` — `systemctl --user stop`;
-   - команды, чьего хеша нет в `running`, — запуск в порядке файла.
+   - commands whose hash isn't in `running` — started in file order.
 
-Следствия: одинаковая у двух ригов команда не перезапускается (keyring и polkit
-живут через свитч); разовые команды (`hyprctl setcursor`, `gsettings`) к моменту
-сверки уже завершились, их scope исчез — они выполняются заново сами;
-демонизированный процесс (`qs -d`) остаётся в своей cgroup и гасится вместе
-со scope.
+What follows: a command both rigs share isn't restarted (keyring and polkit
+live through a switch); one-shot commands (`hyprctl setcursor`, `gsettings`)
+have already finished by reconciliation time and their scope is gone — so they
+run again by themselves; a daemonized process (`qs -d`) stays in its cgroup and
+is stopped together with its scope.
 
-Окружение: `systemd-run --scope` наследует окружение вызывающего. Без
-`WAYLAND_DISPLAY` и `HYPRLAND_INSTANCE_SIGNATURE` сверка не запускает ничего,
-стадия `fail` с объяснением.
+Environment: `systemd-run --scope` inherits the caller's environment. Without
+`WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` reconciliation starts
+nothing, and the stage fails with an explanation.
 
-Не управляется: автозапуск рига вне `hl.on("hyprland.start")` — systemd-юниты,
-uwsm, запуск из других событий. `doctor` об этом не знает; ограничение
-описывается в README.
+Not managed: a rig's autostart outside `hl.on("hyprland.start")` — systemd
+units, uwsm, starts from other events. `doctor` doesn't know about those; the
+limitation is described in the README.
 
 ---
 
-## Часть 3. Установка, дефолты, переезд, проверка
+## Part 3. Install, defaults, migration, verification
 
-### Команда `rigger`
+### The `rigger` command
 
-`bin/rigger` — единая точка для человека:
+`bin/rigger` — the single entry point for people:
 
 ```
-rigger install              установить / доустановить
-rigger uninstall            снять всё поставленное, вернуть .pre-rig
-rigger switch <Имя>         переключить риг
-rigger menu                 оверлей свитчера (SUPER+SHIFT+D)
-rigger settings             справочник биндов (SUPER+SHIFT+B)
-rigger status               активный риг и поставленные ссылки
-rigger doctor               что rigger увидел в каждом риге и что не так
+rigger install              install / finish installing
+rigger uninstall            remove everything installed, restore .pre-rig
+rigger switch <Name>        switch rigs
+rigger menu                 switcher overlay (SUPER+SHIFT+D)
+rigger settings             keybinds reference (SUPER+SHIFT+B)
+rigger status               active rig and installed links
+rigger doctor               what rigger saw in each rig and what's wrong
 ```
 
-Внутренние подкоманды (`login`, `daemons`, `scan`) — для точки входа и оверлея.
-`dotprofile`, `kbm`, `rigdo` остаются внутренностями; путь
-`~/.config/hypr-shared/bin/rigdo` не меняется — его зовут бинды ригов.
-`rigswitch-install` заменяется `rigger install`. `rig-new` удаляется: ригом
-стала любая папка с `hypr/hyprland.lua`. `rig-update` остаётся и переводится
-на новый API реестра.
+Internal subcommands (`login`, `daemons`, `scan`) are for the entry point and the
+overlay. `dotprofile`, `kbm` and `rigdo` stay as internals; the
+`~/.config/hypr-shared/bin/rigdo` path doesn't change — rig binds call it.
+`rigswitch-install` is replaced by `rigger install`. `rig-new` is removed: any
+folder with `hypr/hyprland.lua` is now a rig. `rig-update` stays and moves to the
+new registry API.
 
 ### `rigger install`
 
-Без `sudo`. Идемпотентен.
+No `sudo`. Idempotent.
 
-1. **Зависимости.** Обязательные: `Hyprland` с lua-конфигом, `hyprctl`,
+1. **Dependencies.** Required: `Hyprland` with the lua config, `hyprctl`,
    `/usr/bin/qs`, `lua`, `systemd-run`, `systemctl`, `notify-send`, `sha1sum`.
-   Необязательные: `fuzzel` (запасной свитчер), `grim` (замороженный кадр на
-   время свитча). Печатает недостающее; ничего не ставит сам.
-2. **Конфиг.** Нет `~/.config/rigger/rigs.conf` — создаётся из примера,
-   установка останавливается: «пропиши риги и запусти снова».
-3. **Риги.** Реестр пуст — остановка с тем же сообщением. `~/.config/hypr` до
-   этого момента не трогается: иначе установка из живой сессии оставила бы
-   после reload пустой рабочий стол.
-4. **Установка.** `~/.config/hypr-shared` -> репозиторий (как сейчас);
-   прежние `~/.config/quickshell/rigswitch` и `rigkbm`, если это наши
-   симлинки, снимаются; `~/.config/hypr`, если настоящий и не наш, уходит в
-   `hypr.pre-rig`; ставится каталог rigger с `entry.lua`; активным становится
-   риг из `active`, если он ещё в реестре, иначе первый; стадия `links`.
-5. **Итог.** Печатает «перелогинься». Reload не делает: демоны, запущенные
-   прежним конфигом, не принадлежат scope rigger, и сверка подняла бы дубли.
+   Optional: `fuzzel` (fallback switcher), `grim` (frozen frame during a
+   switch). Prints what's missing; installs nothing itself.
+2. **Config.** If there's no `~/.config/rigger/rigs.conf`, it's created from the
+   example and the install stops: "list your rigs and run again".
+3. **Rigs.** If the registry is empty, stop with the same message.
+   `~/.config/hypr` isn't touched before this point: otherwise installing from a
+   live session would leave an empty desktop after a reload.
+4. **Install.** `~/.config/hypr-shared` -> the repository (as now); the old
+   `~/.config/quickshell/rigswitch` and `rigkbm` are removed if they're our
+   symlinks; `~/.config/hypr`, if it's real and not ours, moves to `hypr.pre-rig`;
+   rigger's directory with `entry.lua` is created; the active rig is the one in
+   `active` if it's still in the registry, otherwise the first; the `links` stage
+   runs.
+5. **Result.** Prints "log out and back in". No reload: daemons started by the
+   previous config don't belong to rigger's scopes, and reconciliation would
+   start duplicates.
 
-Оверлеи запускаются `qs -p <репозиторий>/src/switch` и `.../src/kbm`;
-`~/.config/quickshell` целиком остаётся ригам. Скан ригов оверлей берёт у
-`rigger scan` (формат TSV как у нынешнего `scan-rigs.sh`).
+The overlays run as `qs -p <repository>/src/switch` and `.../src/kbm`;
+`~/.config/quickshell` is left entirely to the rigs. The overlay gets the rig
+scan from `rigger scan` (the same TSV format as today's `scan-rigs.sh`).
 
 ### `rigger uninstall`
 
-Снимает всё из манифеста и возвращает `.pre-rig`; удаляет `entry.lua`,
-симлинки в `~/.config/hypr` и сам каталог, если он пуст, возвращая
-`hypr.pre-rig`; снимает `~/.config/hypr-shared`. Процессы в `rigger-*.scope`
-не гасит — сессия не рушится. `~/.config/rigger` и состояние не трогает.
+Removes everything in the manifest and restores `.pre-rig`; deletes `entry.lua`,
+the symlinks in `~/.config/hypr` and the directory itself if it's empty,
+restoring `hypr.pre-rig`; removes `~/.config/hypr-shared`. It doesn't stop
+processes in `rigger-*.scope` — the session isn't torn down. It leaves
+`~/.config/rigger` and the state alone.
 
-### Дефолты
+### Defaults
 
-- `contract.conf` в репозитории пустой (только комментарии формата). Поиск:
-  `~/.config/rigger/contract.conf`, затем репозиторий. `kbm set` пишет в
-  пользовательский, создавая его при первой записи.
-- Список действий контракта больше не вшит: `lib/rigbinds_dump.lua` и
-  `tests/rig_actions_test.sh` читают его через `contract.read`.
-- Бинды свитчера и справочника остаются вшитыми (`SUPER+SHIFT+D`,
+- `contract.conf` in the repository is empty (only format comments). Lookup:
+  `~/.config/rigger/contract.conf`, then the repository. `kbm set` writes to the
+  user's file, creating it on first write.
+- The list of contract actions is no longer hard-coded: `lib/rigbinds_dump.lua`
+  and `tests/rig_actions_test.sh` read it through `contract.read`.
+- The switcher and reference binds stay hard-coded (`SUPER+SHIFT+D`,
   `SUPER+SHIFT+B`).
 
-### Переезд автора
+### The author's migration
 
-- `rigs.conf` -> `~/.config/rigger/rigs.conf` в новом формате (риги остаются в
-  `~/dotfiles/profiles`); свои 13 действий -> `~/.config/rigger/contract.conf`.
-- Личное из `apply_rig_colors` (rig-theme, рамки, fastfetch, Discord, Obsidian)
-  -> `~/.config/rigger/hooks/post-switch` в дотфайлах автора.
-- `hyprland-rig.desktop` и `start-hyprland-profile` не нужны — вход через
-  обычную сессию Hyprland; удаляются в дотфайлах (rigger `/usr/share` не
-  трогает).
-- `session.sh` обоих ригов запускает то же, что их автозапуск
-  (`serpantinumd start`, `qs -c caelestia`) — после перехвата это дубль;
-  `session.sh` сокращается до того, чего в автозапуске нет (засев цветов,
-  `kbd-theme-sync`).
-- Строки прелюдии в точках входа ригов можно оставить.
+- `rigs.conf` -> `~/.config/rigger/rigs.conf` in the new format (the rigs stay in
+  `~/dotfiles/profiles`); the 13 actions -> `~/.config/rigger/contract.conf`.
+- The personal bits of `apply_rig_colors` (rig-theme, borders, fastfetch,
+  Discord, Obsidian) -> `~/.config/rigger/hooks/post-switch` in the author's
+  dotfiles.
+- `hyprland-rig.desktop` and `start-hyprland-profile` are no longer needed —
+  login goes through the normal Hyprland session; they're removed in the
+  dotfiles (rigger doesn't touch `/usr/share`).
+- Both rigs' `session.sh` starts the same things as their autostart
+  (`serpantinumd start`, `qs -c caelestia`) — with interception that's a
+  duplicate; `session.sh` shrinks to what the autostart doesn't do (seeding
+  colors, `kbd-theme-sync`).
+- The prelude lines in the rigs' entry points can stay.
 
-### Проверка
+### Verification
 
-**0. Проба — до основной работы.** В отдельном вложенном инстансе Hyprland,
-не в рабочей сессии (урок `docs/tech-debt.md` п.1). Одноразовый код, не
-коммитится. Критерии:
+**0. Probe — done 2026-09-12.** Run in a separate headless Hyprland instance
+(`AQ_FORCE_BACKEND=headless`, started with `-c` on a throwaway config), not in
+the working session — the lesson of `docs/tech-debt.md` #1. The code was
+throwaway and isn't committed. Measured on Hyprland 0.56.2:
 
-| # | Проверяем | Прошло, если |
+| # | What was checked | Result |
 | :--- | :--- | :--- |
-| 1 | reload пересоздаёт `hl` или сохраняет lua-состояние | известно точно; прелюдия и перехват написаны под фактическое поведение |
-| 2 | подписки `hl.on` после reload | ровно одна живая подписка rigger, без дублей |
-| 3 | `~/.config/hypr` из симлинков + reload меняет риг | caelestia ↔ serpantinum: число и набор биндов совпадают с загрузкой при старте (у caelestia reload ещё не гонялся) |
-| 4 | `systemd-run --scope` из сверки | процесс видит `WAYLAND_DISPLAY`; `stop` гасит `qs -d` целиком |
-| 5 | формы автозапуска в `hl` | известен полный список способов, которыми риг может запустить команду на старте |
+| 1 | the lua state across `hyprctl reload` | **recreated from scratch.** Globals and `package.loaded` don't survive; the config's run counter went back to 1 |
+| 2 | binds across a reload | **rebuilt, they don't stack**: 3 binds before, 3 after |
+| 3 | `hl.on` subscriptions across a reload | **don't accumulate** — a handler registered by the previous load is gone with its state |
+| 4 | `systemd-run --user --scope` from `hl.exec_cmd` | the process sees `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE`; a child detached with `setsid` stays in the scope's cgroup, and `systemctl --user stop` kills both |
+| 5 | the forms of autostart in `hl` | `hl.on`, plus `exec_cmd`, `dispatch` and `timer`, which a rig can call at the top level of its config |
+| 6 | a top-level `hl.exec_cmd` across a reload | **runs again every time**: 1 run after the load, 2 after one reload |
 
-Не прошёл хоть один пункт — возврат к дизайну.
+What this changes in the design:
 
-**1. Bash, песочница `HOME`** (как `tests/dotprofile_links_test.sh`): разбор
-конфига и скан (глубина, неоднозначность, приоритет имени из строки,
-дубликаты); набор линкуемого и `exclude`; `preflight` не меняет ничего при
-отказе; манифест и снятие прошлого набора; `install` останавливается без
-конфига и без ригов, не трогая `~/.config/hypr`; `uninstall` возвращает
-`.pre-rig`; сверка демонов с подменёнными `systemctl` / `systemd-run` на PATH
-(stop разницы, запуск недостающих, одинаковые не трогаются).
+- **The entry point needs no re-entrancy tricks.** Every load gets a fresh lua
+  state, so the prelude can't wrap its own wrapper and the registry starts
+  empty by itself. `__rig.reset_modules()` stays only for the `hyprctl eval`
+  path, which shares the state with the config.
+- **Closes `docs/tech-debt.md` #2** (the `require` cache): after a reload there's
+  no cache to survive.
+- **Closes #1** (binds don't follow the rig): a reload rebuilds the bind set
+  from scratch, with no stacking and no teardown through handles — so the
+  disabled `binds` stage isn't needed at all.
+- **Interception has to cover top-level `hl.exec_cmd` too** (item 6), not just
+  `hl.on("hyprland.start")`. Otherwise every switch would start a duplicate of
+  every daemon a rig launches at config load.
 
-**2. Lua под `hl_stub`:** порядок `entry.lua`; повторное выполнение не
-оборачивает `hl.bind` дважды и обнуляет реестр; `hyprland.start` перехвачен,
-прочие события проходят; упавший риг — бинд свитчера на месте; сбор
-автозапуска пишет команды и не запускает их.
+**1. Bash, sandboxed `HOME`** (like `tests/dotprofile_links_test.sh`): config
+parsing and scanning (depth, ambiguity, line name priority, duplicates); the
+linked set and `exclude`; `preflight` changes nothing on refusal; the manifest
+and removing the previous set; `install` stops with no config and with no rigs,
+without touching `~/.config/hypr`; `uninstall` restores `.pre-rig`; daemon
+reconciliation with `systemctl` / `systemd-run` stubbed on PATH (stop the
+difference, start what's missing, leave shared ones alone).
 
-**3. Существующие тесты,** читающие настоящие риги через реестр, пропускаются,
-если риги не прописаны. `rig_entrypoint_test.lua` (прелюдия обязательна) и
-`rig_new_test.sh` удаляются вместе с требованием и командой.
+**2. Lua under `hl_stub`:** the order in `entry.lua`; running again doesn't wrap
+`hl.bind` twice and resets the registry; `hyprland.start` is intercepted and
+other events pass; a failed rig still leaves the switcher bind; autostart
+collection writes commands and doesn't start them.
 
-### Порядок реализации
+**3. Existing tests** that read real rigs through the registry are skipped when
+no rigs are listed. `rig_entrypoint_test.lua` (prelude required) and
+`rig_new_test.sh` are removed together with the requirement and the command.
 
-0. Проба.
-1. Реестр: формат, скан, парность bash/lua.
-2. Линковка: набор из `R`, `exclude`, манифест, `preflight`.
-3. `entry.lua`: повторно-входимая прелюдия, перехват, сброс модулей.
-4. Сверка демонов, `rigger login`.
-5. Конвейер `switch`, чистка `dotprofile`, стадии оверлея, замороженный кадр.
-6. `rigger` CLI, `install`, `uninstall`, запуск оверлеев через `qs -p`.
-7. Дефолты контракта.
-8. Переезд автора, README, `docs/tech-debt.md`.
+### Order of implementation
 
-## Риски
+0. Probe.
+1. Registry: format, scan, bash/lua parity.
+2. Linking: the set from `R`, `exclude`, manifest, `preflight`.
+3. `entry.lua`: reentrant prelude, interception, module reset.
+4. Daemon reconciliation, `rigger login`.
+5. The `switch` pipeline, cleaning up `dotprofile`, overlay stages, frozen frame.
+6. The `rigger` CLI, `install`, `uninstall`, launching overlays via `qs -p`.
+7. Contract defaults.
+8. The author's migration, README, `docs/tech-debt.md`.
 
-- **lua-API Hyprland молод.** Поведение reload, `hl.on`, `hyprctl eval` может
-  смениться в следующей версии; проба фиксирует поведение 0.56.2, и тесты
-  под `hl_stub` его не заметят.
-- **Разнообразие чужих ригов.** Автозапуск вне `hl.on`, файлы в корне
-  `~/.config/hypr`, жёсткие пути на каталоги вне `R`, шеллы, ставящиеся
-  системным пакетом, — каждый даёт свой хвост. `doctor` покрывает то, что
-  можно увидеть снаружи.
-- **Перезапуск разовых команд на каждом свитче** — если риг кладёт в автозапуск
-  что-то неидемпотентное, оно выполнится повторно.
+## Risks
 
-## Будущее (сейчас не делаем)
+- **Hyprland's lua API is young.** The behavior of reload, `hl.on` and
+  `hyprctl eval` may change in the next version; the probe pins down 0.56.2's
+  behavior, and tests under `hl_stub` won't notice a change.
+- **The variety of other people's rigs.** Autostart outside `hl.on`, files in
+  the root of `~/.config/hypr`, hard-coded paths to directories outside `R`,
+  shells installed as system packages — each brings its own tail. `doctor`
+  covers what can be seen from outside.
+- **One-shot commands re-run on every switch** — if a rig puts something
+  non-idempotent in its autostart, it will run again.
 
-- Риги на `hyprland.conf` (hyprlang): свой `.conf`-вход с `source` и биндом
-  свитчера; переход между форматами — релогин.
-- Риг по git-URL.
-- Пакет AUR.
-- Настраиваемые бинды свитчера и справочника (с вшитым запасным).
-- Меню настроек rigger.
-- Ремап нативных биндов ригов в обёртке `hl.bind`, без правки файлов рига.
-- Переименование внутренностей (`dotprofile`, `kbm`, `hypr-shared`) под `rigger`.
+## Future (not doing now)
+
+- Rigs on `hyprland.conf` (hyprlang): a separate `.conf` entry with `source` and
+  the switcher bind; switching between formats means a relogin.
+- A rig from a git URL.
+- An AUR package.
+- Configurable switcher and reference binds (with a hard-coded fallback).
+- A rigger settings menu.
+- Remapping a rig's native binds in the `hl.bind` wrapper, without editing the
+  rig's files.
+- Renaming internals (`dotprofile`, `kbm`, `hypr-shared`) to `rigger`.

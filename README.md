@@ -1,171 +1,103 @@
-# Rigger — переключатель ригов для Hyprland
+# Rigger
 
-**Риг** — целиком настроенный рабочий стол: конфиг композитора, шелл, тема,
-раскладка биндов. Rigger умеет держать их несколько и переключать между ними,
-ничего не зная о каждом конкретном.
+Switch your whole Hyprland desktop — config, keybinds, theme, shell — with one
+keypress, without logging out.
 
-Сам проект ригов не содержит. Они личные и живут в чужом репозитории (у автора —
-`~/dotfiles/profiles/`); rigger узнаёт о них только из реестра `rigs.conf`.
+A **rig** is one such desktop: someone's dotfiles, a ricing project, your own
+setup. Rigger doesn't contain any: you point it at folders you already have, and
+it switches between them.
 
-## Установка
+```
+SUPER + SHIFT + D     the switcher
+SUPER + SHIFT + B     every rig's keybinds, side by side
+```
+
+## How it works
+
+You list your rigs:
+
+```
+# ~/.config/rigger/rigs.conf
+rigs = ~/dotfiles/rigs
+```
+
+That's the whole setup. Rigger looks inside each folder, finds the Hyprland
+config wherever it lives (`hypr/`, `.config/hypr/`, `dots/.config/hypr/`), and
+takes the directories next to it — `kitty`, `fish`, `gtk-3.0`, whatever is there
+— as what that rig hands over to `~/.config` while it's active.
+
+Nothing is written into a rig, and nothing is deleted. What was in `~/.config`
+before rigger moves to `<name>.pre-rig` and comes back when a rig doesn't take
+that place.
+
+A switch is: check that every place is free → move the symlinks → tell Hyprland
+to re-read its config → reconcile the running daemons. Hyprland loads rigger's
+entry point, which loads the new rig — so binds, settings, window rules and the
+shell all change at once, and nothing from the old rig is left behind.
+
+## Install
+
+Needs Arch with Hyprland on the lua config provider, plus `quickshell`, `lua`,
+`systemd`, `libnotify`. Optional: `grim`, `fuzzel`.
 
 ```bash
 git clone https://github.com/shalyn42k/rigger ~/Dev/rigger
-~/Dev/rigger/bin/rigswitch-install
+~/Dev/rigger/bin/rigger install     # creates ~/.config/rigger/rigs.conf
+$EDITOR ~/.config/rigger/rigs.conf  # list your rigs
+~/Dev/rigger/bin/rigger install     # finish
 ```
 
-`rigswitch-install` кладёт три симлинка и больше ничего:
+Then log out and back in — Hyprland reads the entry point at startup.
 
-| Симлинк | Что за ним |
-| :--- | :--- |
-| `~/.config/hypr-shared` | общие lua-модули (реестр владения биндами, контракт, группбар) и `bin/` с командами |
-| `~/.config/quickshell/rigswitch` | overlay-пикер ригов |
-| `~/.config/quickshell/rigkbm` | справочник биндов |
+`rigger uninstall` takes everything back and returns your original `~/.config`.
 
-**`~/.config/hypr-shared/bin/` — стабильный путь установки.** Всё снаружи
-(бинды hypr, риги, чужие дотфайлы) зовёт команды только по нему, поэтому сам
-репозиторий можно держать где угодно и переносить без правок. Репа тоже не знает
-своего адреса: каждый скрипт находит корень поиском маркера `rigs.conf` вверх по
-дереву от собственного файла.
-
-Куда указывает `~/.config/hypr-shared`, решает установка. Риг знает только путь.
-
-## Реестр ригов
-
-`rigs.conf` — **единственное место, где проект знает, где лежат риги**. Свой
-список кладётся в `$XDG_CONFIG_HOME/rigswitch/rigs.conf` и перебивает проектный.
+## Commands
 
 ```
-caelestia   ~/dotfiles/profiles/caelestia
-serpantinum ~/dotfiles/profiles/serpantinum
-
-active   = ~/dotfiles/profiles/active   # симлинк активного рига
-dotfiles = ~/dotfiles                   # корень личной репы (для rig-theme и шаблонов)
+rigger switch <name>    switch to a rig
+rigger menu             the switcher overlay
+rigger settings         the keybinds reference
+rigger status           the active rig and where the links point
+rigger doctor           what rigger sees in each rig, and what's wrong
+rigger uninstall        take it all back
 ```
 
-Переезд рига в отдельный репозиторий — правка одной строки здесь, а не поиск по
-коду. Читают реестр две реализации: `lib/rigs.sh` (bash, чтобы `rigdo` не поднимал
-интерпретатор на каждое нажатие) и `lib/rigs.lua`. Расхождение ловит
-`tests/rigs_parity_test.sh`.
+## The keybind contract
 
-## Контракт рига
-
-Свистелка не хранит список умений ригов. Что риг умеет — определяется наличием
-файлов у него самого:
-
-| Файл в каталоге рига | Зачем |
-| :--- | :--- |
-| `hypr/` | конфиг композитора — единственное, что обязательно |
-| `session.sh` | `start`/`stop` шелла рига |
-| `actions/<имя>` | исполняемый файл = риг умеет это действие; его зовёт `rigdo <имя>` |
-| `role`, `logo.svg` | как риг подписан в оверлее |
-| `twins` | какой комбой риг покрывает действие, если контрактной у него нет |
-| `update.sh` | необязательный хук: что сделать после сдвига пина вендоренного шелла |
-| `patches/*.patch` | правки апстримового шелла, переналагаются на каждом обновлении |
-| `*-runtime.lua` | чанки, которыми горячий свитч применяет слои: `animations`, `settings`, `rules` |
-
-Чего у рига нет — того он не умеет, и это не ошибка. Добавить риг —
-`rig-new <путь> [имя]`: он кладёт скелет (`hypr/hyprland.lua` с прелюдией
-реестра, `role`, `session.sh`, `actions/`) и печатает строку для `rigs.conf`.
-
-## Контракт биндов
-
-Какая комба означает какое действие — данные, а не код: `.config/hypr-shared/contract.conf`.
+Optional, and empty by default. Declare an action once:
 
 ```
-launcher   = SHIFT + TAB
-lock       = SUPER + F1 | locked      # locked — бинд работает на локскрине
-...
+# ~/.config/rigger/contract.conf
+launcher = SHIFT + TAB
 ```
 
-Что комба делает — решает риг файлом в своём `actions/`. Свитчер
-(`SUPER+SHIFT+D`) и справочник биндов (`SUPER+SHIFT+B`) в данных **отсутствуют
-намеренно**: это аварийный выход и он остаётся в коде — файл, который можно
-испортить, не должен уметь его отобрать.
+…and drop an executable named `launcher` into `<rig>/actions/` in every rig that
+has one. The same key then opens each rig's own launcher, because the rig is
+picked at the moment of the press. `rigger settings` shows every rig's binds side
+by side, so you can see where two rigs disagree.
 
-## Команды
+## Where it is
 
-```
-dotprofile switch <name> [--links-only]   переключить риг (симлинки + цвета + настройки + анимации + правила + шелл)
-dotprofile menu            overlay-пикер (SUPER+SHIFT+D)
-dotprofile status          активный риг + куда смотрят симлинки ~/.config
-dotprofile doctor          проверка ригов: обязательные каталоги, прелюдия реестра, битые симлинки
-dotprofile update <name>   материализовать симлинки, дать отработать чужому installer'у, снять снапшот обратно в риг
-rigdo <action>             действие АКТИВНОГО рига (launcher, screenshot, lock…)
-rig-active [--list]        имя активного рига / имена всех заявленных
-rig-new <путь> [имя]       скелет нового рига
-rig-update <rig> [ref]     обновить вендоренный шелл рига (см. ниже)
-rigbinds-dump <rig>        раскладка биндов рига в JSON; --verify сверяет с живой сессией
-kbm contract               контракт: действие, комба, у кого работает
-kbm list [<риг>]           все бинды рига (по умолчанию активного)
-kbm diff                   где риги разъехались
-kbm set <действие> <комба> сменить контрактную комбу
-kbm apply                  применить контракт к живой сессии
-kbm ui                     справочник биндов (SUPER+SHIFT+B)
-```
+Working, on its author's machine, with two rigs. The pieces below are done and
+covered by tests (`./tests/run.sh`):
 
-`kbm` правит ТОЛЬКО контракт — файл самой свистелки. В риги не пишет: у
-вендоренного шелла дефолтные бинды лежат в сабмодуле, и `rig-update` затирает
-его через `checkout --force`, так что правка там прожила бы до первого
-обновления рига.
+- the registry and rig discovery, wherever the config lives inside a folder;
+- linking into `~/.config` with backups, a manifest and a refusal to overwrite;
+- the entry point: it loads the active rig and owns the switcher bind, so a
+  broken rig can't lock you out;
+- the switch pipeline with its stages, and the overlay that animates them;
+- autostart interception and daemon reconciliation through systemd scopes;
+- the cross-rig keybinds reference.
 
-Бинды всех ригов зовут `rigdo <действие>`, и риг выбирается **в момент
-нажатия**. Поэтому одна контрактная комба означает своё в каждом риге, и на
-свитче её не надо переставлять — меняется только результат.
+Not there yet:
 
-## Обновление вендоренных шеллов
+- the frozen frame: while a rig's shell comes up you watch it assemble itself,
+  instead of a still screenshot covering the gap;
+- rigs on the older `hyprland.conf` format — lua only for now;
+- an AUR package;
+- configurable binds for the switcher and the reference;
+- editing a rig's own keybinds from the settings surface;
+- a settings surface beyond the keybinds reference.
 
-```
-rig-update <rig> --check     что нового у апстрима, без правок
-rig-update <rig>             обновить до ветки по умолчанию (её называет сам апстрим)
-rig-update <rig> <ref>       до конкретного коммита или тега
-```
-
-За один заход: `fetch` → changelog между пином и целью → проверка, что грязь в
-сабмодуле это ровно наши патчи и ничего сверх → `checkout` → накат
-`patches/*.patch` → хук рига `update.sh` → запись версии в
-`$XDG_STATE_HOME/<rig>/version` → перезапуск шелла, если риг активен.
-
-Отдельная страховка: у serpantinum кнопка «Update» в гайде пайпила
-`install/install.sh` в `eval`, а тот делает `sudo pacman -Syyu --noconfirm` и
-раскладывает свой конфиг поверх рига. Патч её обезвреживает, а `rig-update`
-после каждого обновления **проверяет результат** и падает с явным
-предупреждением, если патч не лёг.
-
-## Структура
-
-```
-bin/          команды (см. выше)
-lib/          rigs.{sh,lua} — реестр; kbm, rigload, rigbinds_*, twins, combo, json, hl_stub
-src/switch/   overlay-пикер ригов (quickshell)
-src/kbm/      справочник биндов (quickshell)
-src/shared/   общие QML-токены обеих поверхностей (симлинками в обе)
-.config/hypr-shared/   lua-модули, которые сорсят точки входа ригов:
-                       rigbinds.lua (реестр владения), contract.lua + contract-binds.lua,
-                       groupbar.lua; contract.conf — данные контракта;
-                       bin -> ../../bin (стабильный путь установки)
-rigs.conf     реестр ригов
-tests/run.sh  весь набор тестов
-docs/         спеки и tech-debt.md — живой список известно-кривого
-```
-
-## Тесты
-
-```bash
-cd ~/Dev/rigger && ./tests/run.sh
-```
-
-Покрыто: парность bash/lua-реализаций реестра, контракт рига, раскладка биндов
-и её сверка с живой сессией, твины, запись версии, оверлей, hypr-shared.
-
-## Известные особенности
-
-- Бинды при горячем свитче НЕ переключаются — стадия отключена, снос набора
-  через хендлы роняет композитор. Цвета, анимации, правила окон и шелл
-  переключаются. См. `docs/tech-debt.md` п.1.
-- `hyprctl reload` не перечитывает закешированные `require()`-модули lua —
-  правки биндов рига требуют релогина.
-- `hyprctl binds` под lua-провайдером **не отражает** флаг `{ mouse = true }`:
-  поле `mouse` там всегда `false`, даже у бинда, только что созданного с этой
-  опцией. Замерено контрольным экспериментом 2026-09-06 — по этому полю судить
-  о драг-биндах нельзя.
+Design notes live in `docs/design/`; `docs/tech-debt.md` is the list of
+what's known to be rough.

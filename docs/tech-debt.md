@@ -1,206 +1,246 @@
-# Технический долг
+# Technical debt
 
-Живой список: что известно-криво и что с этим можно сделать. Не план работ —
-скорее «прежде чем трогать этот кусок, прочитай, почему он такой».
+A living list of what's known to be off and what can be done about it. Not a
+work plan — more like "before touching this piece, read why it is the way it
+is".
 
-Заведён 2026-07-14 после аудита конфигов обоих ригов.
+Started 2026-07-14 after an audit of both rigs' configs.
 
-> **Обновление 2026-09-06. Свистелка отделена от личных дотфайлов.** До сплита
-> этот документ описывал один репозиторий, где рядом лежали и переключатель, и
-> сами риги. Теперь риги — чужой репозиторий, а где они лежат, знает только
-> `rigs.conf`. Поэтому путей вида `profiles/<риг>/…` внутри rigger больше нет:
-> ниже такой каталог обозначен `<риг>/`, разворачивается через реестр.
+> **Update 2026-09-06. The switcher is split from the personal dotfiles.**
+> Before the split this document described a single repository that held both
+> the switcher and the rigs themselves. Now the rigs live in someone else's
+> repository, and only `rigs.conf` knows where. So paths like
+> `profiles/<rig>/…` no longer exist inside rigger: below, such a directory is
+> written as `<rig>/` and resolved through the registry.
 >
-> Сплит закрыл долг задним числом: пункты про ручные порты конфига, про
-> `bootstrap.sh`, SDDM-записи и `start-hyprland-profile` описывали код, который
-> уехал в личную репу вместе с ригами. Их разбор — в разделе «История» ниже, без
-> подробностей: искать по этому репозиторию упомянутые там файлы бессмысленно.
+> The split closed some debt retroactively: the items about manual config
+> ports, `bootstrap.sh`, SDDM entries and `start-hyprland-profile` described code
+> that moved to the personal repo along with the rigs. They're summarised in the
+> "History" section below without details — there's no point searching this
+> repository for the files mentioned there.
 
-**Открыто сейчас: п.1, п.2, п.3.** Всё остальное — история.
+**Open right now: #3.** #1 and #2 were closed on 2026-09-12 — see the note under
+each. Everything else is history.
 
-Нумерация при этой перекладке сменилась. Спеки в `docs/` датированы и ссылаются
-на старые номера — вот соответствие, чтобы их не переписывать:
+The numbering changed during this reshuffle. The specs in `docs/` are dated and
+refer to the old numbers — here's the mapping so they don't have to be
+rewritten:
 
-| Было | Стало |
+| Was | Now |
 | :--- | :--- |
-| п.1 два источника правды | п.4 |
-| п.2 горячий свитч, п.3 сломанный reload | п.5 |
-| п.4 мёртвый код, п.6 мелочи | п.11 |
-| п.5 асимметрии | п.6 |
-| п.7 end-4 | п.7 |
-| п.8 бинды не следуют за ригом | **п.1** |
-| п.9 `CONTESTED` | п.8 |
-| п.10 SDDM-записи | п.9 |
-| п.11 патч в сабмодуле | п.10 |
+| #1 two sources of truth | #4 |
+| #2 hot switch, #3 broken reload | #5 |
+| #4 dead code, #6 small stuff | #11 |
+| #5 asymmetries | #6 |
+| #7 end-4 | #7 |
+| #8 binds don't follow the rig | **#1** |
+| #9 `CONTESTED` | #8 |
+| #10 SDDM entries | #9 |
+| #11 patch in the submodule | #10 |
 
 ---
 
-## 1. Бинды не переключаются при горячем свитче (стадия отключена)
+## 1. Binds don't switch on a hot switch (CLOSED 2026-09-12)
 
-Найдено 2026-09-02 при проверке «что реально меняется при свитче».
+> **Closed by making the switch a config re-read.** A probe in a separate headless
+> Hyprland (0.56.2) measured what a reload actually does: the config runs again in
+> a FRESH lua state, and the bind set is rebuilt from scratch — 3 binds before, 3
+> after; 15 before, 15 after on the author's caelestia. Nothing stacks, and no set
+> has to be torn down through handles, which is what crashed the compositor.
+>
+> So there is no `binds` stage anymore. `rigger switch` moves the symlinks and
+> calls `hyprctl reload`; Hyprland re-reads rigger's entry point, which loads the
+> now-active rig. The registry below still earns its place — it's what tells a
+> rig's binds from the contract's in the reference — but the teardown it was
+> written for is gone.
+>
+> The text below is kept as the record of why the handle-based path was abandoned.
 
-`cmd_switch` применяет стадии `links`, `colors`, `settings`, `animations`,
-`rules`, `reload`, `daemons`, `state`. **Биндов среди них нет.** При свитче без
-релогина цвета, настройки WM, анимации и правила окон становятся целевого рига,
-а клавиши остаются прежними — точнее, на комбах висят наборы **обоих** ригов
-сразу (замерено 2026-09-04: 113 биндов вместо 99).
+Found 2026-09-02 while checking "what actually changes on a switch".
 
-Контрактные комбы это переживают: они ходят через `rigdo`, который читает
-симлинк `active` в момент нажатия. Ломаются риг-нативные.
+`cmd_switch` applies the stages `links`, `colors`, `settings`, `animations`,
+`rules`, `reload`, `daemons`, `state`. **Binds aren't among them.** On a switch
+without a relogin, colors, WM settings, animations and window rules become the
+target rig's, but the keys stay the same — more precisely, the combos carry the
+sets of **both** rigs at once (measured 2026-09-04: 113 binds instead of 99).
 
-Реестр владения написан и работает на загрузке конфига
-(`.config/hypr-shared/rigbinds.lua`, тесты в `tests/`), контракт сведён в
-`.config/hypr-shared/contract-binds.lua` под владельцем `shared`. Но стадия
-`binds` в `cmd_switch` **закомментирована**
-([bin/dotprofile:451](../bin/dotprofile#L451)): снос набора через хендлы роняет
-композитор.
+Contract combos survive this: they go through `rigdo`, which reads the `active`
+symlink at the moment of the key press. The rig-native ones break.
 
-Два SIGSEGV подряд, оба с одной подписью:
+The ownership registry is written and works at config load
+(`.config/hypr-shared/rigbinds.lua`, tests in `tests/`), and the contract is
+gathered in `.config/hypr-shared/contract-binds.lua` under the `shared` owner.
+But the `binds` stage in `cmd_switch` is **commented out**
+([bin/dotprofile](../bin/dotprofile), `cmd_switch`): tearing a set down through
+handles crashes the compositor.
+
+Two SIGSEGVs in a row, both with the same signature:
 
 ```
 Config::Lua::Objects::CLuaKeybind::push(lua_State*, CSharedPointer<SKeybind>)
   ← Config::Lua::CConfigManager::guardedPCall ← ::eval
 ```
 
-Падает не снятие само по себе — одиночный `:remove()` в зонде отработал чисто
-(100 → 99). Падает первый `hl.bind` ПОСЛЕ массового сноса: `push` разыменовывает
-уже недействительный `SKeybind`. То есть `__rig.drop` оставляет внутренний
-список биндов Hyprland 0.56.2 в состоянии, где очередной bind сегфолтит.
-`pcall` не спасает — это падение процесса, а не lua-ошибка.
+It isn't the removal itself that crashes — a single `:remove()` in a probe ran
+cleanly (100 → 99). What crashes is the first `hl.bind` AFTER a mass teardown:
+`push` dereferences an `SKeybind` that is no longer valid. In other words,
+`__rig.drop` leaves Hyprland 0.56.2's internal bind list in a state where the
+next bind segfaults. `pcall` doesn't help — this is a process crash, not a lua
+error.
 
-**Путь к починке:** снимать через `hl.unbind(комба)` вместо хендлов; реестр уже
-хранит строку комбы рядом с хендлом, и `contract-binds.lua` этим путём и ходит.
-Косвенных подтверждений безопасности `unbind` три: зонд (unbind, следом 88
-биндов, без падения), многолетняя практика удалённого рига end4 (13 `unbind`,
-следом 85 биндов) и сам `contract-binds.lua`. Проверять — в ОТДЕЛЬНОМ
-headless-инстансе Hyprland, не в живой сессии: два крэша выше случились именно
-потому, что проверка шла на рабочем десктопе.
-
----
-
-## 2. `require()`-кеш переживает `hyprctl reload`
-
-Lua-модули, уже загруженные сессией, `hyprctl reload` не перечитывает: в
-`package.loaded` лежит копия с прошлого раза. Правки внутри `keybinds.lua` рига
-или общих модулей `hypr-shared` поэтому «не применяются» до релогина.
-
-Обойдено точечно там, где это критично: `contract-binds.lua` перед загрузкой
-делает `package.loaded["contract"] = nil`, иначе новое поле в `contract.lua`
-приезжало бы как `nil` и роняло всё применение. Общего решения нет, и оно
-упирается в п.1 — полноценный горячий свитч биндов снял бы вопрос целиком.
+**The way to fix it:** remove binds with `hl.unbind(combo)` instead of
+handles; the registry already stores the combo string next to the handle, and
+`contract-binds.lua` already works that way. There are three indirect
+confirmations that `unbind` is safe: a probe (unbind, then 88 binds, no crash),
+years of practice in the removed end4 rig (13 `unbind`s followed by 85 binds),
+and `contract-binds.lua` itself. Test it in a SEPARATE headless Hyprland
+instance, not in the live session: the two crashes above happened precisely
+because the check ran on the working desktop.
 
 ---
 
-## 3. `hyprctl binds` не показывает флаг `mouse`
+## 2. The `require()` cache survives `hyprctl reload` (CLOSED 2026-09-12)
 
-Под lua-провайдером поле `mouse` в выводе `hyprctl binds` всегда `false` — даже
-у бинда, только что созданного с `{ mouse = true }`. Замерено контрольным
-экспериментом 2026-09-06.
+> **Closed by measurement: it doesn't.** The same probe checked it directly —
+> after a reload both globals and `package.loaded` come back empty, because the
+> lua state is recreated. What was observed in 2026-09 was the `hyprctl eval`
+> path, which does share the state with the config; that's why
+> `__rig.reset_modules()` is still called before loading a rig, and why
+> `contract-binds.lua` still clears its own module.
+>
+> The text below is kept for the eval path, where the caveat still holds.
 
-Следствие для нас: сверка раскладки (`rigbinds-dump --verify`) по этому полю
-судить о драг-биндах не может, и мышиные бинды §3.4 KEYBINDS.md сверяются
-только по комбе. Не наша поломка и чинится не здесь, но знать надо — иначе
-следующая попытка «доверить verify всё» упрётся в это молча.
+`hyprctl reload` doesn't re-read lua modules the session has already loaded:
+`package.loaded` holds the copy from last time. Edits inside a rig's
+`keybinds.lua` or the shared `hypr-shared` modules therefore "don't apply" until
+a relogin.
+
+It's worked around where it matters: `contract-binds.lua` does
+`package.loaded["contract"] = nil` before loading, otherwise a new field in
+`contract.lua` would arrive as `nil` and break the whole application. There's no
+general fix, and it runs into #1 — a proper hot switch of binds would remove the
+problem entirely.
 
 ---
 
-# История
+## 3. `hyprctl binds` doesn't show the `mouse` flag
 
-Разделы ниже описывают закрытый долг. Оставлены как запись о том, чем это было
-и почему делалось так — не как список задач.
+Under the lua provider, the `mouse` field in `hyprctl binds` output is always
+`false` — even for a bind that was just created with `{ mouse = true }`.
+Measured with a control experiment on 2026-09-06.
 
-## 4. Два источника правды на один конфиг (ЗАКРЫТО 2026-09-03)
+What this means for us: layout verification (`rigbinds-dump --verify`) can't
+judge drag binds by this field, so the mouse binds in KEYBINDS.md §3.4 are
+checked by combo only. Not our bug and not fixable here, but worth knowing —
+otherwise the next attempt to "let verify check everything" will run into this
+silently.
 
-Пока вторым ригом был ilyamiro на hyprlang, одни и те же настройки — правила
-окон, анимации, настройки WM, бинды свитчера — существовали дважды, на двух
-языках, и синхронизировались руками. Копии успели разойтись дважды: не доехавший
-`fadeIn` возвращал вспышку первого кадра, а правило «одно окно → `gapsout` 20»
-переехало в риг с другой базой `gaps_out` и ужимало окно вместо расширения.
+---
 
-Закрыто удалением hyprlang-ветки: ilyamiro ушёл, serpantinum приехал на том же
-lua-провайдере, что caelestia. Двух языков на один конфиг больше нет, ручных
-портов тоже. Тестами это не покрывалось и покрыто быть не могло.
+# History
 
-## 5. Горячий свитч как источник сложности (ЗАКРЫТО следствием)
+The sections below describe closed debt. They're kept as a record of what it
+was and why things were done this way — not as a task list.
 
-Hyprland выбирает конфиг-движок один раз при старте, поэтому свитч между ригами
-на разных движках был обходом ограничения и стоил отдельного кода: определения
-провайдера в каждом действии, переводов анимаций на оба движка, обёрток над
-`exec`, гашения автоперечитки. Плюс `hyprctl reload` после кросс-движкового
-свитча падал с `cannot open ~/.config/hypr/hyprland.lua`, потому что сессия
-помнит путь своего конфига, а `active` уже указывал на риг с другим движком.
+## 4. Two sources of truth for one config (CLOSED 2026-09-03)
 
-Всё это исчезло вместе с hyprlang-ригом: оба рига однодвижковые, свитч
-настоящий. Механика кросс-движкового перехода в `dotprofile` осталась
-(`rig_engine`, `trigger_relogin`) — на случай, если такой риг появится снова:
-тогда переход честно идёт через релогин, а не через полурабочий hot-swap.
+While the second rig was ilyamiro on hyprlang, the same settings — window
+rules, animations, WM settings, switcher binds — existed twice, in two
+languages, and were kept in sync by hand. The copies drifted apart twice: a
+`fadeIn` that didn't make it across brought back the first-frame flash, and the
+"single window → `gapsout` 20" rule landed in a rig with a different `gaps_out`
+base and shrank the window instead of growing it.
 
-## 6. Асимметрии с ригом ilyamiro (ЗАКРЫТО: рига нет)
+Closed by removing the hyprlang branch: ilyamiro left, and serpantinum arrived
+on the same lua provider as caelestia. There are no longer two languages for one
+config, and no manual ports either. Tests didn't and couldn't cover this.
 
-Правый Shift, не работавший в его наборе; `misc.background_color`, заданный
-только у caelestia; противоречие `__GL_VRR_ALLOWED=0` против `misc:vrr = 1`.
-Всё это про удалённый риг.
+## 5. Hot switch as a source of complexity (CLOSED as a consequence)
 
-## 7. end-4 как третий риг (ЗАКРЫТО: риг удалён 2026-09-02)
+Hyprland picks its config engine once at startup, so switching between rigs on
+different engines was a workaround that cost dedicated code: provider detection
+in every action, animations translated for both engines, wrappers around
+`exec`, suppressing auto-reload. On top of that, `hyprctl reload` after a
+cross-engine switch failed with `cannot open ~/.config/hypr/hyprland.lua`,
+because the session remembers its config path while `active` already pointed at
+a rig on the other engine.
 
-Его quickshell (локальная март-сборка) перестал стартовать после ухода системы
-на Qt 6.11.2, а поддержка двух несовместимых quickshell рядом стоила заметной
-части сложности здесь: `OPTIONAL_LINKS`, ветки в `rigdo`, отдельный
-matugen-конвейер, свой installer зависимостей. Решение — свести свитчер на пару
-caelestia ↔ serpantinum.
+All of that went away with the hyprlang rig: both rigs use the same engine, so
+the switch is real. The cross-engine transition mechanics stayed in
+`dotprofile` (`rig_engine`, `trigger_relogin`) in case such a rig shows up
+again: then the transition honestly goes through a relogin instead of a
+half-working hot swap.
 
-Полезное наследство: его `custom/keybinds.lua` годами делал 13 `hl.unbind` и
-следом 85 `hl.bind` без падений — это одно из трёх косвенных подтверждений в
-п.1, что `unbind` безопаснее хендлов.
+## 6. Asymmetries with the ilyamiro rig (CLOSED: the rig is gone)
 
-## 8. `CONTESTED` линковал безусловно (ЗАКРЫТО 2026-09-02)
+The right Shift that didn't work in its set; `misc.background_color` set only
+in caelestia; the `__GL_VRR_ALLOWED=0` vs `misc:vrr = 1` contradiction. All of
+it was about the removed rig.
 
-`ensure_links` ставил симлинк для каждого каталога списка, не проверяя, есть ли
-он у активного рига. Если нет — в `~/.config` оставался битый симлинк, и всё,
-что туда пишет, тихо падало: у end4 не было `gtk-4.0`, при этом его matugen
-рендерил туда `gtk.css`, и GTK4-тема не применялась вообще.
+## 7. end-4 as a third rig (CLOSED: rig removed 2026-09-02)
 
-Теперь список называется `LINKABLE` и линкуется по наличию, а отсутствие
-каталога из `REQUIRED` (сейчас там один `hypr`) — громкая ошибка стадии `links`.
-Плюс появился `dotprofile doctor`. Требовать шесть каталогов от каждого рига
-значило требовать от него чужой десктоп — это и было настоящей ошибкой, а битый
-симлинк лишь её симптомом.
+Its quickshell (a local March build) stopped starting after the system moved to
+Qt 6.11.2, and supporting two incompatible quickshells side by side cost a
+noticeable part of the complexity here: `OPTIONAL_LINKS`, branches in `rigdo`,
+a separate matugen pipeline, its own dependency installer. The decision was to
+narrow the switcher down to caelestia ↔ serpantinum.
 
-## 9. Пакетные SDDM-записи (ЗАКРЫТО, уехало в личную репу)
+A useful leftover: its `custom/keybinds.lua` did 13 `hl.unbind`s followed by 85
+`hl.bind`s for years without crashing — one of the three indirect confirmations
+in #1 that `unbind` is safer than handles.
 
-Пакет `hyprland` клал в `/usr/share/wayland-sessions/` две записи, запускавшие
-композитор в обход подготовки симлинков; удаление не держалось, потому что
-`/usr/share` pacman перезаписывает молча. Лечилось `NoExtract` в
-`/etc/pacman.conf` из `bootstrap.sh`.
+## 8. `CONTESTED` linked unconditionally (CLOSED 2026-09-02)
 
-Ни `bootstrap.sh`, ни SDDM-записей в этом репозитории нет: они про то, как
-запускается сессия, то есть про личные дотфайлы. Здесь остался только след —
-`trigger_relogin` в `dotprofile`, который полагается на единственную запись,
-читающую симлинк `active`.
+`ensure_links` created a symlink for every directory in the list without
+checking whether the active rig had it. If it didn't, a broken symlink was left
+in `~/.config`, and anything writing there failed silently: end4 had no
+`gtk-4.0`, yet its matugen rendered `gtk.css` into it, and the GTK4 theme never
+applied at all.
 
-## 10. Локальный патч в сабмодуле serpantinum (ЗАКРЫТО 2026-09-05)
+The list is now called `LINKABLE` and is linked by presence, and a missing
+directory from `REQUIRED` (currently just `hypr`) is a loud error of the `links`
+stage. `dotprofile doctor` appeared as well. Requiring six directories from
+every rig meant requiring it to be someone else's desktop — that was the real
+mistake, and the broken symlink was only its symptom.
 
-Кнопка «Update» в его гайде у апстрима пайпила `install/install.sh` прямо в
-`eval`, а тот делает `sudo pacman -Syyu --noconfirm` и раскладывает свой конфиг
-поверх существующего — то есть поверх рига, живущего симлинками из `active`.
-Кнопка перевешена на страницу релизов, но правка внутри сабмодуля не переживает
-`git checkout <новый sha>`, и долг был в том, что патч держался на дисциплине.
+## 9. Package SDDM entries (CLOSED, moved to the personal repo)
 
-Закрыто `bin/rig-update`: патчи лежат в `<риг>/patches/*.patch`, накат —
-обязательная часть процедуры обновления, а не то, что надо помнить. Сверх этого
-`rig-update` **проверяет результат** и падает с явным предупреждением, если
-патч не лёг: обезвреженная кнопка — вопрос не удобства, а того, что чужой
-инсталлер иначе затрёт риг.
+The `hyprland` package put two entries into `/usr/share/wayland-sessions/` that
+started the compositor bypassing symlink preparation; deleting them didn't
+stick, because pacman silently overwrites `/usr/share`. It was fixed with
+`NoExtract` in `/etc/pacman.conf` from `bootstrap.sh`.
 
-Заодно procedure стала полной: `fetch` → changelog между пином и целью →
-проверка, что грязь в сабмодуле это ровно наши патчи и ничего сверх →
-`checkout` → патчи → хук рига `update.sh` → запись версии в
-`$XDG_STATE_HOME/<rig>/version` → перезапуск шелла, если риг активен.
+Neither `bootstrap.sh` nor the SDDM entries are in this repository: they're
+about how the session starts, which is personal dotfiles territory. The only
+trace left here is `trigger_relogin` in `dotprofile`, which relies on the single
+entry that reads the `active` symlink.
 
-## 11. Мёртвый код и мелочи (ВНЕ ЭТОГО РЕПОЗИТОРИЯ)
+## 10. Local patch in serpantinum's submodule (CLOSED 2026-09-05)
 
-Неиспользуемые функции в `functions.lua` caelestia, две одинаковые кривые с
-разными именами в `animations.lua`, `kitty` с избыточными `opaque` и
-`opacity override`, гапсы caelestia (`gaps_out 40` при `gaps_in 10` — до края
-40, между окнами 20). Всё это внутри рига, то есть в личной репе дотфайлов;
-rigger про содержимое ригов ничего не знает и знать не должен.
+Upstream's "Update" button in its guide piped `install/install.sh` straight
+into `eval`, which runs `sudo pacman -Syyu --noconfirm` and lays its own config
+over the existing one — that is, over a rig that lives through symlinks from
+`active`. The button was repointed to the releases page, but an edit inside the
+submodule doesn't survive `git checkout <new sha>`, and the debt was that the
+patch was held in place by discipline alone.
+
+Closed by `bin/rig-update`: patches live in `<rig>/patches/*.patch`, and
+applying them is a mandatory part of the update procedure rather than something
+to remember. On top of that, `rig-update` **checks the result** and fails with a
+clear warning if a patch didn't apply: the disarmed button isn't a matter of
+convenience, it's what keeps a third-party installer from wiping the rig.
+
+Along the way the procedure became complete: `fetch` → changelog between the
+pin and the target → check that the dirt in the submodule is exactly our
+patches and nothing more → `checkout` → patches → the rig's `update.sh` hook →
+write the version to `$XDG_STATE_HOME/<rig>/version` → restart the shell if the
+rig is active.
+
+## 11. Dead code and small stuff (OUTSIDE THIS REPOSITORY)
+
+Unused functions in caelestia's `functions.lua`, two identical curves with
+different names in `animations.lua`, `kitty` with redundant `opaque` and
+`opacity override`, caelestia's gaps (`gaps_out 40` with `gaps_in 10` — 40 to
+the edge, 20 between windows). All of this is inside the rig, i.e. in the
+personal dotfiles repo; rigger knows nothing about the contents of rigs and
+shouldn't.
