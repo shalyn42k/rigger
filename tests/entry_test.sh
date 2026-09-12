@@ -180,4 +180,68 @@ grep -q "^BIND SUPER + SHIFT + D owner=shared$" <<<"$out" \
     && ok "the switcher is bound with no rig selected" \
     || bad "with no rig there's no switcher either"
 
+# ── loaded the way Hyprland loads it, through a symlink ────────────────────
+#
+# Hyprland opens ~/.config/hypr/hyprland.lua, which is a symlink to this file.
+# Lua reports the path a chunk was opened by, not where the file really is, so
+# a directory derived from it points at ~/.config/hypr — where none of the
+# modules next to entry.lua are. Every case above loads entry.lua by its real
+# path and can never see that.
+mkdir -p "$XDG_CONFIG_HOME/hypr"
+ln -sfn "$REPO/.config/hypr-shared/entry.lua" "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+export ENTRY="$XDG_CONFIG_HOME/hypr/hyprland.lua"
+write_active alpha "$RIG"
+out="$(run_entry 2>&1)"
+
+grep -q "^ENTRY_OK true$" <<<"$out" \
+    && ok "the entry point loads through the symlink Hyprland opens" \
+    || { bad "the entry point failed when loaded through its symlink"; sed 's/^/       /' <<<"$out" | head -6; }
+
+grep -q "^BIND SUPER + O owner=alpha$" <<<"$out" \
+    && ok "the rig still loads when the entry point came through the symlink" \
+    || bad "the rig didn't load through the symlink"
+
+grep -q "^BIND SUPER + SHIFT + D owner=shared$" <<<"$out" \
+    && ok "the switcher is bound when loaded through the symlink" \
+    || bad "the switcher bind is missing when loaded through the symlink"
+
+
+# ── a broken module of rigger's own ────────────────────────────────────────
+#
+# A config that fails at the top level doesn't leave you with a broken rig — it
+# leaves you with no config: Hyprland falls back to its own defaults, and the
+# desktop comes up with none of your keys and none of your shell. That is what a
+# missing module did on 2026-09-12. Whatever else breaks, the way out has to stay.
+break_module() {
+    local which="$1"
+    local dir="$TMP/shared-$which"
+    rm -rf "$dir"
+    cp -rL "$REPO/.config/hypr-shared" "$dir"
+    echo 'error("deliberately broken for the test")' > "$dir/$which"
+    echo "$dir/entry.lua"
+}
+
+write_active alpha "$RIG"
+
+export ENTRY="$(break_module rigbinds.lua)"
+out="$(run_entry 2>&1)"
+grep -q "^ENTRY_OK true$" <<<"$out" \
+    && ok "a broken registry doesn't take the config down" \
+    || bad "a broken rigbinds.lua killed the entry point"
+grep -q "^BIND SUPER + SHIFT + D" <<<"$out" \
+    && ok "the switcher survives a broken registry" \
+    || bad "no switcher bind with a broken rigbinds.lua"
+
+export ENTRY="$(break_module contract-binds.lua)"
+out="$(run_entry 2>&1)"
+grep -q "^ENTRY_OK true$" <<<"$out" \
+    && ok "a broken contract module doesn't take the config down" \
+    || bad "a broken contract-binds.lua killed the entry point"
+grep -q "^BIND SUPER + SHIFT + D" <<<"$out" \
+    && ok "the switcher is bound by hand when the contract module fails" \
+    || bad "no way out when contract-binds.lua fails"
+grep -q "^BIND SUPER + SHIFT + B" <<<"$out" \
+    && ok "so is the reference" \
+    || bad "the reference bind is missing too"
+
 exit $failed

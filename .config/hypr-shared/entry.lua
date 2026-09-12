@@ -21,11 +21,94 @@
 local HOME = os.getenv("HOME") or ""
 local CONFIG = os.getenv("XDG_CONFIG_HOME") or (HOME .. "/.config")
 local STATE = (os.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")) .. "/rigger"
-local HERE = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
+-- Where the modules that live next to this file are.
+--
+-- Hyprland doesn't open this file: it opens ~/.config/hypr/hyprland.lua, a
+-- symlink to it. Lua reports the path a chunk was opened BY, not where the file
+-- really is, so the directory taken straight from it is ~/.config/hypr — which
+-- holds the rig's symlinks and none of ours. Follow the link, and fall back to
+-- the install path if this lua has no io.popen to follow it with. Each candidate
+-- is confirmed by the first module we load out of it, so a wrong guess is never
+-- used.
+local function shared_dir()
+    local src = debug.getinfo(1, "S").source:match("^@(.*)$") or ""
+    local tried = {}
+
+    local function add(path)
+        local dir = path and path:match("^(.*)/[^/]+$")
+        if dir and dir ~= "" then tried[#tried + 1] = dir end
+    end
+
+    add(src)                                        -- opened by its real path
+    if io.popen and src ~= "" then                  -- opened through the symlink
+        local pipe = io.popen("readlink -f -- '" .. src:gsub("'", "'\\''") .. "' 2>/dev/null")
+        if pipe then
+            local real = pipe:read("*l")
+            pipe:close()
+            add(real)
+        end
+    end
+    add(CONFIG .. "/hypr-shared/entry.lua")         -- where install puts it
+
+    for _, dir in ipairs(tried) do
+        local probe = io.open(dir .. "/rigbinds.lua", "r")
+        if probe then
+            probe:close()
+            return dir
+        end
+    end
+    return tried[1] or "."
+end
+
+local HERE = shared_dir()
 local BIN = CONFIG .. "/hypr-shared/bin/"
 
+-- Rigger's own notes about what went wrong. Written before anything else can
+-- fail, because the whole point below is that nothing here is allowed to take the
+-- session down silently.
+local function record(file, text)
+    os.execute("mkdir -p '" .. STATE .. "'")
+    local f = io.open(STATE .. "/" .. file, "w")
+    if not f then return end
+    f:write(tostring(text), "\n")
+    f:close()
+end
+
+local function notify(title, body)
+    local exec = rawget(_G, "__rigger_raw_exec") or hl.exec_cmd
+    exec(("notify-send -u critical %q %q"):format(title, body or ""))
+end
+
+-- Load one of the modules that live next to this file.
+--
+-- In pcall, always. A config that fails at the top level doesn't leave you with a
+-- broken rig — it leaves you with no config at all: Hyprland falls back to its own
+-- defaults, and the desktop comes up with none of your keys and none of your
+-- shell. That happened once, on 2026-09-12, and nothing in here is worth that.
+local function load_shared(name)
+    local ok, err = pcall(dofile, HERE .. "/" .. name)
+    if not ok then
+        record("last-error", name .. ": " .. tostring(err))
+        notify("rigger: " .. name .. " failed to load", tostring(err))
+    end
+    return ok
+end
+
 -- ── 1. the bind ownership registry ─────────────────────────────────────────
-dofile(HERE .. "/rigbinds.lua")
+if not load_shared("rigbinds.lua") then
+    -- Without the registry nothing knows which rig a bind belongs to, which costs
+    -- the keybinds reference its owner column — and nothing else. Everything below
+    -- keeps working on a stand-in.
+    __rig = {
+        begin = function() end,
+        own = function(_, fn) return pcall(fn) end,
+        drop = function() end,
+        drop_shared = function() end,
+        reset_modules = function() end,
+        count = function() return 0 end,
+        owner_of = function() end,
+    }
+end
 
 -- ── 2. autostart interception ──────────────────────────────────────────────
 --
@@ -38,6 +121,7 @@ dofile(HERE .. "/rigbinds.lua")
 -- Nothing is dropped: the commands are collected, and `rigger daemons` decides
 -- which of them already run and which have to be started or stopped.
 local raw_on, raw_exec = hl.on, hl.exec_cmd
+__rigger_raw_exec = raw_exec
 
 __rigger = {
     autostart = {},   -- commands collected while the config was read
@@ -79,18 +163,6 @@ function __rigger.collect()
         f:close()
     end
     return __rigger.autostart
-end
-
-local function notify(title, body)
-    raw_exec(("notify-send -u critical %q %q"):format(title, body or ""))
-end
-
-local function record(file, text)
-    os.execute("mkdir -p '" .. STATE .. "'")
-    local f = io.open(STATE .. "/" .. file, "w")
-    if not f then return end
-    f:write(tostring(text), "\n")
-    f:close()
 end
 
 -- ── 3. the active rig ──────────────────────────────────────────────────────
@@ -144,7 +216,14 @@ else
 end
 
 -- ── 4. rigger's own binds, last ────────────────────────────────────────────
-dofile(HERE .. "/contract-binds.lua")
+--
+-- If even this can't be loaded, bind the two surfaces by hand. They are the way
+-- out — the switcher and the reference — and they must exist no matter what else
+-- went wrong.
+if not load_shared("contract-binds.lua") then
+    hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(BIN .. "rigger menu"))
+    hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd(BIN .. "rigger settings"))
+end
 
 -- ── the start event ────────────────────────────────────────────────────────
 --
