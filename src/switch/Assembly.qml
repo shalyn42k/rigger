@@ -1,21 +1,23 @@
 import QtQuick
 
-// Визуальная "сборка" рига по стадиям свитча. Один кусочек = одна стадия
-// dotprofile (stage <имя> ok|fail в stdout, см. bin/dotprofile cmd_switch).
+// The visual "assembly" of a rig from switch stages. One chip = one rigger
+// stage (stage <name> ok|fail on stdout, see bin/rigger cmd_switch).
 //
-// Подписей на кусочках нет намеренно: технические имена стадий ничего не
-// говорят тому, кто просто переключает риг, а переход должен читаться
-// движением. Что именно приехало — видно в терминале, если запускать свитч
-// оттуда.
-// Кусочек оживает ТОЛЬКО когда shell.qml реально получил его строку —
-// никаких таймеров вслепую тут нет, вся анимация управляется stageState.
+// The chips deliberately carry no labels: the technical stage names say nothing
+// to someone who is just switching rigs, and the transition should read as
+// movement. What exactly arrived is visible in the terminal, if you run the
+// switch from there.
+// A chip comes alive ONLY when shell.qml actually received its line — there are
+// no blind timers here, the whole animation is driven by stageState.
 //
-// Раскладка и направление входа зависят от пары (откуда, куда):
-//   style     — почерк ЦЕЛЕВОГО рига (RigIdentity.identityFor), решает форму
-//               раскладки (grid/serpentine/drift) и кривую/длительность входа
-//   direction — знак разницы позиций source/target в Rigs.list: кусочки
-//               всегда "прилетают" с одной стороны при switch A→B и с
-//               противоположной при B→A, это и есть отличие по паре
+// The layout and the entrance direction depend on the (from, to) pair:
+//   style     — the TARGET rig's handwriting (RigIdentity.identityFor), which
+//               decides the layout shape (grid/serpentine/drift) and the entrance
+//               curve and duration
+//   direction — the sign of the difference between the source and target
+//               positions in Rigs.list: the chips always "fly in" from one side
+//               on a switch A→B and from the opposite one on B→A, and that's what
+//               makes a pair distinct
 Item {
     id: root
     property var stageState: ({})   // { links: "pending"|"ok"|"fail", ... }
@@ -23,8 +25,9 @@ Item {
     property string style: "drift"
     property color accent: Tokens.c.primary
     property int direction: 1
-    // relogin: реальных стадий почти не будет (кросс-движковый переход рвётся
-    // на первой же ссылке) — кусочки-заглушки гасим, чтобы не врать "почти готово"
+    // relogin: there will be almost no real stages (a cross-engine transition is
+    // cut off at the very first symlink) — the placeholder chips are dimmed so
+    // they don't lie about being "almost done"
     property bool relogin: false
 
     readonly property int landedCount: root.stageOrder.filter(k => root.stageState[k] !== "pending").length
@@ -62,15 +65,14 @@ Item {
         width: 220
         height: 110
 
-        // ── Каркас ───────────────────────────────────────────────────────
-        // Связь между соседними кусочками: прорастает, когда приехал ВТОРОЙ из
-        // пары. Без неё стадии просто появляются по одной и читаются как
-        // список; со связью видно, что риг именно собирается — детали
-        // скручиваются друг с другом в том порядке, в каком их применяет
-        // dotprofile.
+        // ── The frame ────────────────────────────────────────────────────
+        // The link between neighbouring chips: it grows once the SECOND of the
+        // pair has arrived. Without it the stages just appear one by one and read
+        // as a list; with it you can see the rig actually assembling — the parts
+        // screw into each other in the order rigger applies them.
         //
-        // Рисуется ПОД кусочками (объявлено раньше), поэтому линия уходит им
-        // под низ, а не перечёркивает подписи.
+        // Drawn UNDER the chips (declared earlier), so the line goes beneath them
+        // rather than crossing out the labels.
         Repeater {
             model: Math.max(0, root.stageOrder.length - 1)
             delegate: Rectangle {
@@ -83,7 +85,7 @@ Item {
                 readonly property real dy: b.y - a.y
                 readonly property real len: Math.sqrt(dx * dx + dy * dy)
 
-                // Связь считается сделанной, только когда ОБА её конца на месте.
+                // A link counts as made only when BOTH of its ends are in place.
                 readonly property bool joined:
                     root.stageState[root.stageOrder[index]] !== undefined &&
                     root.stageState[root.stageOrder[index]] !== "pending" &&
@@ -103,8 +105,9 @@ Item {
                 height: 2
                 radius: 1
                 antialiasing: true
-                // Точка роста — конец уже стоящего кусочка, поэтому линия
-                // тянется ОТ него к следующему, а не появляется серединой.
+                // The growth point is the end of the chip that's already there, so
+                // the line stretches FROM it towards the next one instead of
+                // appearing from its middle.
                 x: cluster.width / 2 + link.a.x
                 y: cluster.height / 2 + link.a.y - height / 2
                 transformOrigin: Item.Left
@@ -142,11 +145,11 @@ Item {
                 rotation: chip.slot.rot + (1 - chip.landed) * root.direction * (root.style === "serpentine" ? 24 : 9)
                 transform: Translate { x: (1 - chip.landed) * root.direction * root.styleMotion.travel }
 
-                // Тряска — по факту смены статуса (once), не через binding на
-                // running: тот же биндинг после того как анимация сама себя
-                // остановит может повести себя непредсказуемо (движок пишет
-                // running=false, а с активным binding — неочевидно, чем это
-                // кончится). onStatusChanged — однозначный триггер один раз.
+                // The shake fires on the status actually changing (once), not
+                // through a binding on running: the same binding, after the
+                // animation stops itself, can behave unpredictably (the engine
+                // writes running=false, and with an active binding it isn't obvious
+                // how that ends). onStatusChanged is an unambiguous one-time trigger.
                 onStatusChanged: if (status === "fail") shakeAnim.start();
                 SequentialAnimation {
                     id: shakeAnim

@@ -3,24 +3,24 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Перебиндинг: захват комбы с клавиатуры и запись через bin/kbm.
+// Rebinding: capturing a combo from the keyboard and writing it through bin/kbm.
 //
-// Меняются ТОЛЬКО контрактные действия. Бинд рига править отсюда нельзя, и это
-// не лень: у вендоренного шелла дефолты лежат в сабмодуле, который rig-update
-// затирает через `checkout --force` — правка прожила бы до первого обновления
-// рига. Строка, которую править нельзя, честно говорит почему.
+// ONLY contract actions change. A rig's bind can't be edited from here, and
+// that's not laziness: a vendored shell keeps its defaults in a submodule that
+// rig-update overwrites with `checkout --force` — an edit would last until the
+// rig's first update. A row that can't be edited says so honestly.
 Singleton {
     id: root
 
     readonly property string bin: Quickshell.env("HOME") + "/.config/hypr-shared/bin/"
 
-    // Действие, чью комбу сейчас ждём. Пусто — захвата нет.
+    // The action whose combo we're waiting for. Empty — no capture in progress.
     property string capturing: ""
     property string status: ""
     property bool busy: false
 
-    // Клавиши, которые сами по себе комбой не являются: ждать их бессмысленно,
-    // иначе первое же нажатие Shift завершило бы захват.
+    // Keys that aren't a combo by themselves: waiting for them is pointless,
+    // otherwise the very first Shift press would end the capture.
     readonly property var modifierKeys: [
         Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta,
         Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_AltGr, Qt.Key_CapsLock
@@ -35,8 +35,8 @@ Singleton {
         root.capturing = "";
     }
 
-    // Порядок модификаторов тот же, что у lib/combo.lua: SUPER, CTRL, ALT,
-    // SHIFT. Разойдись он — одна и та же комба легла бы в две строки таблицы.
+    // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
+    // SHIFT. If it drifted, the same combo would land in two table rows.
     function comboFrom(event) {
         const parts = [];
         if (event.modifiers & Qt.MetaModifier)    parts.push("SUPER");
@@ -45,9 +45,9 @@ Singleton {
         if (event.modifiers & Qt.ShiftModifier)   parts.push("SHIFT");
 
         let key = event.text;
-        // event.text даёт символ с учётом модификаторов: SHIFT+3 приходит как
-        // "№" на кириллической раскладке. Для букв и цифр берём код клавиши,
-        // он от раскладки не зависит.
+        // event.text gives the character with modifiers applied: SHIFT+3 arrives as
+        // "№" on a Cyrillic layout. For letters and digits we take the key code,
+        // which doesn't depend on the layout.
         if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
             key = String.fromCharCode(event.key);
         else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9)
@@ -64,7 +64,7 @@ Singleton {
         return parts.join(" + ");
     }
 
-    // Захват. Возвращает true, если событие поглощено.
+    // The capture. Returns true if the event was consumed.
     function handleKey(event) {
         if (root.capturing === "")
             return false;
@@ -94,8 +94,9 @@ Singleton {
 
     Process {
         id: setProc
-        // Отказ приходит текстом на stderr: комба занята, действия нет, файл
-        // стал бы нечитаемым. Показываем его как есть — он написан для человека.
+        // A refusal arrives as text on stderr: the combo is taken, there's no such
+        // action, the file would become unreadable. We show it as it is — it's
+        // written for a human.
         stderr: StdioCollector {
             onStreamFinished: {
                 const text = this.text.trim();
@@ -108,8 +109,8 @@ Singleton {
                 if (root.status.endsWith("…")) root.status = "failed";
                 return;
             }
-            // Применяем к живой сессии сразу: правка, которую надо
-            // «не забыть применить», через раз остаётся неприменённой.
+            // Apply to the live session right away: an edit you have to "remember to
+            // apply" ends up unapplied every other time.
             applyProc.running = true;
         }
     }
@@ -120,7 +121,7 @@ Singleton {
         onExited: exitCode => {
             root.busy = false;
             root.status = exitCode === 0 ? "done" : "written, not applied";
-            // Перечитываем: таблица обязана показывать то, что в сессии.
+            // Re-read: the table has to show what's in the session.
             Binds.reload();
         }
     }

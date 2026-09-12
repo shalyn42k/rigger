@@ -2,27 +2,30 @@ pragma Singleton
 import Quickshell
 import QtQuick
 
-// Идентичность рига для transition-анимации в shell.qml: акцент (цвет
-// "пришивается" собранным кусочкам) и почерк сборки (раскладка кусочков).
+// A rig's identity for the transition animation in shell.qml: the accent (the
+// color "stitched" onto the assembled chips) and the assembly handwriting (how
+// the chips are laid out).
 //
-// Акцент НЕ задан константой: он читается из ЖИВОЙ палитры рига (Palettes),
-// то есть меняется вместе с обоями. Раньше здесь лежали два зашитых хекса, и
-// после смены схемы риг в свитчере оставался прежнего цвета — свитчер врал о
-// том, как риг сейчас выглядит.
-// Раскладки задают исходный "почерк":
-//   grid       — ровная сетка 3x2, детерминированное оседание (caelestia = work)
-//   serpentine — плашки вдоль синусоиды, пружинный вход (serpantinum = змея)
-//   drift      — спокойный вертикальный столбик (запасной стиль: риг без
-//                почти всегда даёт relogin, так что этот почерк реже всего виден живьём)
+// The accent is NOT a constant: it's read from the rig's LIVE palette (Palettes),
+// so it changes together with the wallpaper. There used to be two hard-coded hex
+// values here, and after a scheme change the rig kept its old color in the
+// switcher — the switcher lied about how the rig actually looks.
+// The layouts define the original "handwriting":
+//   grid       — an even 3x2 grid, deterministic settling (caelestia = work)
+//   serpentine — plates along a sine wave, springy entrance (serpantinum = snake)
+//   drift      — a calm vertical column (the fallback style: a rig without an
+//                entry almost always means a relogin, so this handwriting is the
+//                one you see live least often)
 //
-// Дроп-ин риг без записи в known не ломается: акцент получает через
-// hue-rotate текущего Tokens.primary, раскладку — по хэшу role/имени. Это
-// специально не копирует ни одного из трёх стилей "случайно" совпадением —
-// стабильно для одного имени, но не спутать с реальными акцентами известных ригов.
+// A drop-in rig with no entry in known doesn't break: it gets its accent by
+// hue-rotating the current Tokens.primary and its layout from a hash of role/name.
+// This deliberately doesn't copy any of the three styles by accidental
+// coincidence — it's stable for a given name, but not mistakable for the real
+// accents of known rigs.
 Singleton {
     id: root
 
-    // Только почерк сборки. Цвет приходит из палитры рига.
+    // Handwriting only. The color comes from the rig's palette.
     readonly property var knownStyle: ({
         caelestia:   "grid",
         serpantinum: "serpentine"
@@ -51,9 +54,9 @@ Singleton {
         if (style)
             return { accent: Palettes.accentFor(name), style: style };
 
-        // Дроп-ин риг: палитры мы не знаем, поэтому акцент выводим из текущей
-        // сдвигом тона — стабильно для одного имени и заведомо не совпадёт с
-        // реальным акцентом известного рига.
+        // A drop-in rig: we don't know its palette, so the accent is derived from
+        // the current one by a hue shift — stable for a given name and certain not
+        // to coincide with a known rig's real accent.
         const seed = root.hashOf(role || name);
         return {
             accent: root.hueRotate(Tokens.c.primary, seed % 360),

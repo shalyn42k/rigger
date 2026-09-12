@@ -1,113 +1,114 @@
-# Дизайн: справочник биндов по всем ригам
+# Design: a keybinds reference across all rigs
 
-Дата: 2026-09-04
-Статус: дизайн утверждён, реализация не начата
+Date: 2026-09-04
+Status: design approved, implementation not started
 
-Заменяет ручной `KEYBINDS.md` живой поверхностью. Опирается на реестр владения
-из `2026-09-02-rig-switch-binds-ownership-design.md` и на контракт рига из
-`2026-09-04-rig-contract-implementation.md`.
+Replaces the hand-written `KEYBINDS.md` with a live surface. Builds on the
+ownership registry from `2026-09-02-rig-switch-binds-ownership-design.md` and
+the rig contract from `2026-09-04-rig-contract-implementation.md`.
 
-## Проблема
+## Problem
 
-`KEYBINDS.md` — уже справочник биндов по обоим ригам, но написанный руками. Его
-шапка честно говорит, чего это стоит:
+`KEYBINDS.md` already is a keybinds reference for both rigs, but a hand-written
+one. Its header is honest about what that costs:
 
-> **Сверено 2026-09-04.** caelestia замерен живьём (`hyprctl binds` → 99 биндов,
-> 94 уникальные комбы). serpantinum выведен из кода — живьём его замерить можно
-> только изнутри его сессии.
+> **Checked 2026-09-04.** caelestia was measured live (`hyprctl binds` → 99
+> binds, 94 unique combos). serpantinum was derived from code — it can only be
+> measured live from inside its own session.
 
-Две беды, обе структурные.
+Two problems, both structural.
 
-**Замерить оба рига разом нельзя.** `hyprctl binds` показывает только тот риг, в
-котором ты сидишь. Набор неактивного нигде не загружен. Поэтому половина
-документа — вывод из чтения кода, и его точность держится на том, что кто-то
-недавно перечитал файлы.
+**You can't measure both rigs at once.** `hyprctl binds` only shows the rig
+you're sitting in. The inactive rig's set isn't loaded anywhere. So half the
+document is derived from reading code, and its accuracy depends on someone
+having re-read the files recently.
 
-**Документ устаревает молча.** Правка `keybinds.lua` не роняет тест, не меняет
-вывод команды и никак не помечает `KEYBINDS.md` протухшим. Расхождение
-обнаруживается клавиатурой, через недели.
+**The document goes stale silently.** Editing `keybinds.lua` doesn't fail a
+test, doesn't change any command's output, and doesn't mark `KEYBINDS.md` as
+outdated in any way. The drift is discovered with the keyboard, weeks later.
 
-Прикладная цена — не «неточная документация», а **переучивание**. Свист ригов
-затевался ради того, чтобы мышечная память переезжала; проверить, где она
-переезжать перестала, сейчас нечем.
+The practical cost isn't "inaccurate documentation", it's **relearning**. The
+whole rig switcher was started so muscle memory carries over; right now there's
+no way to check where it stopped carrying over.
 
-## Что строим
+## What we're building
 
-Экранную поверхность: таблица «комба × риг → действие», с поиском и фильтром на
-расхождения. Открывается своей комбой посреди работы. Данные читаются из кода
-ригов, включая неактивные.
+A screen surface: a "combo × rig → action" table with search and a filter for
+differences. It opens with its own combo in the middle of work. The data is
+read from the rigs' code, inactive rigs included.
 
-Главный сценарий, заданный пользователем: **«не переучиваться»** — видеть, где
-риги разъехались.
+The main scenario, as set by the user: **"no relearning"** — seeing where the
+rigs diverged.
 
-Правка биндов в эту работу **не входит**, см. «Чего нет».
+Editing binds is **not** part of this work, see "Not in the first version".
 
-## Архитектура
+## Architecture
 
-Три узла, две границы:
+Three nodes, two boundaries:
 
 ```
-profiles/<риг>/hypr/hyprland.lua
-        │  dofile под стабом hl
+profiles/<rig>/hypr/hyprland.lua
+        │  dofile under an hl stub
         ▼
   ┌──────────────┐   JSON    ┌─────────────┐
-  │ извлекатель  │ ────────► │ поверхность │
-  │ lua + стаб   │           │ QML         │
+  │  extractor   │ ────────► │   surface   │
+  │  lua + stub  │           │   QML       │
   └──────────────┘           └─────────────┘
         ▲                          ▲
-   twins из рига            Palettes/Tokens
-                            (общий модуль)
+   twins from the rig       Palettes/Tokens
+                            (shared module)
 ```
 
-Граница JSON — не декорация. Извлекатель проверяется на голом lua без
-композитора и без Qt; «правильно ли нарисовано» проверяется отдельно. QML не
-парсит lua никогда.
+The JSON boundary isn't decoration. The extractor is tested on plain lua with
+no compositor and no Qt; "is it drawn correctly" is tested separately. QML never
+parses lua.
 
-### Стаб `hl` переезжает в проект
+### The `hl` stub moves into the project
 
-`tests/support/hl_stub.lua` становится компонентом проекта, тесты начинают
-зависеть **от него**. Обратный порядок дал бы вторую реализацию чтения биндов, и
-две реализации разошлись бы.
+`tests/support/hl_stub.lua` becomes a project component, and the tests start
+depending **on it**. The reverse order would create a second implementation of
+bind reading, and the two would drift apart.
 
-Стаб калиброван по живым замерам 2026-09-02 (Hyprland 0.56.2): повторный bind
-стекается (`99 → 187`), `:remove()` снимает (`100 → 99`), `hl.unbind` адресует по
-строке. Эта калибровка — его ценность, при переезде не трогается.
+The stub is calibrated against live measurements from 2026-09-02 (Hyprland
+0.56.2): a repeated bind stacks (`99 → 187`), `:remove()` removes (`100 → 99`),
+`hl.unbind` addresses by string. That calibration is its value and isn't
+touched during the move.
 
-## Извлекатель
+## Extractor
 
-`bin/rigbinds-dump <риг>` → JSON на stdout.
+`bin/rigbinds-dump <rig>` → JSON on stdout.
 
-### Точка входа
+### Entry point
 
-Одна конвенция на все риги: `profiles/<риг>/hypr/hyprland.lua`. Она самоописывает
-порядок загрузки — прелюдия `rigbinds.lua` первой строкой, набор рига, контракт
-последним (caelestia:88, serpantinum:51).
+One convention for all rigs: `profiles/<rig>/hypr/hyprland.lua`. It describes
+its own load order — the `rigbinds.lua` prelude on the first line, the rig's
+set, the contract last (caelestia:88, serpantinum:51).
 
-Манифеста в риге **не заводим**: точка входа уже является манифестом.
-`rig_entrypoint_test.lua` грузит её под стабом для обоих ригов и зелёный, то есть
-метод проверен до начала работ.
+We **don't** add a manifest to the rig: the entry point already is the manifest.
+`rig_entrypoint_test.lua` loads it under the stub for both rigs and is green,
+i.e. the method was proven before work started.
 
-### Доработка стаба: аргументы вызова
+### Stub improvement: call arguments
 
-Сегодня стаб отдаёт вызываемую заглушку на любую глубину и **аргументы
-выбрасывает**:
+Today the stub hands back a callable placeholder at any depth and **throws the
+arguments away**:
 
 ```lua
 hl.dsp.exec_cmd(rigdo .. "launcher")   →  <hl.dsp.exec_cmd()>
 ```
 
-Колонка «что делает» — ровно та, ради которой строится меню, — оказалась бы
-пустой у всех биндов. Значит `__call` обязан запоминать аргументы и рендерить их:
-примитивы как есть, таблицы опций разворачивать, вложенные заглушки как
+The "what it does" column — the very one the menu is built for — would be empty
+for every bind. So `__call` has to remember its arguments and render them:
+primitives as they are, option tables expanded, nested placeholders as
 `<hl.…>`.
 
-**Строгость не ослабляется.** Стаб намеренно строже реальности: namespace
-(`hl.dsp`, `hl.dsp.workspace`, …) вызвать нельзя. Без этого он пропускал класс
-ошибок, который в живой сессии ронял весь конфиг и оставлял невидимой половину
-биндов. Доработка это правило сохраняет; пять тестов `rig_keybinds_test.lua`
-обязаны остаться зелёными.
+**Strictness isn't relaxed.** The stub is deliberately stricter than reality: a
+namespace (`hl.dsp`, `hl.dsp.workspace`, …) can't be called. Without that it let
+through a class of mistakes that in a live session broke the whole config and
+hid half of the binds. The improvement keeps that rule; the five tests in
+`rig_keybinds_test.lua` must stay green.
 
-### Формат вывода
+### Output format
 
 ```json
 { "rig": "serpantinum",
@@ -120,37 +121,37 @@ hl.dsp.exec_cmd(rigdo .. "launcher")   →  <hl.dsp.exec_cmd()>
   ] }
 ```
 
-- `owner` — из реестра `__rig.own`, достаётся даром.
-- `action` заполняется двумя путями: контрактный бинд опознаётся по вызову
-  `rigdo <имя>` в диспатчере, риговый — по файлу твинов. Ни в одном случае не
-  угадывается.
-- `partial` — текст ошибки, если `dofile` упал на середине; `null`, если набор
-  загрузился целиком.
+- `owner` — from the `__rig.own` registry, for free.
+- `action` is filled in two ways: a contract bind is recognized by a
+  `rigdo <name>` call in the dispatcher, a rig bind by the twins file. Neither
+  case involves guessing.
+- `partial` — the error text if `dofile` failed halfway; `null` if the set loaded
+  completely.
 
-### Нормализация комб
+### Combo normalization
 
-Ключ хранится как написан (`"SUPER + SHIFT + D"`), сравнивается нормализованным:
-регистр, пробелы, порядок модификаторов. Иначе `SUPER+SHIFT+D` и
-`SHIFT + SUPER + D` попадут в разные строки таблицы, и поверхность покажет
-расхождение, которого нет.
+The key is stored as written (`"SUPER + SHIFT + D"`) and compared normalized:
+case, spaces, modifier order. Otherwise `SUPER+SHIFT+D` and `SHIFT + SUPER + D`
+would land in different table rows, and the surface would show a difference that
+doesn't exist.
 
-## Твины
+## Twins
 
-Смысл сводится тремя слоями. Меню не врёт ни в одном состоянии.
+Meaning is assembled in three layers. The menu doesn't lie in any state.
 
-| Слой | Откуда знание | Врёт? |
+| Layer | Where the knowledge comes from | Lies? |
 | :--- | :--- | :--- |
-| Контракт | 13 действий, «то же по смыслу» объявлено по построению | нет, бесплатно |
-| Объявленные твины | риг говорит: действие `music` у меня на `SUPER + Z` | нет, объявлено руками |
-| Сырая правда | всё остальное — комба и диспатчер буквально | нет, ничего не сводит |
+| Contract | 13 actions, "same meaning" declared by construction | no, for free |
+| Declared twins | the rig says: my `music` action is on `SUPER + Z` | no, declared by hand |
+| Raw truth | everything else — the combo and dispatcher literally | no, it doesn't merge anything |
 
-Эвристика по хвосту диспатчера (`toggle launcher` == `toggle launcher`)
-допускается **только как подсказка в момент объявления твина** и никогда как
-утверждение на экране.
+A heuristic on the dispatcher's tail (`toggle launcher` == `toggle launcher`) is
+allowed **only as a hint at the moment of declaring a twin**, never as a claim
+on screen.
 
-### Формат
+### Format
 
-`profiles/<риг>/twins`, строки `<действие> <комба>`:
+`profiles/<rig>/twins`, lines of `<action> <combo>`:
 
 ```
 music     SUPER + Z
@@ -158,16 +159,17 @@ guide     SUPER + T
 wallpaper SUPER + SHIFT + N
 ```
 
-Два рига, объявившие одно имя, — твины. Рост линейный: третий риг пишет свои
-строки и ни на кого не смотрит. Хранение в конфиге свистелки дало бы пары комб,
-то есть O(n²), и вернуло бы свистелке знание имён ригов — против §6 контракта.
+Two rigs that declare the same name are twins. Growth is linear: a third rig
+writes its own lines without looking at anyone. Storing this in the switcher's
+config would mean pairs of combos, i.e. O(n²), and would give the switcher back
+knowledge of rig names — against §6 of the contract.
 
-Имена не ограничены тринадцатью контрактными: `pip SUPER + O` в обоих ригах
-свяжет их, хотя контракт про pip не знает.
+Names aren't limited to the thirteen contract actions: `pip SUPER + O` in both
+rigs links them even though the contract knows nothing about pip.
 
-### Второй потребитель: `rigdo`
+### A second consumer: `rigdo`
 
-Знание твинов уже существует — руками, в hint-строках `bin/rigdo`:
+Twin knowledge already exists — by hand, in the hint strings of `bin/rigdo`:
 
 ```
 bin/rigdo:25  "wallpaper picker: caelestia uses its own scheme, see SUPER+SHIFT+N"
@@ -175,134 +177,140 @@ bin/rigdo:33  "no music widget in caelestia (feishin: SUPER+Z)"
 bin/rigdo:65  "no guide in caelestia (keybinds: SUPER+T)"
 ```
 
-Шаг 1 контракта удаляет `case` из 13 веток, и эти строки уходят вместе с ним.
-Файл `twins` даёт им дом: нет `actions/<действие>` → посмотреть `twins` →
-«музыка на `SUPER + Z`» → иначе общее «такого тут нет». `rigdo` остаётся восемью
-строками и по-прежнему не знает имён ригов.
+Step 1 of the contract removes the 13-branch `case`, and these strings go with
+it. The `twins` file gives them a home: no `actions/<action>` → look in `twins`
+→ "music is on `SUPER + Z`" → otherwise a generic "not available here". `rigdo`
+stays eight lines long and still doesn't know rig names.
 
-## Поверхность
+## Surface
 
-Отдельная quickshell-конфигурация рядом со свитчером.
+A separate quickshell configuration next to the switcher.
 
-### Один экран с фильтром
+### One screen with a filter
 
 ```
-комба              caelestia              serpantinum
+combo              caelestia              serpantinum
 SUPER + Q          close window           close window          =
 SUPER + O          resizer pip            region search         ≠
-SUPER + ALT + M    ⚠ нет (→ SUPER + Z)    music                 ≈
+SUPER + ALT + M    ⚠ none (→ SUPER + Z)   music                 ≈
 SUPER + Z          feishin                —                     ·
 ```
 
-| Метка | Значение | Основание |
+| Mark | Meaning | Based on |
 | :-- | :--- | :--- |
-| `=` | одно и то же | контракт, твин, или диспатчеры совпали буквально |
-| `≠` | разъехалось | комба есть у обоих, действия разные |
-| `≈` | действие есть, но на другой комбе | файл `twins` |
-| `·` | есть только у одного рига | |
+| `=` | the same thing | contract, twin, or the dispatchers match literally |
+| `≠` | diverged | both have the combo, the actions differ |
+| `≈` | the action exists, but on another combo | the `twins` file |
+| `·` | only one rig has it | |
 
-Фильтр «только `≠` и `≈`» — главный экран сценария «не переучиваться». Тот же
-виджет без фильтра — полный справочник. Сортировка по умолчанию: `≠` сверху.
+The "only `≠` and `≈`" filter is the main screen for the "no relearning"
+scenario. The same widget without the filter is the full reference. Default
+sort: `≠` on top.
 
-Два отдельных экрана не заводим: это одна таблица с фильтром.
+We don't build two separate screens: it's one table with a filter.
 
-### Взаимодействие
+### Interaction
 
-Залипающее окно с фокусом клавиатуры. `Esc` закрывает, ввод сразу фильтрует — по
-комбе и по тексту действия.
+A sticky window with keyboard focus. `Esc` closes it, typing filters right away
+— by combo and by action text.
 
-Это и есть причина отдельной поверхности: у свитчера модель «нажал, держишь,
-отпустил», у таблицы с поиском — несовместимая. Класть её в `shell.qml`, который
-уже 21 КБ, значит склеить два разных окна в одном файле.
+That's the reason for a separate surface: the switcher's model is "press, hold,
+release", and a table with search is incompatible with it. Putting it into
+`shell.qml`, which is already 21 KB, would glue two different windows into one
+file.
 
-### Открытие
+### Opening
 
-Своя комба из свободных, объявленная в `contract-binds.lua` владельцем `shared`,
-зовущая поверхность **напрямую, минуя `rigdo`** — как `SUPER + SHIFT + D` у
-свитчера. Это поверхность проекта, одинаковая в любом риге; действия рига здесь
-нет, четырнадцатое контрактное действие не заводится.
+Its own combo from the free ones, declared in `contract-binds.lua` under the
+`shared` owner, calling the surface **directly, bypassing `rigdo`** — like the
+switcher's `SUPER + SHIFT + D`. It's a project surface, the same in any rig;
+there's no rig action here, and no fourteenth contract action is added.
 
-### Данные
+### Data
 
-При открытии дёргает извлекатель по всем ригам. Активный риг читается **тем же
-путём**, что неактивный — одна кодовая дорожка, а не «hyprctl для этого, lua для
-того».
+On opening it runs the extractor over all rigs. The active rig is read **the
+same way** as the inactive ones — one code path, not "hyprctl for this one, lua
+for that one".
 
-Кэш не закладываем до замера: `dofile` набора на голом lua дёшев, а кэш с
-инвалидацией по mtime — состояние, которое умеет протухнуть. Появится заметная
-пауза на открытии — решаем тогда, отдельно.
+No cache until we've measured: `dofile` of a set on plain lua is cheap, and a
+cache invalidated by mtime is state that can go stale. If there's a noticeable
+pause when opening, we'll decide then, separately.
 
-### Общий модуль
+### Shared module
 
-`Palettes.qml` и `Tokens.qml` уезжают из `.config/quickshell/rigswitch/` в общий
-каталог; обе поверхности импортируют оттуда. Без этого вторая поверхность либо
-копирует токены, либо тянет весь `rigswitch`.
+`Palettes.qml` and `Tokens.qml` move out of `.config/quickshell/rigswitch/` into
+a shared directory; both surfaces import from there. Without that, the second
+surface would either copy the tokens or pull in all of `rigswitch`.
 
-## Ошибки
+## Errors
 
-**Деградация по колонкам, не по экрану.** Набор рига упал под стабом — его
-колонка показывает ошибку, остальные риги рисуются. Пустого экрана не бывает.
+**Degrade per column, not per screen.** If a rig's set fails under the stub, its
+column shows the error and the other rigs are still drawn. There's never an
+empty screen.
 
-**Частичная загрузка обязана быть видна.** `dofile`, упавший на середине, даёт
-меньше биндов, чем есть, и молча выглядит как «у рига нет этой комбы» — то есть
-как ложное расхождение, ровно та ложь, которой поверхность не имеет права
-допускать. Над колонкой идёт строка «набор загружен частично: <ошибка>».
+**A partial load must be visible.** A `dofile` that fails halfway gives fewer
+binds than there are, and silently looks like "the rig doesn't have this combo"
+— that is, like a false difference, exactly the kind of lie the surface isn't
+allowed to tell. A line "set loaded partially: <error>" goes above the column.
 
-**Твин на комбу, которой в наборе нет** — опечатка в объявлении, показывается как
-проблема, не игнорируется молча.
+**A twin for a combo that isn't in the set** is a typo in the declaration and is
+shown as a problem, not silently ignored.
 
-**Нет файла `twins`** — нормальное состояние, не ошибка.
+**No `twins` file** is a normal state, not an error.
 
-**Каталог рига из конфига не существует** — громкая ошибка, по образцу
-`CONTESTED` (п.9): отсутствие обязательного — нарушение контракта, а не повод
-промолчать.
+**A rig directory from the config doesn't exist** — a loud error, following
+`CONTESTED` (#9): a missing required thing is a contract breach, not a reason to
+keep quiet.
 
-## Тестирование
+## Testing
 
-| Что проверяем | Чем |
+| What we check | With |
 | :--- | :--- |
-| стаб рендерит аргументы диспатчера | новый юнит |
-| стаб не ослаб: namespace по-прежнему невызываем | существующий юнит, обязан остаться зелёным |
-| извлекатель даёт непустой набор на обоих ригах | юнит на lua, без Qt |
-| 13 контрактных биндов опознаны как действия | юнит |
-| твины попадают в `action`; битый твин виден | юнит |
-| нормализация: `SUPER+SHIFT+D` == `SHIFT + SUPER + D` | юнит |
-| частичная загрузка отражается в `partial` | юнит |
-| якорь точности: caelestia сходится с живым замером | флаг `--verify` против `hyprctl binds`, когда риг активен |
-| новая поверхность линтуется | расширить `qml_overlay_test.sh` |
+| the stub renders dispatcher arguments | new unit test |
+| the stub didn't weaken: namespaces still can't be called | existing unit test, must stay green |
+| the extractor gives a non-empty set for both rigs | lua unit test, no Qt |
+| 13 contract binds are recognized as actions | unit test |
+| twins land in `action`; a broken twin is visible | unit test |
+| normalization: `SUPER+SHIFT+D` == `SHIFT + SUPER + D` | unit test |
+| a partial load shows up in `partial` | unit test |
+| accuracy anchor: caelestia matches the live measurement | a `--verify` flag against `hyprctl binds` while the rig is active |
+| the new surface lints | extend `qml_overlay_test.sh` |
 
-Якорь заслуживает пояснения. `KEYBINDS.md` фиксирует, что вывод из кода совпал с
-живым замером caelestia **точно, 92 из 92** (расходятся только `Caps_Lock` и
-`Num_Lock` — индикаторные бинды шелла). Это доказывает метод. Флаг `--verify`
-превращает разовую сверку в повторяемую.
+The anchor deserves an explanation. `KEYBINDS.md` records that the code
+derivation matched caelestia's live measurement **exactly, 92 of 92** (only
+`Caps_Lock` and `Num_Lock` differ — the shell's indicator binds). That proves the
+method. The `--verify` flag turns a one-off check into a repeatable one.
 
-## Чего нет в первой версии
+## Not in the first version
 
-- **Правка биндов.** Отдельная работа, и она дешевеет после шага 1 контракта:
-  «добавить действие» станет «положить файл в `actions/`» вместо правки `case`.
-- **Мёртвые бинды** (риговый под контрактным). Контракт снимает такую комбу через
-  `hl.unbind` при загрузке, поэтому в наборе её уже нет; чтобы показать, стаб
-  должен записывать снятия. Реальная фича, но это аудит, а выбран справочник.
-- **Сверка с `hyprctl binds` в интерфейсе.** Живёт флагом извлекателя для тестов.
-- **Удаление `KEYBINDS.md`.** Документ остаётся, пока поверхность не покроет его
-  разделы; решение о судьбе — после.
+- **Editing binds.** Separate work, and it gets cheaper after step 1 of the
+  contract: "add an action" becomes "drop a file into `actions/`" instead of
+  editing a `case`.
+- **Dead binds** (a rig bind under a contract one). The contract removes such a
+  combo with `hl.unbind` at load time, so it's no longer in the set; showing it
+  would require the stub to record removals. A real feature, but that's an
+  audit, and a reference was chosen.
+- **Comparison with `hyprctl binds` in the UI.** Lives as an extractor flag for
+  tests.
+- **Deleting `KEYBINDS.md`.** The document stays until the surface covers its
+  sections; its fate is decided afterwards.
 
-## Порядок работ
+## Order of work
 
-1. Стаб: захват аргументов. Существующие тесты зелёные.
-2. Извлекатель: точка входа, JSON, нормализация комб, `partial`.
-3. Твины: формат, чтение извлекателем, чтение `rigdo`.
-4. Общий модуль токенов.
-5. Поверхность и комба открытия.
+1. Stub: argument capture. Existing tests green.
+2. Extractor: entry point, JSON, combo normalization, `partial`.
+3. Twins: format, reading by the extractor, reading by `rigdo`.
+4. Shared token module.
+5. Surface and the opening combo.
 
-Пункты 1–3 дают ценность без QML: `rigbinds-dump` уже отвечает на «что у второго
-рига на этой комбе». Пункт 3 заодно спасает hint-строки, которые иначе умрут на
-шаге 1 контракта.
+Items 1–3 deliver value without QML: `rigbinds-dump` already answers "what does
+the other rig have on this combo". Item 3 also rescues the hint strings that
+would otherwise die in step 1 of the contract.
 
-## Открытые вопросы
+## Open questions
 
-- **Какая комба открывает.** Выбрать из свободных при реализации.
-- **Где физически лежит общий QML-модуль** и как настраивается import path.
-  Решается на пункте 4.
-- **Список ригов** извлекатель берёт из `profiles/*` или из конфига проекта.
-  Зависит от того, когда случится discovery из конфига; до тех пор — как сейчас.
+- **Which combo opens it.** Pick from the free ones during implementation.
+- **Where the shared QML module physically lives** and how the import path is
+  set up. Decided in item 4.
+- **The rig list**: the extractor takes it from `profiles/*` or from the project
+  config. Depends on when discovery from the config happens; until then, as now.

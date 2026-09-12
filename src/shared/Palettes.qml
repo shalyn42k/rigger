@@ -4,22 +4,23 @@ import QtQml
 import Quickshell.Io
 import QtQuick
 
-// Палитры ВСЕХ ригов, а не только активного.
+// The palettes of ALL rigs, not just the active one.
 //
-// Зачем все сразу. Оверлей рисует себя палитрой активного рига, но карточка и
-// анимация сборки целевого рига должны быть в ЕГО цветах — иначе переход
-// выглядит одинаково, куда бы ты ни шёл, и «свитчер берёт тему от рига»
-// выполняется наполовину. Ригов два, файлы крошечные, читаем оба на старте.
+// Why all at once. The overlay draws itself with the active rig's palette, but the
+// target rig's card and assembly animation have to be in ITS colors — otherwise
+// the transition looks the same no matter where you're going, and "the switcher
+// takes its theme from the rig" is only half true. There are two rigs and the
+// files are tiny, so we read both at startup.
 //
-// Формат у ригов разный, потому что палитру пишет их собственный конвейер:
-//   caelestia   — ~/.local/state/caelestia/scheme.json, ключи material-you
-//                 ({"colours":{"primary":"9bd0cc",...}}, БЕЗ решётки)
-//   serpantinum — ~/.local/state/serpantinum/qs_colors.json, ключи
-//                 catppuccin-образные ({"base":"#0c0e13","blue":"#b9c3ff",...},
-//                 С решёткой), их пишет matugen самого шелла
+// The formats differ because each rig's palette is written by its own pipeline:
+//   caelestia   — ~/.local/state/caelestia/scheme.json, material-you keys
+//                 ({"colours":{"primary":"9bd0cc",...}}, WITHOUT a hash)
+//   serpantinum — ~/.local/state/serpantinum/qs_colors.json, catppuccin-like keys
+//                 ({"base":"#0c0e13","blue":"#b9c3ff",...}, WITH a hash), written
+//                 by the shell's own matugen
 //
-// Поэтому у каждого рига свой адаптер: где файл и как назвать его ключи в
-// наших терминах. Новый риг — одна запись здесь, ничего больше.
+// So each rig gets its own adapter: where the file is and what its keys are called
+// in our terms. A new rig is one entry here and nothing more.
 Singleton {
     id: root
 
@@ -30,7 +31,7 @@ Singleton {
         "outline", "outlineVariant", "errorContainer", "onErrorContainer"
     ]
 
-    // Палитра, которой рисуется сам оверлей, если про риг ничего не известно.
+    // The palette the overlay draws itself with when nothing is known about the rig.
     readonly property var fallback: ({
         surface: "#0a0f0f",
         surfaceContainer: "#131b1a",
@@ -51,7 +52,7 @@ Singleton {
     readonly property var adapters: ({
         caelestia: {
             path: root.home + "/.local/state/caelestia/scheme.json",
-            // ключи лежат под "colours" и без ведущей решётки
+            // the keys sit under "colours" and have no leading hash
             root: "colours",
             hashPrefix: true,
             map: {
@@ -69,9 +70,9 @@ Singleton {
             path: root.home + "/.local/state/serpantinum/qs_colors.json",
             root: "",
             hashPrefix: false,
-            // "blue" — тот же ключ, который берёт bin/kbd-theme-sync как акцент
-            // рига; остальное разложено по смыслу: base темнее mantle темнее
-            // surface0, text/subtext0 — основной и приглушённый текст.
+            // "blue" is the same key bin/kbd-theme-sync takes as the rig's accent;
+            // the rest is mapped by meaning: base is darker than mantle, which is
+            // darker than surface0; text/subtext0 are the main and muted text.
             map: {
                 surface: "base", surfaceContainer: "surface0",
                 surfaceContainerLow: "mantle",
@@ -85,7 +86,7 @@ Singleton {
         }
     })
 
-    // name -> палитра в наших токенах
+    // name -> palette in our tokens
     property var byRig: ({})
 
     function paletteFor(name) {
@@ -106,7 +107,7 @@ Singleton {
             const j = JSON.parse(txt);
             src = a.root ? (j[a.root] || {}) : j;
         } catch (e) {
-            return;   // битый/пустой файл — риг просто останется на fallback
+            return;   // a broken/empty file — the rig simply stays on the fallback
         }
         const out = {};
         for (const t of root.tokenKeys) {
@@ -120,9 +121,9 @@ Singleton {
         root.byRig = next;
     }
 
-    // Читатели: по одному на риг, из списка адаптеров — добавление рига не
-    // требует правок здесь. Instantiator, а не Repeater: синглтон невизуальный,
-    // а Repeater хочет Item-родителя.
+    // Readers: one per rig, from the adapter list — adding a rig needs no edits
+    // here. An Instantiator rather than a Repeater: the singleton isn't visual, and
+    // a Repeater wants an Item parent.
     Instantiator {
         model: Object.keys(root.adapters)
         delegate: QtObject {

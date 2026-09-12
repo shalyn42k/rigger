@@ -1,11 +1,11 @@
--- Файл twins рига.
+-- A rig's twins file.
 --
--- Строка «<действие> <комба>» означает: контрактного действия у этого рига на
--- контрактной комбе нет, но само действие есть — вот на этой комбе. Два рига,
--- объявившие одно имя, — твины.
+-- A line "<action> <combo>" means: this rig doesn't have the contract action on
+-- the contract combo, but the action itself exists — on this combo. Two rigs
+-- declaring the same name are twins.
 --
--- Раньше это знание жило hint-строками внутри case в bin/rigdo; шаг 1 контракта
--- эти ветки удаляет.
+-- This knowledge used to live as hint strings inside a case in bin/rigdo; step 1
+-- of the contract deletes those branches.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local twins = require("twins")
 
@@ -29,38 +29,38 @@ local function write(text)
     return TMP
 end
 
-it("отсутствие файла — не ошибка", function()
+it("a missing file isn't an error", function()
     local t = twins.read("/nonexistent/twins")
-    if next(t) ~= nil then error("ожидалась пустая таблица", 2) end
+    if next(t) ~= nil then error("expected an empty table", 2) end
 end)
 
-it("строки читаются в отображение комба -> действие", function()
+it("lines are read into a combo -> action map", function()
     local t = twins.read(write("music     SUPER + Z\nguide     SUPER + T\n"))
     if t["SUPER + Z"] ~= "music" then error("music: " .. tostring(t["SUPER + Z"]), 2) end
     if t["SUPER + T"] ~= "guide" then error("guide: " .. tostring(t["SUPER + T"]), 2) end
 end)
 
-it("комба нормализуется при чтении", function()
+it("the combo is normalized on read", function()
     local t = twins.read(write("wallpaper SHIFT + SUPER + N\n"))
     if t["SUPER + SHIFT + N"] ~= "wallpaper" then
-        error("не нормализовано: " .. tostring(next(t)), 2)
+        error("not normalized: " .. tostring(next(t)), 2)
     end
 end)
 
-it("комментарии и пустые строки пропускаются", function()
-    local t = twins.read(write("# музыка\n\nmusic SUPER + Z\n"))
+it("comments and blank lines are skipped", function()
+    local t = twins.read(write("# music\n\nmusic SUPER + Z\n"))
     local n = 0
     for _ in pairs(t) do n = n + 1 end
-    if n ~= 1 then error("ожидалась одна запись, получено " .. n, 2) end
+    if n ~= 1 then error("expected one entry, got " .. n, 2) end
 end)
 
-it("битая строка падает с номером строки", function()
-    -- Молча пропустить опечатку значит потерять объявленный твин: справочник
-    -- покажет «действия нет», хотя оно есть.
-    local ok, err = pcall(twins.read, write("music SUPER + Z\nмусор\n"))
-    if ok then error("ожидалась ошибка", 2) end
+it("a broken line fails with its line number", function()
+    -- Silently skipping a typo would mean losing a declared twin: the reference
+    -- would say "no such action" when there is one.
+    local ok, err = pcall(twins.read, write("music SUPER + Z\ngarbage\n"))
+    if ok then error("expected an error", 2) end
     if not tostring(err):match("2") then
-        error("в сообщении нет номера строки: " .. tostring(err), 2)
+        error("no line number in the message: " .. tostring(err), 2)
     end
 end)
 

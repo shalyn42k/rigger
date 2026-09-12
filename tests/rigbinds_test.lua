@@ -1,5 +1,5 @@
--- Тесты реестра владения биндами (.config/hypr-shared/rigbinds.lua).
--- Спека: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
+-- Tests for the bind ownership registry (.config/hypr-shared/rigbinds.lua).
+-- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
 
@@ -21,8 +21,8 @@ local function assert_eq(got, want, what)
     end
 end
 
--- Свежий реестр поверх свежего стаба. rigbinds.lua ставит глобал __rig и
--- оборачивает hl.bind/hl.unbind, поэтому и hl, и __rig пересоздаются на тест.
+-- A fresh registry on top of a fresh stub. rigbinds.lua sets the __rig global and
+-- wraps hl.bind/hl.unbind, so both hl and __rig are recreated per test.
 local RIGBINDS = "../.config/hypr-shared/rigbinds.lua"
 local function fresh()
     local hl, live = hl_stub.new()
@@ -55,10 +55,10 @@ it("drop() removes the owner's binds from the compositor", function()
     assert_eq(rig.count("caelestia"), 0, "caelestia bind count after drop")
 end)
 
--- Набор рига может снимать конфликтные комбы через hl.unbind перед своими
--- биндами (так делал удалённый риг end4, так же устроен contract-binds.lua).
--- Без обёртки снятый бинд остаётся в реестре мёртвым хендлом, и drop позже
--- дёргает :remove() по нему.
+-- A rig's set may remove conflicting combos with hl.unbind before its own binds
+-- (that's what the removed end4 rig did, and how contract-binds.lua works). Without
+-- the wrapper, a removed bind stays in the registry as a dead handle, and drop
+-- later calls :remove() on it.
 it("drop() survives binds already removed via hl.unbind", function()
     local rig, hl, live = fresh()
     rig.own("rig", function()
@@ -74,9 +74,9 @@ it("drop() survives binds already removed via hl.unbind", function()
     assert_eq(rig.count("rig"), 0, "rig bind count after drop")
 end)
 
--- Свитч ставит новый набор ДО сноса старого. Если загрузка падает на середине,
--- полуприменённый набор обязан откатиться, иначе останешься с обрубком чужих
--- клавиш поверх своих.
+-- A switch installs the new set BEFORE removing the old one. If loading fails
+-- halfway, the half-applied set has to roll back, otherwise you're left with a
+-- stub of someone else's keys on top of your own.
 it("own() rolls back its partial set when the chunk fails", function()
     local rig, hl, live = fresh()
     rig.own("caelestia", function() hl.bind("SUPER + M", "restart-shell") end)
@@ -98,9 +98,9 @@ it("own() reports success for a chunk that loads cleanly", function()
     assert_eq(ok, true, "own() reports success")
 end)
 
--- package.loaded кеширует variables/hyprland.functions/scheme.current СТАРОГО
--- рига (замерено на живой сессии). Без сброса dofile нового набора подтянет
--- чужие значения. Сбрасывать надо ДО загрузки, поэтому это не часть drop().
+-- package.loaded caches the OLD rig's variables/hyprland.functions/scheme.current
+-- (measured on a live session). Without a reset, a dofile of the new set pulls in
+-- the wrong values. The reset has to happen BEFORE loading, so it isn't part of drop().
 it("reset_modules() drops rig modules but keeps the lua stdlib", function()
     local rig = fresh()
     package.loaded["variables"] = { kbGoToWs = "SUPER" }
@@ -117,12 +117,13 @@ it("reset_modules() drops rig modules but keeps the lua stdlib", function()
     assert_eq(package.loaded["os"] ~= nil, true, "os kept")
 end)
 
--- Контракт §2 (в т.ч. SUPER+SHIFT+D — сам свитчер) живёт под владельцем
--- "shared" и грузится один раз при старте. Снести его — значит остаться без
--- свитчера посреди переключения. Реестр обязан отказать, даже если позовут.
+-- The §2 contract (including SUPER+SHIFT+D, the switcher itself) lives under the
+-- "shared" owner and is loaded once at startup. Removing it means being left
+-- without the switcher in the middle of a switch. The registry has to refuse, even
+-- when asked.
 it("drop() refuses to touch the shared owner", function()
     local rig, hl, live = fresh()
-    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "dotprofile menu") end)
+    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "rigger menu") end)
     rig.own("caelestia", function() hl.bind("SUPER + O", "pip") end)
 
     rig.drop("shared")
@@ -133,7 +134,7 @@ end)
 
 it("drop() of a rig leaves the shared set alone", function()
     local rig, hl, live = fresh()
-    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "dotprofile menu") end)
+    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "rigger menu") end)
     rig.own("caelestia", function() hl.bind("SUPER + O", "pip") end)
 
     rig.drop("caelestia")
@@ -142,10 +143,10 @@ it("drop() of a rig leaves the shared set alone", function()
     assert_eq(#live, 1, "only the shared bind is left live")
 end)
 
--- Загрузка конфига — не функция, которую можно обернуть: hyprland.lua просто
--- выполняется сверху вниз. Поэтому прелюдия зовёт begin(<риг>), и всё
--- забайнженное дальше принадлежит ригу. Контрактный модуль внутри этой загрузки
--- оборачивает себя в own("shared", ...) — то есть own обязан быть вложенным.
+-- Loading a config isn't a function you can wrap: hyprland.lua simply runs top to
+-- bottom. So the prelude calls begin(<rig>), and everything bound afterwards
+-- belongs to the rig. The contract module inside that load wraps itself in
+-- own("shared", ...) — i.e. own has to work nested.
 it("begin() attributes everything loaded afterwards to the rig", function()
     local rig, hl = fresh()
     rig.begin("caelestia")
@@ -159,9 +160,9 @@ it("own() nested inside begin() restores the outer owner", function()
     rig.begin("caelestia")
     hl.bind("SUPER + O", "pip")
 
-    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "dotprofile menu") end)
+    rig.own("shared", function() hl.bind("SUPER + SHIFT + D", "rigger menu") end)
 
-    hl.bind("SUPER + M", "restart-shell")   -- снова риговый, а не бесхозный
+    hl.bind("SUPER + M", "restart-shell")   -- the rig's again, not orphaned
     assert_eq(rig.count("shared"), 1, "shared bind count")
     assert_eq(rig.count("caelestia"), 2, "caelestia bind count")
 end)

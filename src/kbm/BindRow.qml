@@ -1,20 +1,20 @@
 import QtQuick
 import Quickshell
 
-// Строка справочника: комба слева, что она делает — справа.
+// A reference row: the combo on the left, what it does on the right.
 //
-// Тот же язык, что у RigCard свитчера: surfaceContainer→secondaryContainer на
-// наведении, radius large→row, всё через Behavior. Два окна одного проекта не
-// должны выглядеть как два проекта.
+// The same language as the switcher's RigCard: surfaceContainer→secondaryContainer
+// on hover, radius large→row, all through Behavior. Two windows of one project
+// shouldn't look like two projects.
 //
-// Раскрывается только там, где риги разъехались. Совпавшее занимает одну
-// строку: если разворачивать всё, 113 комб превращаются в простыню, и
-// расхождения в ней теряются — а они здесь единственное, ради чего смотрят.
+// It only expands where the rigs diverged. A match takes one line: expanding
+// everything turns 113 combos into a wall of text, and the differences get lost in
+// it — while they're the only reason anyone looks here.
 Rectangle {
     id: row
 
-    required property var bind      // { keys, per: {риг: бинд}, mark }
-    required property var rigNames  // порядок колонок
+    required property var bind      // { keys, per: {rig: bind}, mark }
+    required property var rigNames  // column order
     property bool hovered: false
     signal picked()
 
@@ -48,7 +48,7 @@ Rectangle {
         anchors.topMargin: 9
         spacing: 4
 
-        // Шапка строки: комба и — когда риги согласны — сразу действие.
+        // The row's header: the combo and — when the rigs agree — the action too.
         Item {
             width: parent.width
             height: 20
@@ -65,8 +65,8 @@ Rectangle {
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
             }
 
-            // Согласованное действие пишем той же строкой: разворачивать
-            // одинаковое незачем.
+            // An agreed action goes on the same line: there's no point expanding
+            // something identical.
             Text {
                 anchors.left: keysText.right
                 anchors.leftMargin: 14
@@ -86,10 +86,10 @@ Rectangle {
                 font.pixelSize: 13
             }
 
-            // Точка статуса вместо значка: у свитчера ей же помечен активный
-            // риг, и глаз уже знает, что она значит «смотри сюда».
-            // Метка «эту можно перебиндить». Без неё пришлось бы жать Enter
-            // наугад, чтобы выяснить, что строка не правится.
+            // A status dot instead of an icon: the switcher marks the active rig
+            // with the same one, and the eye already knows it means "look here".
+            // The "this one can be rebound" marker. Without it you'd have to press
+            // Enter blindly to find out that a row can't be edited.
             Text {
                 anchors.right: dot.left
                 anchors.rightMargin: 8
@@ -120,7 +120,7 @@ Rectangle {
             }
         }
 
-        // Разворот по ригам — только для разъехавшихся.
+        // The per-rig expansion — only for the ones that diverged.
         Repeater {
             model: row.diverged ? row.rigNames : []
 
@@ -145,7 +145,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
-                    // Прочерк — не «пусто», а «у этого рига такой комбы нет».
+                    // A dash isn't "empty", it's "this rig doesn't have this combo".
                     text: cell ? (cell.action ? cell.action + " · " + cell.dispatcher
                                               : cell.dispatcher)
                                : "—"
@@ -159,8 +159,8 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        // Курсор говорит, что строка кликабельна, до клика — иначе про
-        // возможность перебиндить узнаёшь только ткнув наугад.
+        // The cursor says the row is clickable before the click — otherwise you'd
+        // only learn a rebind is possible by poking at it blindly.
         cursorShape: row.rebindable ? Qt.PointingHandCursor : Qt.ArrowCursor
         onEntered: row.hovered = true
         onExited: row.hovered = false

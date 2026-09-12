@@ -1,15 +1,15 @@
--- Загрузка НАСТОЯЩИХ наборов биндов каждого рига под стабом `hl`.
+-- Loading each rig's REAL bind set under the `hl` stub.
 --
--- Спека: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
+-- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 --
--- Юнит-тесты реестра (rigbinds_test.lua) проверяют механику на выдуманных
--- биндах. Здесь — та же механика на том, что реально лежит в профилях: набор
--- обязан загрузиться целиком, попасть в реестр под своим владельцем и не
--- содержать двух записей на одну комбу.
+-- The registry unit tests (rigbinds_test.lua) check the mechanics on made-up
+-- binds. Here it's the same mechanics on what actually sits in the profiles: the
+-- set has to load completely, land in the registry under its owner, and contain no
+-- two entries for one combo.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
--- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
--- REPO .. "profiles/" искал бы их внутри него.
+-- The rig's path comes from the registry: rigs live outside the project, and
+-- REPO .. "profiles/" would look for them inside it.
 local rigs = require("rigs")
 
 
@@ -28,7 +28,7 @@ end
 local REPO = "../"
 local RIGBINDS = REPO .. ".config/hypr-shared/rigbinds.lua"
 
--- Набор биндов рига: точка входа и каталоги, из которых он резолвит require.
+-- A rig's bind set: the entry point and the directories it resolves require from.
 local RIGS = {
     caelestia = {
         entry = "/hypr/hyprland/keybinds.lua",
@@ -40,12 +40,12 @@ local RIGS = {
     },
 }
 
--- Загрузить набор рига под свежим стабом. Возвращает (ok, err, live, rig).
+-- Load a rig's set under a fresh stub. Returns (ok, err, live, rig).
 local function load_rig(name, spec, owner)
     local hl, live = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
-    -- Глобалы, которые набор рига может ждать от своего hyprland.lua.
+    -- Globals a rig's set may expect from its own hyprland.lua.
     _G.HOME = os.getenv("HOME")
     _G.is_file_exists = function(path)
         local f = io.open(path, "r")
@@ -78,11 +78,11 @@ for name, spec in pairs(RIGS) do
     end)
 end
 
--- Контрактный набор грузится ОДИН раз при старте под владельцем "shared" и
--- переживает свитч. Если риговый набор вешает ту же комбу, он забирает её себе
--- (а если набор рига снимает комбу перед своей — ещё и снесёт контрактную) —
--- и первый же свитч унесёт её
--- вместе с набором рига. Для SUPER+SHIFT+D это означает остаться без свитчера.
+-- The contract set is loaded ONCE at startup under the "shared" owner and survives
+-- a switch. If a rig's set binds the same combo, it takes it over (and if the rig's
+-- set removes the combo before binding its own, it also destroys the contract one)
+-- — and the very first switch would carry it away with the rig's set. For
+-- SUPER+SHIFT+D that means being left without the switcher.
 local CONTRACT = REPO .. ".config/hypr-shared/contract-binds.lua"
 
 it("contract binds are owned by 'shared'", function()
@@ -97,9 +97,9 @@ it("contract binds are owned by 'shared'", function()
         ("shared owns %d of %d contract binds"):format(rig.count("shared"), #live))
 end)
 
--- Реальный порядок загрузки: набор рига, контракт последним. Проверяем то, что
--- из этого обязано следовать — на контрактной комбе живёт ровно один бинд, и
--- он контрактный. Иначе действие рига срабатывает вместе с контрактным.
+-- The real load order: the rig's set, the contract last. We check what has to
+-- follow from that — exactly one bind lives on a contract combo, and it's the
+-- contract one. Otherwise the rig's action fires together with the contract's.
 for name, spec in pairs(RIGS) do
     it(name .. ": contract wins every shared combo when loaded last", function()
         local hl, live = hl_stub.new()
@@ -125,8 +125,8 @@ for name, spec in pairs(RIGS) do
 
         dofile(CONTRACT)
 
-        -- Контракт грузился последним, значит его записи — хвост live длиной
-        -- в размер набора shared.
+        -- The contract loaded last, so its entries are the tail of live, as long as
+        -- the shared set.
         local shared_n = rig.count("shared")
         if shared_n == 0 then error("contract set is empty", 2) end
 

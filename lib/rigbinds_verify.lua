@@ -1,19 +1,18 @@
--- Сверка выведенного из кода набора с живым `hyprctl binds -j`.
+-- Comparing the set derived from code with a live `hyprctl binds -j`.
 --
--- Якорь точности всего извлекателя. KEYBINDS.md фиксирует, что вывод из кода
--- совпал с живым замером caelestia точно, 92 из 92 — но сделано это было один
--- раз и руками. Здесь сверка повторяемая: изменение, из-за которого
--- извлекатель перестанет видеть часть набора, ловится тестом, а не
--- клавиатурой.
+-- The accuracy anchor for the whole extractor. KEYBINDS.md records that the code
+-- derivation matched a live caelestia measurement exactly, 92 of 92 — but that was
+-- done once and by hand. Here the check is repeatable: a change that makes the
+-- extractor stop seeing part of a set is caught by a test, not by the keyboard.
 local rigload = require("rigload")
 local combo   = require("combo")
 
 local M = {}
 
--- Биты маски модификаторов Hyprland. Сняты с живого замера 2026-09-04:
--- встречались 0, 1, 4, 8, 64, 65, 68, 72 — то есть SHIFT=1, CTRL=4, ALT=8,
--- SUPER=64 и их суммы. Догадками тут пользоваться нельзя: неверный бит даст
--- расхождение на ровном месте.
+-- Hyprland's modifier mask bits. Taken from a live measurement on 2026-09-04:
+-- the values seen were 0, 1, 4, 8, 64, 65, 68, 72 — i.e. SHIFT=1, CTRL=4, ALT=8,
+-- SUPER=64 and their sums. No guessing here: a wrong bit would produce a
+-- difference out of nowhere.
 local BITS = {
     { 64, "SUPER" },
     { 4,  "CTRL"  },
@@ -21,8 +20,8 @@ local BITS = {
     { 1,  "SHIFT" },
 }
 
--- Индикаторные бинды шелла: в наборе рига не объявлены, в код не попадают.
--- Исключены и при замере 2026-09-04.
+-- The shell's indicator binds: not declared in the rig's set, not found in code.
+-- They were excluded in the 2026-09-04 measurement too.
 local IGNORE = { Caps_Lock = true, Num_Lock = true }
 
 local function keys_from(mask, key)
@@ -34,11 +33,11 @@ local function keys_from(mask, key)
     return combo.normalize(table.concat(parts, " + "))
 end
 
--- Множество комб из живого замера.
+-- The set of combos from a live measurement.
 function M.live_set(raw)
     local set = {}
-    -- В объекте hyprctl "modmask" идёт раньше "key", поэтому пара ловится
-    -- одним проходом.
+    -- In a hyprctl object "modmask" comes before "key", so the pair is caught in
+    -- a single pass.
     for mask, key in raw:gmatch('"modmask":%s*(%d+).-"key":%s*"([^"]*)"') do
         if not IGNORE[key] then
             set[keys_from(tonumber(mask), key)] = true
@@ -47,7 +46,7 @@ function M.live_set(raw)
     return set
 end
 
--- Возвращает (ok, отчёт).
+-- Returns (ok, report).
 function M.report(rig, raw)
     local live = M.live_set(raw)
     local binds, partial = rigload.load(rig)
@@ -72,17 +71,17 @@ function M.report(rig, raw)
     end
 
     local lines = {
-        ("живьём:  %d комб"):format(count(live)),
-        ("из кода: %d комб"):format(count(derived)),
+        ("live:      %d combos"):format(count(live)),
+        ("from code: %d combos"):format(count(derived)),
     }
     if partial then
-        lines[#lines + 1] = "набор загружен частично: " .. partial
+        lines[#lines + 1] = "set loaded partially: " .. partial
     end
     for _, k in ipairs(only_live) do
-        lines[#lines + 1] = "  только живьём:  " .. k
+        lines[#lines + 1] = "  live only:      " .. k
     end
     for _, k in ipairs(only_derived) do
-        lines[#lines + 1] = "  только из кода: " .. k
+        lines[#lines + 1] = "  from code only: " .. k
     end
 
     local ok = (#only_live == 0 and #only_derived == 0 and not partial)

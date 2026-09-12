@@ -1,332 +1,346 @@
-# Keybinds — карта биндов ригов
+# Keybinds — the rigs' bind map
 
-Справка по горячим клавишам обоих риг-профилей: что работает, где работает и
-какие комбы свободны под свои бинды.
+Reference for the hotkeys of both rig profiles: what works, where it works, and
+which combos are free for your own binds.
 
-> **Сверено 2026-09-04.** caelestia замерен живьём (`hyprctl binds` → 99 биндов,
-> 94 уникальные комбы). serpantinum выведен из кода — живьём его замерить можно
-> только изнутри его сессии. Метод вывода проверен на caelestia: список,
-> собранный из `keybinds.lua` + `variables.lua` + контракта, совпал с живым
-> замером **точно, 92 из 92** (расходятся только `Caps_Lock`/`Num_Lock` —
-> индикаторные бинды шелла, не пользовательские).
+> **Checked 2026-09-04.** caelestia was measured live (`hyprctl binds` → 99
+> binds, 94 unique combos). serpantinum was derived from code — it can only be
+> measured live from inside its own session. The derivation method was checked
+> on caelestia: the list built from `keybinds.lua` + `variables.lua` + the
+> contract matched the live measurement **exactly, 92 of 92** (the only
+> differences are `Caps_Lock`/`Num_Lock` — the shell's indicator binds, not user
+> binds).
 
-> **Перемеряно 2026-09-06.** `rigbinds-dump caelestia --verify` → **93 из 93**,
-> живой замер и вывод из кода сходятся точно. Комб: caelestia 93, serpantinum
-> 107, union — 114 (было 113: `SUPER+SHIFT+B` ушла под `kbm ui`).
+> **Re-measured 2026-09-06.** `rigbinds-dump caelestia --verify` → **93 of 93**,
+> the live measurement and the code derivation match exactly. Combos: caelestia
+> 93, serpantinum 107, union 114 (it was 113: `SUPER+SHIFT+B` went to `kbm ui`).
 
-> **Обновление 2026-09-06.** Свистелка отделена от личных дотфайлов, и путей
-> вида `profiles/<риг>/…` внутри этого репозитория больше нет: где лежит риг,
-> знает только `rigs.conf`. Ниже такой каталог обозначен `<риг>/` — разверни
-> его через реестр (`~/dotfiles/profiles/<риг>` у автора). Точка опоры
-> раскладки — симлинк `active` из той же строки реестра.
+> **Update 2026-09-06.** The switcher has been split from the personal
+> dotfiles, and paths like `profiles/<rig>/…` no longer exist in this
+> repository: only `rigs.conf` knows where a rig lives. Below, such a directory
+> is written as `<rig>/` — resolve it through the registry
+> (`~/dotfiles/profiles/<rig>` for the author). The layout is anchored on the
+> `active` symlink from the same registry.
 
 ---
 
-## 1. Откуда бинды берутся
+## 1. Where binds come from
 
-| Риг | Порядок загрузки |
+| Rig | Load order |
 | :--- | :--- |
-| **caelestia** | 1) `.config/hypr-shared/rigbinds.lua` — реестр владения (первой строкой)<br>2) `<caelestia>/hypr/hyprland/keybinds.lua` — набор рига<br>3) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
-| **serpantinum** | 1) `.config/hypr-shared/rigbinds.lua`<br>2) `<serpantinum>/shell/compositors/hyprland/config/keybinds.lua` — дефолты апстрима (submodule, **не править**)<br>3) `<serpantinum>/hypr/overrides.lua` — наши бинды поверх апстрима<br>4) `.config/hypr-shared/contract-binds.lua` — контракт, **последним** |
+| **caelestia** | 1) `.config/hypr-shared/rigbinds.lua` — ownership registry (first line)<br>2) `<caelestia>/hypr/hyprland/keybinds.lua` — the rig's set<br>3) `.config/hypr-shared/contract-binds.lua` — the contract, **last** |
+| **serpantinum** | 1) `.config/hypr-shared/rigbinds.lua`<br>2) `<serpantinum>/shell/compositors/hyprland/config/keybinds.lua` — upstream defaults (submodule, **don't edit**)<br>3) `<serpantinum>/hypr/overrides.lua` — our binds on top of upstream<br>4) `.config/hypr-shared/contract-binds.lua` — the contract, **last** |
 
-Два правила, из которых следует всё остальное:
+Two rules everything else follows from:
 
-- **`hl.bind` добавляет, а не замещает.** Повторная загрузка набора даёт не тот
-  же список, а вдвое длиннее (замерено 2026-09-02: 99 → 187). Поэтому и
-  `overrides.lua`, и контракт снимают комбу через `hl.unbind` перед тем как
-  повесить своё.
-- **Кто грузится последним — тот и выигрывает.** Контракт идёт последним
-  намеренно: в нём `SUPER+SHIFT+D`, то есть сам свитчер. Уедь он вместе с
-  набором рига — упавшая загрузка нового набора оставила бы систему без способа
-  переключиться обратно.
+- **`hl.bind` adds, it doesn't replace.** Loading a set again doesn't give you
+  the same list, it gives one twice as long (measured 2026-09-02: 99 → 187).
+  That's why both `overrides.lua` and the contract remove a combo with
+  `hl.unbind` before binding their own.
+- **Whoever loads last wins.** The contract goes last on purpose: it holds
+  `SUPER+SHIFT+D`, the switcher itself. If it went away together with the rig's
+  set, a failed load of the new set would leave the system with no way to
+  switch back.
 
-**Как одна комба означает разное в разных ригах:** контрактные бинды зовут
-`~/.config/hypr-shared/bin/rigdo <действие>`, а тот в момент нажатия читает
-симлинк `active` из реестра. Поэтому контракт не надо переставлять на свитче —
-меняется только результат.
+**How one combo means different things in different rigs:** contract binds
+call `~/.config/hypr-shared/bin/rigdo <action>`, which reads the `active`
+symlink from the registry at the moment of the key press. So the contract
+doesn't need rebinding on a switch — only the result changes.
 
 ---
 
-## 2. Контракт — работает в обоих ригах
+## 2. The contract — works in both rigs
 
-Комба одна, действие «то же по смыслу», реализация у каждого рига своя.
+One combo, an action that "means the same thing", a separate implementation in
+each rig.
 
-Данные контракта — `.config/hypr-shared/contract.conf` (правится `kbm set`), и
-**список ниже вторичен по отношению к нему**. Что комба делает, решает риг
-файлом `actions/<действие>` у себя: есть исполняемый файл — риг это умеет,
-нет — `rigdo` показывает уведомление.
+The contract data is `.config/hypr-shared/contract.conf` (edited with
+`kbm set`), and **the list below is secondary to it**. What a combo does is
+decided by the rig through its own `actions/<action>` file: if the executable is
+there, the rig supports it; if not, `rigdo` shows a notification.
 
-Две комбы в данных отсутствуют намеренно и живут в коде
-(`contract-binds.lua`): свитчер и справочник биндов. Файл, который можно
-испортить, не должен уметь отобрать аварийный выход.
+Two combos are deliberately missing from the data and live in code
+(`contract-binds.lua`): the switcher and the keybinds reference. A file that can
+get broken shouldn't be able to take away the emergency exit.
 
-| Комба | Действие | caelestia | serpantinum |
+| Combo | Action | caelestia | serpantinum |
 | :--- | :--- | :--- | :--- |
-| `SUPER+SHIFT+D` | **Свитчер ригов** (в коде) | `dotprofile menu` | `dotprofile menu` |
-| `SUPER+SHIFT+B` | **Справочник биндов** (в коде) | `kbm ui` | `kbm ui` |
-| `SHIFT+TAB` | Лаунчер | ✔ `actions/launcher` | ✔ `actions/launcher` |
-| `SUPER+M` | Рестарт шелла | ✔ `actions/shell` | ✔ `actions/shell` |
-| `SUPER+F1` | Локскрин (`locked`) | ✔ `actions/lock` | ✔ `actions/lock` |
-| `SUPER+SHIFT+S` | Скриншот | ✔ `actions/screenshot` | ✔ `actions/screenshot` |
-| `SUPER+grave` | Буфер обмена | ✔ `actions/clipboard` | ✔ `actions/clipboard` |
-| `SUPER+Y` | Обои | twin → `SUPER+SHIFT+N` | ✔ `actions/wallpaper` |
-| `SUPER+H` | Гайд | twin → `SUPER+T` | ✔ `actions/guide` |
-| `SUPER+ALT+M` | Музыка (виджет) | twin → `SUPER+Z` | ✔ `actions/music` |
-| `SUPER+N` | Сеть | — нет | ✔ `actions/network` |
-| `SUPER+ALT+S` | Календарь | — нет | ✔ `actions/calendar` |
-| `SUPER+SHIFT+O` | Настройки | — нет | ✔ `actions/settings` (тот же экран, что гайд) |
-| `SUPER+B` | Батарея | — нет | ✔ `actions/battery` → системная панель |
-| `SUPER+ALT+P` | Кино | — нет | — нет |
+| `SUPER+SHIFT+D` | **Rig switcher** (in code) | `dotprofile menu` | `dotprofile menu` |
+| `SUPER+SHIFT+B` | **Keybinds reference** (in code) | `kbm ui` | `kbm ui` |
+| `SHIFT+TAB` | Launcher | ✔ `actions/launcher` | ✔ `actions/launcher` |
+| `SUPER+M` | Restart shell | ✔ `actions/shell` | ✔ `actions/shell` |
+| `SUPER+F1` | Lock screen (`locked`) | ✔ `actions/lock` | ✔ `actions/lock` |
+| `SUPER+SHIFT+S` | Screenshot | ✔ `actions/screenshot` | ✔ `actions/screenshot` |
+| `SUPER+grave` | Clipboard | ✔ `actions/clipboard` | ✔ `actions/clipboard` |
+| `SUPER+Y` | Wallpaper | twin → `SUPER+SHIFT+N` | ✔ `actions/wallpaper` |
+| `SUPER+H` | Guide | twin → `SUPER+T` | ✔ `actions/guide` |
+| `SUPER+ALT+M` | Music (widget) | twin → `SUPER+Z` | ✔ `actions/music` |
+| `SUPER+N` | Network | — none | ✔ `actions/network` |
+| `SUPER+ALT+S` | Calendar | — none | ✔ `actions/calendar` |
+| `SUPER+SHIFT+O` | Settings | — none | ✔ `actions/settings` (same screen as the guide) |
+| `SUPER+B` | Battery | — none | ✔ `actions/battery` → system panel |
+| `SUPER+ALT+P` | Movies | — none | — none |
 
-**Счёт:** из 13 действий контракта реализованы 5 в caelestia и 12 в
-serpantinum. `movies` не реализован нигде — `SUPER+ALT+P` не делает ничего.
+**Score:** of the 13 contract actions, 5 are implemented in caelestia and 12 in
+serpantinum. `movies` isn't implemented anywhere — `SUPER+ALT+P` does nothing.
 
-**Twin** — действие у рига есть, но на своей комбе, а не на контрактной; риг
-объявляет это файлом `twins` (у caelestia три строки, у serpantinum файла нет).
-`rigdo` тогда показывает «"wallpaper" у рига "caelestia" — на SUPER + SHIFT + N».
-Где twin не объявлен и `actions/` пуст — уведомление «действия нет».
+**Twin** — the rig has the action, but on its own combo rather than the
+contract one; the rig declares this in a `twins` file (three lines in
+caelestia, no file in serpantinum). `rigdo` then shows something like
+"wallpaper" in rig "caelestia" is on SUPER + SHIFT + N. Where no twin is
+declared and `actions/` is empty, the notification says the action doesn't
+exist.
 
 ---
 
-## 3. Одинаково в обоих ригах
+## 3. Same in both rigs
 
-Эти комбы забайнджены и там и там, на одно и то же действие. Мышечная память
-переезжает между ригами без переучивания — ради этого всё и делалось.
+These combos are bound in both rigs to the same action. Muscle memory carries
+over between rigs without relearning — that was the whole point.
 
-### 3.1 Окна
+### 3.1 Windows
 
-| Комба | Действие |
+| Combo | Action |
 | :--- | :--- |
-| `SUPER+Q` | Закрыть окно |
-| `SUPER+F` | Фуллскрин |
-| `SUPER+ALT+F` | Maximized (фуллскрин с рамкой) |
+| `SUPER+Q` | Close window |
+| `SUPER+F` | Fullscreen |
+| `SUPER+ALT+F` | Maximized (fullscreen with borders) |
 | `SUPER+ALT+Space` | Toggle floating |
-| `SUPER+SHIFT+F` | Toggle floating (мнемоника F) |
+| `SUPER+SHIFT+F` | Toggle floating (F mnemonic) |
 | `SUPER+P` | Pin |
-| `SUPER+I/J/K/L` | Фокус ↑/←/↓/→ |
-| `SUPER+SHIFT+I/J/K/L` | Двигать окно ↑/←/↓/→ |
-| `SUPER+ALT+I/J/K/L` | Ресайз окна (−10%/+10% от текущего) |
-| `ALT+Q` | Собрать окна в группу (вкладки) |
-| `ALT+TAB` | Следующая вкладка в группе |
+| `SUPER+I/J/K/L` | Focus ↑/←/↓/→ |
+| `SUPER+SHIFT+I/J/K/L` | Move window ↑/←/↓/→ |
+| `SUPER+ALT+I/J/K/L` | Resize window (−10%/+10% of the current size) |
+| `ALT+Q` | Group windows (tabs) |
+| `ALT+TAB` | Next tab in the group |
 
-### 3.2 Воркспейсы
+### 3.2 Workspaces
 
-| Комба | Действие |
+| Combo | Action |
 | :--- | :--- |
-| `SUPER+A` / `SUPER+D` | Воркспейс −1 / +1 |
-| `SUPER+scroll` | Воркспейс −1 / +1 |
-| `SUPER+1..0` | На воркспейс N |
-| `SUPER+SHIFT+1..0` | Перенести окно на воркспейс N |
-| `SUPER+S` | Скретчпад |
-| `SUPER+Z` | Музыка — feishin |
-| `SUPER+X` | Общение — vesktop |
+| `SUPER+A` / `SUPER+D` | Workspace −1 / +1 |
+| `SUPER+scroll` | Workspace −1 / +1 |
+| `SUPER+1..0` | Go to workspace N |
+| `SUPER+SHIFT+1..0` | Move window to workspace N |
+| `SUPER+S` | Scratchpad |
+| `SUPER+Z` | Music — feishin |
+| `SUPER+X` | Chat — vesktop |
 | `SUPER+C` | Todo — obsidian |
-| `SUPER+V` | Мессенджер — AyuGram |
-| `SUPER+SHIFT+X` | Вытащить окно из спец-воркспейса на текущий |
-| `CTRL+J` / `CTRL+L` | Цикл спец-воркспейсов prev / next |
+| `SUPER+V` | Messenger — AyuGram |
+| `SUPER+SHIFT+X` | Pull a window out of a special workspace onto the current one |
+| `CTRL+J` / `CTRL+L` | Cycle special workspaces prev / next |
 
-`SUPER+Z/X/C/V` — «тоггл, если запущено, иначе запустить». caelestia матчит
-feishin и AyuGram по имени процесса (`pgrep -x`), остальные по классу окна;
-serpantinum матчит по классу всё, кроме AyuGram. Разница исторична и на
-поведение не влияет.
+`SUPER+Z/X/C/V` mean "toggle if running, otherwise launch". caelestia matches
+feishin and AyuGram by process name (`pgrep -x`) and the rest by window class;
+serpantinum matches everything by class except AyuGram. The difference is
+historical and doesn't affect behaviour.
 
-`SUPER+1..0` реализованы по-разному: caelestia гоняет их через `wsaction.fish`
-(нужен для мультимонитора), serpantinum — прямым `hl.dsp.focus`.
+`SUPER+1..0` are implemented differently: caelestia routes them through
+`wsaction.fish` (needed for multi-monitor), serpantinum uses `hl.dsp.focus`
+directly.
 
-### 3.3 Приложения
+### 3.3 Apps
 
-| Комба | Приложение |
+| Combo | App |
 | :--- | :--- |
-| `SUPER+TAB` | Терминал — kitty |
-| `SUPER+W` | Браузер — zen-browser |
-| `SUPER+R` | Редактор — codium |
-| `SUPER+E` | Файлы — thunar |
-| `SUPER+T` | Раскладка — hyprkcs |
+| `SUPER+TAB` | Terminal — kitty |
+| `SUPER+W` | Browser — zen-browser |
+| `SUPER+R` | Editor — codium |
+| `SUPER+E` | Files — thunar |
+| `SUPER+T` | Bind cheatsheet — hyprkcs |
 
-Все пять уезжают через `app2unit` в свой systemd-скоуп и не умирают вместе с
-процессом, который их запустил.
+All five go through `app2unit` into their own systemd scope and don't die with
+the process that launched them.
 
-В serpantinum три из них апстрим занимал под своё (`SUPER+E` → nautilus,
-`SUPER+R` → reload шелла, `SUPER+W` → тоггл обоев) — перевешены на контрактное.
-Функции рига не потеряны: обои на `SUPER+Y`, рестарт шелла на `SUPER+M`.
+In serpantinum, upstream used three of these for its own things (`SUPER+E` →
+nautilus, `SUPER+R` → shell reload, `SUPER+W` → wallpaper toggle) — they've been
+rebound to the shared meaning. The rig's features aren't lost: wallpaper is on
+`SUPER+Y`, shell restart on `SUPER+M`.
 
-### 3.4 Мышь
+### 3.4 Mouse
 
-| Комба | Действие |
+| Combo | Action |
 | :--- | :--- |
-| `SHIFT` + drag (btn 274) | Двигать окно |
-| `CTRL` + drag (btn 274) | Ресайз окна |
-| `SUPER+SHIFT` + btn 272 | Вытащить окно на текущий воркспейс |
-| `SUPER+SHIFT` + btn 273 | Отправить на `special:secret` |
+| `SHIFT` + drag (btn 274) | Move window |
+| `CTRL` + drag (btn 274) | Resize window |
+| `SUPER+SHIFT` + btn 272 | Pull window to the current workspace |
+| `SUPER+SHIFT` + btn 273 | Send to `special:secret` |
 
-### 3.5 Питание и gamemode
+### 3.5 Power and gamemode
 
-| Комба | Действие |
+| Combo | Action |
 | :--- | :--- |
 | `SUPER+ALT+Escape` | Poweroff |
-| `SUPER+G` | Gamemode submap — вход и выход одной клавишей |
+| `SUPER+G` | Gamemode submap — the same key enters and leaves |
 
-Gamemode лочит все бинды сессии, чтобы случайный `SUPER+Q` не закрыл окно в
-игре. Громкость внутри сабмапа переопределена явно: сабмап отменяет **все**
-бинды, включая XF86, и без этого регулятор в игре умер бы.
+Gamemode locks every bind in the session so a stray `SUPER+Q` doesn't close the
+game window. Volume is redefined explicitly inside the submap: the submap
+cancels **all** binds, XF86 ones included, and without that the volume keys
+would be dead in games.
 
-### 3.6 Железные клавиши
+### 3.6 Hardware keys
 
-Клавиши одни и те же, инструмент под ними разный — потому что OSD рисуют разные
-шеллы.
+The keys are the same, the tool behind them differs — because different shells
+draw the OSD.
 
-| Клавиша | caelestia | serpantinum |
+| Key | caelestia | serpantinum |
 | :--- | :--- | :--- |
-| `XF86AudioRaiseVolume` / `Lower` | `wpctl` (шаг 5%) | `serpantinum volume raise/lower` |
+| `XF86AudioRaiseVolume` / `Lower` | `wpctl` (5% step) | `serpantinum volume raise/lower` |
 | `XF86AudioMute` | `wpctl set-mute` | `serpantinum volume mute-toggle` |
 | `XF86AudioMicMute` | `wpctl set-mute` (source) | `serpantinum volume mic-toggle` |
 | `XF86MonBrightnessUp` / `Down` | global `caelestia:brightnessUp/Down` | `serpantinum brightness raise/lower` |
 
-Яркость в caelestia идёт через global шелла, а не прямым `brightnessctl`:
-прямой вызов обходил хендлер шелла и OSD не рисовался.
+In caelestia, brightness goes through the shell's global rather than calling
+`brightnessctl` directly: the direct call bypassed the shell's handler and no
+OSD was drawn.
 
-### 3.7 Раскладка
+### 3.7 Keyboard layout
 
-`SUPER+SPACE` переключает pl ↔ ru в **обоих** ригах. Это xkb-опция
-`grp:win_space_toggle` из `input.lua` каждого рига, а не бинд — **в
-`hyprctl binds` её не видно**. Апстрим serpantinum вешал на ту же комбу
-`playerctl play-pause`, и срабатывали оба: смена языка снимала плеер с паузы.
-Мы её снимаем (`overrides.lua`), play-pause остаётся на `XF86AudioPlay/Pause`.
-
----
-
-## 4. Только caelestia
-
-Требуют `caelestia`-шелл, в serpantinum эти комбы **свободны**.
-
-| Комба | Действие |
-| :--- | :--- |
-| `SUPER+O` | `caelestia resizer pip` — картинка в картинке |
-| `SUPER+SHIFT+R` | `caelestia record` — запись экрана |
-| `ALT+SHIFT+R` | `caelestia record -s` — запись со звуком |
-| `SUPER+SHIFT+N` | `caelestia scheme set -r` — случайная цветосхема |
-| `SUPER+ALT+N` | Toggle тёмная / светлая тема |
-| `CTRL+SHIFT+Escape` | `caelestia toggle sysmon` — системный монитор |
-| `SUPER+ALT+F12` | Тест-нотификация (dev) |
+`SUPER+SPACE` toggles pl ↔ ru in **both** rigs. It's the xkb option
+`grp:win_space_toggle` from each rig's `input.lua`, not a bind — **it doesn't
+show up in `hyprctl binds`**. serpantinum upstream put `playerctl play-pause`
+on the same combo and both fired: switching the language un-paused the player.
+We remove it (`overrides.lua`); play-pause stays on `XF86AudioPlay/Pause`.
 
 ---
 
-## 5. Только serpantinum
+## 4. caelestia only
 
-Дефолты апстрима, которые мы не трогали. В caelestia эти комбы **свободны**.
+These need the `caelestia` shell; in serpantinum these combos are **free**.
 
-| Комба | Действие |
+| Combo | Action |
 | :--- | :--- |
-| `SUPER+←/→/↑/↓` | Фокус (дубль к `SUPER+IJKL`) |
-| `SUPER+SHIFT+←/→/↑/↓` | Ресайз окна на ±50 px |
-| `SUPER+CTRL+←/→/↑/↓` | Двигать окно |
-| `SUPER+RETURN` | Терминал (дубль к `SUPER+TAB`) |
-| `ALT+F4` | Закрыть окно (дубль к `SUPER+Q`) |
-| `Print` | Скриншот региона |
-| `SHIFT+Print` | Скриншот региона с редактором |
-| `SUPER+Print` | Скриншот всего экрана |
-| `SUPER+SHIFT+Print` | Весь экран с редактором |
-| `XF86PowerOff` | Локскрин |
+| `SUPER+O` | `caelestia resizer pip` — picture in picture |
+| `SUPER+SHIFT+R` | `caelestia record` — screen recording |
+| `ALT+SHIFT+R` | `caelestia record -s` — recording with sound |
+| `SUPER+SHIFT+N` | `caelestia scheme set -r` — random color scheme |
+| `SUPER+ALT+N` | Toggle dark / light theme |
+| `CTRL+SHIFT+Escape` | `caelestia toggle sysmon` — system monitor |
+| `SUPER+ALT+F12` | Test notification (dev) |
+
+---
+
+## 5. serpantinum only
+
+Upstream defaults we left alone. In caelestia these combos are **free**.
+
+| Combo | Action |
+| :--- | :--- |
+| `SUPER+←/→/↑/↓` | Focus (duplicate of `SUPER+IJKL`) |
+| `SUPER+SHIFT+←/→/↑/↓` | Resize window by ±50 px |
+| `SUPER+CTRL+←/→/↑/↓` | Move window |
+| `SUPER+RETURN` | Terminal (duplicate of `SUPER+TAB`) |
+| `ALT+F4` | Close window (duplicate of `SUPER+Q`) |
+| `Print` | Region screenshot |
+| `SHIFT+Print` | Region screenshot with editor |
+| `SUPER+Print` | Full screen screenshot |
+| `SUPER+SHIFT+Print` | Full screen with editor |
+| `XF86PowerOff` | Lock screen |
 | `XF86AudioPlay` / `XF86AudioPause` | `playerctl play-pause` |
-| `SUPER` + drag btn 272 / 273 | Двигать / ресайзить окно |
+| `SUPER` + drag btn 272 / 273 | Move / resize window |
 
-Апстримовый `SUPER+L` (локскрин) перекрыт нашим фокусом вправо — локскрин живёт
-на контрактном `SUPER+F1` и на `XF86PowerOff`.
+Upstream's `SUPER+L` (lock screen) is overridden by our focus-right — the lock
+screen lives on the contract's `SUPER+F1` and on `XF86PowerOff`.
 
 ---
 
-## 6. Свободные комбы
+## 6. Free combos
 
-Посчитано вычитанием union обоих ригов (114 занятых комб) из сетки
-`SUPER` × {—, SHIFT, CTRL, ALT} × {A–Z, спецклавиши}. Пересчитать —
-`rigbinds-dump <риг>` по обоим ригам, union их `keys`.
+Computed by subtracting the union of both rigs (114 taken combos) from the grid
+`SUPER` × {—, SHIFT, CTRL, ALT} × {A–Z, special keys}. To recount, run
+`rigbinds-dump <rig>` for both rigs and take the union of their `keys`.
 
-С прошлого пересчёта (2026-09-04, 113 комб) занята одна: **`SUPER+SHIFT+B` ушла
-под справочник биндов** (`kbm ui`, §2) — в списке свободных её больше нет.
+Since the previous count (2026-09-04, 113 combos) one more is taken:
+**`SUPER+SHIFT+B` went to the keybinds reference** (`kbm ui`, §2) — it's no
+longer in the free list.
 
-### 6.1 Свободно в обоих ригах — бери и вешай
+### 6.1 Free in both rigs — take it and bind it
 
-| Префикс | Буквы | Спецклавиши |
+| Prefix | Letters | Special keys |
 | :--- | :--- | :--- |
 | `SUPER+` | **U** | `space`\*, `Escape`, `F2`–`F12` |
 | `SUPER+SHIFT+` | A C E G H M P Q T U V W Y Z | `grave` `TAB` `RETURN` `space` `Escape` `F1`–`F12` |
-| `SUPER+CTRL+` | **вся сетка A–Z** | `grave` `TAB` `RETURN` `space` `Escape` `Print` `F1`–`F12` |
+| `SUPER+CTRL+` | **the whole A–Z grid** | `grave` `TAB` `RETURN` `space` `Escape` `Print` `F1`–`F12` |
 | `SUPER+ALT+` | A B C D E G H O Q R T U V W X Y Z | `grave` `TAB` `RETURN` `Print` `←→↑↓` `F1`–`F11` |
 
-\* `SUPER+space` занят xkb-раскладкой (§3.7) — в `hyprctl binds` не виден, но
-трогать его нельзя.
+\* `SUPER+space` is taken by the xkb layout switch (§3.7) — it's invisible in
+`hyprctl binds`, but don't touch it.
 
-**`SUPER+CTRL+` — самый большой запас: свободен целиком.** Единственное
-исключение — стрелки, их занимает serpantinum (§5).
+**`SUPER+CTRL+` is the biggest reserve: it's entirely free.** The only
+exception is the arrows, which serpantinum uses (§5).
 
-**`SUPER+U`** — единственная свободная голая `SUPER+<буква>`. Была дублем
-лаунчера, освобождена.
+**`SUPER+U`** is the only free bare `SUPER+<letter>`. It used to duplicate the
+launcher and was freed up.
 
-### 6.2 Свободно только в одном риге
+### 6.2 Free in only one rig
 
-Годится для риг-специфичной кнопки, но не для контракта — «одна клавиша значит
-в ригах разное» это ровно то, что контракт запрещает.
+Fine for a rig-specific button, but not for the contract — "one key means
+different things in different rigs" is exactly what the contract forbids.
 
-- **Свободно в serpantinum:** `SUPER+O`, `SUPER+SHIFT+R`, `SUPER+SHIFT+N`,
+- **Free in serpantinum:** `SUPER+O`, `SUPER+SHIFT+R`, `SUPER+SHIFT+N`,
   `SUPER+ALT+N`, `SUPER+ALT+F12`, `ALT+SHIFT+R`, `CTRL+SHIFT+Escape`
-- **Свободно в caelestia:** `SUPER+RETURN`, `ALT+F4`, `Print` (все варианты),
+- **Free in caelestia:** `SUPER+RETURN`, `ALT+F4`, `Print` (all variants),
   `SUPER+←→↑↓`, `SUPER+SHIFT+←→↑↓`, `SUPER+CTRL+←→↑↓`, `XF86PowerOff`,
   `XF86AudioPlay/Pause`
 
-### 6.3 Как добавить бинд
+### 6.3 Adding a bind
 
-Кросс-риг (обязан работать в любом риге) → строка в
-`.config/hypr-shared/contract.conf` (или `kbm set <действие> <комба>`), плюс
-исполняемый `actions/<действие>` в КАЖДОМ риге, который это умеет. В `bin/rigdo`
-править нечего: он не знает списка действий, он ищет файл. Риг-нативный →
-`keybinds.lua` рига (caelestia) или `overrides.lua` (serpantinum, через
-`rebind`, не `hl.bind`).
+Cross-rig (must work in any rig) → a line in
+`.config/hypr-shared/contract.conf` (or `kbm set <action> <combo>`), plus an
+executable `actions/<action>` in EVERY rig that supports it. There's nothing to
+edit in `bin/rigdo`: it doesn't know the list of actions, it looks for the file.
+Rig-native → the rig's `keybinds.lua` (caelestia) or `overrides.lua`
+(serpantinum, through `rebind`, not `hl.bind`).
 
-Апстрим serpantinum (`<serpantinum>/shell/`) — submodule, править нельзя:
-`rig-update` делает `checkout --force`. Всё поверх него идёт в `overrides.lua`,
-а правки самого апстримового кода — в `<serpantinum>/patches/*.patch`, которые
-`rig-update` переналагает после каждого сдвига пина.
-
----
-
-## 7. Известные проблемы
-
-**`SUPER+B` в serpantinum — ПОЧИНЕНО 2026-09-04.** Апстрим вешал на неё
-`msg toggle system` (системная панель, там же заряд батареи), контракт грузился
-последним и перебивал её на `rigdo battery`, а подсказка отсылала к самой себе —
-панель была с клавиатуры недостижима. Закрыто вместе с переходом на `actions/`:
-`<serpantinum>/actions/battery` делает ровно `msg toggle system`. Оставлено
-записью о том, почему hint-подсказки в коде оказались тупиковой идеей.
-
-**Бинды не переключаются на горячем свитче.** `dotprofile switch` меняет
-симлинки, цвета, настройки WM, анимации, правила окон и шелл, но стадия `binds`
-намеренно отключена ([bin/dotprofile:451](bin/dotprofile#L451)) — снос набора
-через хендлы ронял композитор (два SIGSEGV 2026-09-02, оба в
-`CLuaKeybind::push`). Следствие: до релогина на комбах висят бинды **обоих**
-ригов сразу. Замерено 2026-09-04 в сессии, где симлинк `active` уже был
-`serpantinum`, а `$XDG_STATE_HOME/rigswitch/last-lua` — ещё `caelestia`: 113
-биндов вместо 99, включая живые `SUPER+O` (PiP caelestia) и `CTRL+SHIFT+Escape`
-(sysmon caelestia).
-
-Контрактные комбы это переживают — они ходят через `rigdo`, который читает
-симлинк `active` в момент нажатия, поэтому делают правильное сразу. Ломаются
-именно риг-нативные: на одной комбе стреляют оба бинда.
-
-Путь к починке — `docs/tech-debt.md` п.1: снимать через `hl.unbind(комба)`
-вместо хендлов и проверять в отдельном headless-инстансе Hyprland, а не в
-рабочей сессии.
-
-**require-кэш lua.** `hyprctl reload` может не подхватить правки `*.lua`
-из-за кэша модулей — часть биндов «не работает» до полного свитча рига
-(`dotprofile menu`) или релогина.
+serpantinum upstream (`<serpantinum>/shell/`) is a submodule and must not be
+edited: `rig-update` does `checkout --force`. Everything on top of it goes into
+`overrides.lua`, and changes to the upstream code itself go into
+`<serpantinum>/patches/*.patch`, which `rig-update` re-applies after every pin
+move.
 
 ---
 
-## 8. Проверка
+## 7. Known issues
 
-`tests/rig_contract_parity_test.lua` не даёт наборам разойтись молча: держит
-список `RIG_ONLY` (§4 и §5) и падает, если риг-нативная комба просочилась в
-контракт или контрактная потерялась.
+**`SUPER+B` in serpantinum — FIXED 2026-09-04.** Upstream bound it to
+`msg toggle system` (the system panel, which also shows the battery), the
+contract loaded last and overrode it with `rigdo battery`, and the hint pointed
+back at itself — the panel was unreachable from the keyboard. Closed together
+with the move to `actions/`: `<serpantinum>/actions/battery` does exactly
+`msg toggle system`. Kept as a record of why hint messages in code turned out
+to be a dead end.
+
+**Binds don't switch on a hot switch.** `dotprofile switch` changes symlinks,
+colors, WM settings, animations, window rules and the shell, but the `binds`
+stage is deliberately disabled ([bin/dotprofile](bin/dotprofile), `cmd_switch`)
+— tearing down a set through handles crashed the compositor (two SIGSEGVs on
+2026-09-02, both in `CLuaKeybind::push`). As a result, until you relog, the
+binds of **both** rigs sit on the combos at once. Measured 2026-09-04 in a
+session where the `active` symlink already pointed at `serpantinum` while
+`$XDG_STATE_HOME/rigswitch/last-lua` still said `caelestia`: 113 binds instead
+of 99, including live `SUPER+O` (caelestia's PiP) and `CTRL+SHIFT+Escape`
+(caelestia's sysmon).
+
+Contract combos survive this — they go through `rigdo`, which reads the
+`active` symlink at the moment of the key press, so they do the right thing
+immediately. It's the rig-native ones that break: both binds fire on the same
+combo.
+
+The way to fix it is in `docs/tech-debt.md` #1: remove binds with
+`hl.unbind(combo)` instead of handles, and test in a separate headless Hyprland
+instance, not in the working session.
+
+**lua require cache.** `hyprctl reload` may not pick up edits to `*.lua`
+because of the module cache — some binds "don't work" until a full rig switch
+(`dotprofile menu`) or a relogin.
+
+---
+
+## 8. Checks
+
+`tests/rig_contract_parity_test.lua` keeps the sets from drifting apart
+silently: it holds the `RIG_ONLY` list (§4 and §5) and fails if a rig-native
+combo leaks into the contract or a contract combo gets lost.
 
 ```bash
 tests/run.sh

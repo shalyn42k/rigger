@@ -1,9 +1,9 @@
--- Нормализация комб.
+-- Combo normalization.
 --
--- Наборы пишут одну и ту же комбу по-разному. Для Hyprland "SUPER+SHIFT+D" и
--- "SHIFT + SUPER + D" — одно, для сравнения строк — нет. Без нормализации
--- справочник разложит их по разным строкам таблицы и покажет расхождение между
--- ригами там, где его нет.
+-- Sets write the same combo differently. To Hyprland "SUPER+SHIFT+D" and
+-- "SHIFT + SUPER + D" are one thing; to string comparison they aren't. Without
+-- normalization the reference would put them on different table rows and show a
+-- difference between rigs where there is none.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local combo = require("combo")
 
@@ -21,36 +21,36 @@ end
 
 local function eq(got, want, what)
     if got ~= want then
-        error(("%s: ожидалось %q, получено %q"):format(what, want, got), 2)
+        error(("%s: expected %q, got %q"):format(what, want, got), 2)
     end
 end
 
-it("пробелы вокруг плюса не важны", function()
-    eq(combo.normalize("SUPER+SHIFT+D"), "SUPER + SHIFT + D", "без пробелов")
-    eq(combo.normalize("SUPER  +  SHIFT + D"), "SUPER + SHIFT + D", "лишние пробелы")
+it("spaces around the plus don't matter", function()
+    eq(combo.normalize("SUPER+SHIFT+D"), "SUPER + SHIFT + D", "no spaces")
+    eq(combo.normalize("SUPER  +  SHIFT + D"), "SUPER + SHIFT + D", "extra spaces")
 end)
 
-it("порядок модификаторов приводится к каноническому", function()
-    eq(combo.normalize("SHIFT + SUPER + D"), "SUPER + SHIFT + D", "порядок")
-    eq(combo.normalize("ALT + CTRL + SUPER + P"), "SUPER + CTRL + ALT + P", "четыре мода")
+it("modifier order is brought to the canonical one", function()
+    eq(combo.normalize("SHIFT + SUPER + D"), "SUPER + SHIFT + D", "order")
+    eq(combo.normalize("ALT + CTRL + SUPER + P"), "SUPER + CTRL + ALT + P", "four mods")
 end)
 
-it("регистр модификатора не важен", function()
-    eq(combo.normalize("super + shift + D"), "SUPER + SHIFT + D", "регистр мода")
+it("modifier case doesn't matter", function()
+    eq(combo.normalize("super + shift + D"), "SUPER + SHIFT + D", "mod case")
 end)
 
-it("регистр конечной клавиши сохраняется", function()
-    -- Hyprland различает grave и Grave, Print и print.
+it("the final key keeps its case", function()
+    -- Hyprland tells grave from Grave and Print from print.
     eq(combo.normalize("SUPER + grave"), "SUPER + grave", "grave")
     eq(combo.normalize("SUPER + Print"), "SUPER + Print", "Print")
 end)
 
-it("комба без модификаторов", function()
-    eq(combo.normalize("XF86AudioPlay"), "XF86AudioPlay", "одна клавиша")
+it("a combo without modifiers", function()
+    eq(combo.normalize("XF86AudioPlay"), "XF86AudioPlay", "single key")
 end)
 
-it("SHIFT + TAB из контракта", function()
-    eq(combo.normalize("SHIFT + TAB"), "SHIFT + TAB", "контрактная комба")
+it("SHIFT + TAB from the contract", function()
+    eq(combo.normalize("SHIFT + TAB"), "SHIFT + TAB", "contract combo")
 end)
 
 print(("\n%d passed, %d failed\n"):format(passed, failed))

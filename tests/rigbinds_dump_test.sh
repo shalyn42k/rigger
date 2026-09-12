@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# bin/rigbinds-dump — бинды рига как JSON.
+# bin/rigbinds-dump — a rig's binds as JSON.
 #
-# Проверяем не только «команда отработала»: таблица из ста строк с пустыми
-# диспатчерами тоже отработает. Поэтому отдельно смотрим, что колонка «что
-# делает» заполнена и что контрактное действие опознано по вызову rigdo.
+# We check more than "the command ran": a table of a hundred rows with empty
+# dispatchers would run too. So we separately look at whether the "what it does"
+# column is filled in and whether a contract action is recognized by the rigdo call.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,64 +17,63 @@ for rig in caelestia serpantinum; do
     out="$("$DUMP" "$rig" 2>/dev/null)"
 
     if [[ "$out" == *"\"rig\":\"$rig\""* ]]; then
-        ok "$rig: имя рига в выводе"
+        ok "$rig: the rig name is in the output"
     else
-        bad "$rig: имени рига в выводе нет"
+        bad "$rig: the rig name isn't in the output"
     fi
 
     if [[ "$out" == *'"partial":null'* ]]; then
-        ok "$rig: набор загрузился целиком"
+        ok "$rig: the set loaded completely"
     else
-        bad "$rig: набор загружен частично"
+        bad "$rig: the set loaded partially"
     fi
 
     n="$(grep -o '"keys":' <<<"$out" | wc -l)"
     if (( n > 20 )); then
-        ok "$rig: биндов больше двадцати ($n)"
+        ok "$rig: more than twenty binds ($n)"
     else
-        bad "$rig: биндов всего $n"
+        bad "$rig: only $n binds"
     fi
 
-    # Свитчер — контрактный бинд владельца shared в обоих ригах.
+    # The switcher is a contract bind owned by shared in both rigs.
     if [[ "$out" == *'"keys":"SUPER + SHIFT + D"'* ]]; then
-        ok "$rig: SUPER + SHIFT + D на месте"
+        ok "$rig: SUPER + SHIFT + D is there"
     else
-        bad "$rig: SUPER + SHIFT + D не найден"
+        bad "$rig: SUPER + SHIFT + D not found"
     fi
 
-    # Контрактное действие опознаётся по вызову rigdo, а не по комбе: комбу риг
-    # мог перебить, а вызов — это и есть действие.
+    # A contract action is recognized by the rigdo call, not by the combo: the rig
+    # may have overridden the combo, but the call is the action.
     if [[ "$out" == *'"action":"launcher"'* && "$out" == *'rigdo launcher'* ]]; then
-        ok "$rig: launcher опознан как контрактное действие"
+        ok "$rig: launcher is recognized as a contract action"
     else
-        bad "$rig: launcher не опознан"
+        bad "$rig: launcher isn't recognized"
     fi
 
-    # Пустая колонка «что делает» — главный способ пройти тест и остаться
-    # бесполезным.
+    # An empty "what it does" column is the main way to pass the test and stay useless.
     if grep -q '"dispatcher":null' <<<"$out"; then
-        bad "$rig: есть бинды с пустым диспатчером"
+        bad "$rig: some binds have an empty dispatcher"
     else
-        ok "$rig: у всех биндов заполнен диспатчер"
+        ok "$rig: every bind has a dispatcher"
     fi
 
     if grep -q '"dispatcher":"<hl\.' <<<"$out"; then
-        bad "$rig: диспатчеры остались заглушками стаба"
+        bad "$rig: the dispatchers are still stub placeholders"
     else
-        ok "$rig: диспатчеры развёрнуты, а не <hl.*>"
+        ok "$rig: the dispatchers are expanded, not <hl.*>"
     fi
 done
 
 if "$DUMP" no-such-rig >/dev/null 2>&1; then
-    bad "несуществующий риг обязан падать"
+    bad "a nonexistent rig must fail"
 else
-    ok "несуществующий риг падает с ненулевым кодом"
+    ok "a nonexistent rig fails with a non-zero code"
 fi
 
 if "$DUMP" >/dev/null 2>&1; then
-    bad "без аргумента обязан падать"
+    bad "no argument must fail"
 else
-    ok "без аргумента падает"
+    ok "no argument fails"
 fi
 
 exit $failed

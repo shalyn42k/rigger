@@ -1,20 +1,21 @@
--- Паритет комбо между lua-ригами.
+-- Combo parity between lua rigs.
 --
--- Контракт KEYBINDS.md §2: одна и та же комба означает одно и то же во всех
--- ригах. Пока это жило только в голове, набор serpantinum успел разойтись с
--- caelestia на 16 комбо, причём три из них были ЗАНЯТЫ чужим действием
--- (SUPER+E открывал nautilus вместо thunar, SUPER+R перезагружал шелл вместо
--- редактора, SUPER+W тоггл обоев вместо браузера). Это хуже, чем отсутствие:
--- клавиша есть, но делает не то, и обнаруживается это только пальцами.
+-- The KEYBINDS.md §2 contract: the same combo means the same thing in every rig.
+-- While that lived only in someone's head, serpantinum's set drifted 16 combos
+-- away from caelestia's, and three of them were TAKEN by a different action
+-- (SUPER+E opened nautilus instead of thunar, SUPER+R reloaded the shell instead
+-- of opening the editor, SUPER+W toggled the wallpaper instead of the browser).
+-- That's worse than a missing key: the key is there but does the wrong thing, and
+-- you only find out with your fingers.
 --
--- Инвариант здесь простой: набор одного lua-рига обязан покрывать набор
--- другого, КРОМЕ комбо, явно перечисленных ниже как уникальные. Список
--- уникальных — это и есть место, где расхождение разрешается сознательно.
--- Добавил риговую фичу — впиши её сюда, и тест снова зелёный.
+-- The invariant here is simple: one lua rig's set has to cover the other's,
+-- EXCEPT the combos explicitly listed below as unique. That list is where
+-- divergence is allowed on purpose. Added a rig-specific feature — write it in
+-- here, and the test is green again.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
--- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
--- REPO .. "profiles/" искал бы их внутри него.
+-- The rig's path comes from the registry: rigs live outside the project, and
+-- REPO .. "profiles/" would look for them inside it.
 local rigs = require("rigs")
 
 
@@ -32,53 +33,53 @@ end
 
 local REPO = "../"
 
--- Комбо, которым разрешено быть только у своего рига: они зовут CLI, которого
--- у другого рига физически нет.
+-- Combos that are allowed to exist in one rig only: they call a CLI the other rig
+-- physically doesn't have.
 local RIG_ONLY = {
     caelestia = {
         ["SUPER + O"]              = "caelestia resizer pip",
         ["SUPER + SHIFT + R"]      = "caelestia record",
         ["ALT + SHIFT + R"]        = "caelestia record -s",
-        ["SUPER + SHIFT + N"]      = "caelestia scheme (случайная)",
-        ["SUPER + ALT + N"]        = "caelestia scheme (тёмная/светлая)",
-        ["SUPER + ALT + F12"]      = "caelestia toggle sysmon-специалы",
-        ["CTRL + SHIFT + Escape"]  = "спец-воркспейс sysmon caelestia",
+        ["SUPER + SHIFT + N"]      = "caelestia scheme (random)",
+        ["SUPER + ALT + N"]        = "caelestia scheme (dark/light)",
+        ["SUPER + ALT + F12"]      = "caelestia toggle sysmon specials",
+        ["CTRL + SHIFT + Escape"]  = "caelestia sysmon special workspace",
     },
-    -- Дефолты апстрима сверх контракта. Ничему не противоречат: это лишние
-    -- удобства рига, а не занятые контрактные комбо. Перечислены поимённо,
-    -- чтобы новый бинд апстрима после обновления сабмодуля всплыл здесь, а не
-    -- растворился молча.
+    -- Upstream defaults beyond the contract. They contradict nothing: these are
+    -- the rig's extra conveniences, not taken contract combos. Listed by name so a
+    -- new upstream bind shows up here after a submodule update instead of
+    -- dissolving silently.
     serpantinum = {
-        ["SUPER + RETURN"]     = "ii: терминал (у нас контрактный SUPER+TAB)",
-        ["SUPER + SPACE"]      = "ii: лаунчер (у нас контрактный SHIFT+TAB)",
-        ["ALT + F4"]           = "ii: закрыть окно (у нас контрактный SUPER+Q)",
-        ["SUPER + Left"]       = "ii: фокус стрелками (у нас IJKL)",
-        ["SUPER + Right"]      = "ii: фокус стрелками",
-        ["SUPER + Up"]         = "ii: фокус стрелками",
-        ["SUPER + Down"]       = "ii: фокус стрелками",
-        ["SUPER + SHIFT + Left"]  = "ii: двигать окно стрелками",
-        ["SUPER + SHIFT + Right"] = "ii: двигать окно стрелками",
-        ["SUPER + SHIFT + Up"]    = "ii: двигать окно стрелками",
-        ["SUPER + SHIFT + Down"]  = "ii: двигать окно стрелками",
-        ["SUPER + CTRL + Left"]   = "ii: ресайз стрелками (у нас SUPER+ALT+IJKL)",
-        ["SUPER + CTRL + Right"]  = "ii: ресайз стрелками",
-        ["SUPER + CTRL + Up"]     = "ii: ресайз стрелками",
-        ["SUPER + CTRL + Down"]   = "ii: ресайз стрелками",
-        ["Print"]              = "ii: скриншот (у нас контрактный SUPER+SHIFT+S)",
-        ["SHIFT + Print"]      = "ii: скриншот",
-        ["SUPER + Print"]      = "ii: скриншот",
-        ["SUPER + SHIFT + Print"] = "ii: скриншот",
-        ["XF86AudioPlay"]      = "ii: медиа-клавиша",
-        ["XF86AudioPause"]     = "ii: медиа-клавиша",
-        ["XF86PowerOff"]       = "ii: кнопка питания",
+        ["SUPER + RETURN"]     = "ii: terminal (ours is the contract SUPER+TAB)",
+        ["SUPER + SPACE"]      = "ii: launcher (ours is the contract SHIFT+TAB)",
+        ["ALT + F4"]           = "ii: close window (ours is the contract SUPER+Q)",
+        ["SUPER + Left"]       = "ii: focus with arrows (ours is IJKL)",
+        ["SUPER + Right"]      = "ii: focus with arrows",
+        ["SUPER + Up"]         = "ii: focus with arrows",
+        ["SUPER + Down"]       = "ii: focus with arrows",
+        ["SUPER + SHIFT + Left"]  = "ii: move window with arrows",
+        ["SUPER + SHIFT + Right"] = "ii: move window with arrows",
+        ["SUPER + SHIFT + Up"]    = "ii: move window with arrows",
+        ["SUPER + SHIFT + Down"]  = "ii: move window with arrows",
+        ["SUPER + CTRL + Left"]   = "ii: resize with arrows (ours is SUPER+ALT+IJKL)",
+        ["SUPER + CTRL + Right"]  = "ii: resize with arrows",
+        ["SUPER + CTRL + Up"]     = "ii: resize with arrows",
+        ["SUPER + CTRL + Down"]   = "ii: resize with arrows",
+        ["Print"]              = "ii: screenshot (ours is the contract SUPER+SHIFT+S)",
+        ["SHIFT + Print"]      = "ii: screenshot",
+        ["SUPER + Print"]      = "ii: screenshot",
+        ["SUPER + SHIFT + Print"] = "ii: screenshot",
+        ["XF86AudioPlay"]      = "ii: media key",
+        ["XF86AudioPause"]     = "ii: media key",
+        ["XF86PowerOff"]       = "ii: power button",
     },
 }
 
--- Настройки, которые обязаны совпадать у всех ригов. Раскладка — такой же
--- контракт, как комбо: у serpantinum апстрим ставил одну "us", и смена языка
--- в риге просто не работала, а комбо переключения отличалось от caelestia.
--- Проверяется здесь, потому что это ровно тот же класс расхождения, только не
--- в биндах, а в input.
+-- Settings that have to match across rigs. The keyboard layout is as much a
+-- contract as the combos: serpantinum's upstream set a single "us", so switching
+-- the language simply didn't work in that rig, and the toggle combo differed from
+-- caelestia's. It's checked here because it's exactly the same class of
+-- divergence, only in input rather than in binds.
 local SHARED_SETTINGS = { "kb_layout", "kb_options" }
 
 local function load_rig(rig)
@@ -104,7 +105,7 @@ local function load_rig(rig)
     for k in pairs(package.loaded) do
         if saved_loaded[k] == nil then package.loaded[k] = nil end
     end
-    if not ok then error(("риг %s не загрузился: %s"):format(rig, tostring(err)), 3) end
+    if not ok then error(("rig %s failed to load: %s"):format(rig, tostring(err)), 3) end
 
     local set = {}
     for _, rec in ipairs(live) do set[rec.keys] = true end
@@ -127,7 +128,7 @@ local function assert_covers(from, to)
     end
     table.sort(missing)
     if #missing > 0 then
-        error(("%d комбо есть у %s, но нет у %s: %s\n       Либо добавь их в %s, либо впиши в RIG_ONLY с объяснением.")
+        error(("%d combos exist in %s but not in %s: %s\n       Either add them to %s, or list them in RIG_ONLY with an explanation.")
             :format(#missing, from, to, table.concat(missing, ", "), to), 3)
     end
 end
@@ -145,7 +146,7 @@ it("rigs agree on the shared input settings", function()
         end
     end
     if #diff > 0 then
-        error("настройки ввода разошлись:\n       " .. table.concat(diff, "\n       "), 2)
+        error("input settings diverged:\n       " .. table.concat(diff, "\n       "), 2)
     end
 end)
 

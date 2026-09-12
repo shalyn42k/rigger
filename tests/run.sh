@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Прогон тестов dotfiles. Требует lua (Hyprland на 5.5, тесты пишем под него).
+# Test runner. Needs lua (Hyprland is on 5.5, and the tests are written for it).
 #
-#   tests/run.sh            — все
-#   tests/run.sh rigbinds   — только файлы, чьё имя содержит подстроку
+#   tests/run.sh            — everything
+#   tests/run.sh rigbinds   — only files whose name contains the substring
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -17,7 +17,7 @@ for f in *_test.lua; do
     "$lua_bin" "$f" || failed=1
 done
 
-# Тесты на shell: QML-оверлей линтуется своим скриптом, а не lua.
+# Shell tests: the QML overlay is linted by its own script, not by lua.
 for f in *_test.sh; do
     [[ -e "$f" ]] || continue
     [[ -n "$filter" && "$f" != *"$filter"* ]] && continue

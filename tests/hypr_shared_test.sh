@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Встречная зависимость: как риг находит свистелку.
+# The reverse dependency: how a rig finds the switcher.
 #
-# Точки входа обоих ригов делают dofile общих модулей свистелки — реестра
-# владения биндами, контракта, группбара. Пока путь к ним вписан как
-# ~/rigger/.config/hypr-shared, риг не может стать отдельным репозиторием: он
-# знает, где лежит проект, который его запускает.
+# Both rigs' entry points dofile the switcher's shared modules — the bind
+# ownership registry, the contract, the groupbar. While the path to them is
+# written as ~/rigger/.config/hypr-shared, a rig can't become a separate
+# repository: it knows where the project that runs it lives.
 #
-# Стабильное место — ~/.config/hypr-shared, по образцу ~/.config/hypr. Куда
-# именно оно указывает, решает установка свистелки, а не риг.
+# The stable place is ~/.config/hypr-shared, modelled on ~/.config/hypr. Where
+# exactly it points is decided by the switcher's install, not by a rig.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,26 +19,26 @@ failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
 
-# ── стабильное место существует и ведёт к модулям ──────────────────────────
+# ── the stable place exists and leads to the modules ───────────────────────
 if [[ -d "$SHARED" ]]; then
-    ok "$SHARED существует"
+    ok "$SHARED exists"
 else
-    bad "$SHARED не существует"
+    bad "$SHARED doesn't exist"
 fi
 
 for m in rigbinds.lua contract-binds.lua groupbar.lua; do
-    [[ -f "$SHARED/$m" ]] && ok "$m доступен по стабильному пути" \
-                          || bad "$m недоступен по стабильному пути"
+    [[ -f "$SHARED/$m" ]] && ok "$m is reachable at the stable path" \
+                          || bad "$m isn't reachable at the stable path"
 done
 
-# ── риги не знают, где лежит свистелка ─────────────────────────────────────
+# ── rigs don't know where the switcher lives ───────────────────────────────
 while read -r name; do
     dir="$(rigs_path "$name")"
     hits="$(grep -rn 'dotfiles/\.config\|dotfiles/bin' "$dir/hypr" 2>/dev/null || true)"
     if [[ -z "$hits" ]]; then
-        ok "$name: путь к свистелке не вписан"
+        ok "$name: no path to the switcher is written in"
     else
-        bad "$name: риг знает, где лежит свистелка:"
+        bad "$name: the rig knows where the switcher lives:"
         printf '       %s\n' "$hits" | head -5
     fi
 done < <(rigs_names)

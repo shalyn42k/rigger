@@ -1,49 +1,49 @@
 #!/usr/bin/env bash
-# `rigbinds-dump <риг> --verify` — сверка выведенного набора с живым замером.
+# `rigbinds-dump <rig> --verify` — comparing the derived set with a live measurement.
 #
-# Якорь точности. KEYBINDS.md фиксирует, что вывод из кода совпал с живым
-# замером caelestia точно, 92 из 92 — но сделано это было один раз и руками.
-# Здесь сверка становится повторяемой: изменение, из-за которого извлекатель
-# перестанет видеть часть набора, ловится тестом, а не клавиатурой.
+# The accuracy anchor. KEYBINDS.md records that the code derivation matched a live
+# caelestia measurement exactly, 92 of 92 — but that was done once and by hand.
+# Here the check becomes repeatable: a change that makes the extractor stop seeing
+# part of a set is caught by a test, not by the keyboard.
 #
-# Вне сессии Hyprland сверять не с чем — тогда пропуск, а не падение:
-# tests/run.sh гоняется и на столе.
+# Outside a Hyprland session there's nothing to compare with — then it's a skip,
+# not a failure: tests/run.sh also runs on the desk.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if ! command -v hyprctl >/dev/null 2>&1 || ! hyprctl binds -j >/dev/null 2>&1; then
-    echo "  skip  нет живой сессии Hyprland"
+    echo "  skip  no live Hyprland session"
     exit 0
 fi
 
 active="$("$REPO/bin/rig-active")"
 failed=0
 
-# Неактивный риг сверять не с чем: hyprctl показывает набор активного.
+# There's nothing to compare an inactive rig with: hyprctl shows the active rig's set.
 if "$REPO/bin/rigbinds-dump" no-such-rig --verify >/dev/null 2>&1; then
-    echo "  FAIL --verify на несуществующем риге обязан падать"
+    echo "  FAIL --verify on a nonexistent rig must fail"
     failed=1
 else
-    echo "  ok   --verify на несуществующем риге падает"
+    echo "  ok   --verify on a nonexistent rig fails"
 fi
 
 out="$("$REPO/bin/rigbinds-dump" "$active" --verify 2>&1)"
 status=$?
 
-# Отчёт обязан быть отчётом. Без этой проверки тест зеленел бы просто оттого,
-# что команда молча проигнорировала незнакомый флаг и вышла с нулём.
-if [[ "$out" == *"живьём"* && "$out" == *"из кода"* ]]; then
-    echo "  ok   --verify печатает сверку, а не молчит"
+# A report has to be a report. Without this check the test would go green simply
+# because the command silently ignored an unknown flag and exited zero.
+if [[ "$out" == *"live:"* && "$out" == *"from code:"* ]]; then
+    echo "  ok   --verify prints a comparison instead of staying silent"
 else
-    echo "  FAIL --verify ничего не сверил: '${out:0:120}…'"
+    echo "  FAIL --verify compared nothing: '${out:0:120}…'"
     failed=1
 fi
 
 if [[ $status -eq 0 ]]; then
-    echo "  ok   $active: вывод сходится с живым замером"
+    echo "  ok   $active: the output matches the live measurement"
 else
-    echo "  FAIL $active: вывод разошёлся с живым замером"
+    echo "  FAIL $active: the output diverged from the live measurement"
     printf '       %s\n' "$out"
     failed=1
 fi

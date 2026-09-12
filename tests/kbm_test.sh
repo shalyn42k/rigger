@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# bin/kbm — менеджер биндов.
+# bin/kbm — the keybind manager.
 #
-# Пишет ТОЛЬКО в contract.conf, файл самой свистелки. В риги не пишет
-# сознательно: у serpantinum дефолтные бинды лежат в сабмодуле, и `rig-update`
-# затирает его через `checkout --force` — правка там прожила бы до первого
-# обновления рига.
+# Writes ONLY to contract.conf, a file that belongs to the switcher. It
+# deliberately never writes into rigs: serpantinum keeps its default binds in a
+# submodule, and `rig-update` overwrites it with `checkout --force` — an edit
+# there would only last until the rig's first update.
 #
-# Каждая запись обязана быть проверена ДО того, как заменит рабочий файл:
-# испорченный contract.conf ломает загрузку конфига композитора, то есть стоит
-# сессии.
+# Every write has to be validated BEFORE it replaces the real file: a broken
+# contract.conf breaks the compositor's config load, i.e. it costs a session.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,73 +29,73 @@ lock     = SUPER + F1 | locked
 EOF
 }
 
-# ── чтение ──────────────────────────────────────────────────────────────────
+# ── reading ─────────────────────────────────────────────────────────────────
 fresh
 out="$(KBM_CONTRACT="$CONF" "$KBM" contract 2>&1)"
 if [[ "$out" == *"launcher"*"SHIFT + TAB"* ]]; then
-    ok "contract печатает действия и комбы"
+    ok "contract prints actions and combos"
 else
-    bad "contract напечатал: $out"
+    bad "contract printed: $out"
 fi
 
-# ── смена комбы ─────────────────────────────────────────────────────────────
+# ── changing a combo ────────────────────────────────────────────────────────
 fresh
 if KBM_CONTRACT="$CONF" "$KBM" set launcher "SUPER + SPACE" >/dev/null 2>&1; then
     if grep -q '^launcher *= *SUPER + SPACE' "$CONF"; then
-        ok "set меняет комбу в файле"
+        ok "set changes the combo in the file"
     else
-        bad "set отработал, но файл не изменился: $(grep launcher "$CONF")"
+        bad "set succeeded, but the file didn't change: $(grep launcher "$CONF")"
     fi
 else
-    bad "set вернул ненулевой код"
+    bad "set returned a non-zero code"
 fi
 
-# Остальные строки не пострадали.
+# The other lines are untouched.
 fresh
 KBM_CONTRACT="$CONF" "$KBM" set launcher "SUPER + SPACE" >/dev/null 2>&1
 if grep -q '^lock *= *SUPER + F1 | locked' "$CONF"; then
-    ok "соседние строки и флаги сохранены"
+    ok "neighbouring lines and flags are preserved"
 else
-    bad "соседние строки испорчены: $(cat "$CONF")"
+    bad "neighbouring lines are damaged: $(cat "$CONF")"
 fi
 
-# ── отказы ──────────────────────────────────────────────────────────────────
+# ── refusals ────────────────────────────────────────────────────────────────
 fresh
 if KBM_CONTRACT="$CONF" "$KBM" set launcher "SUPER + M" >/dev/null 2>&1; then
-    bad "занятая комба обязана отклоняться"
+    bad "a taken combo must be rejected"
 else
-    ok "занятая другим действием комба отклонена"
+    ok "a combo taken by another action is rejected"
 fi
 
 fresh
 if KBM_CONTRACT="$CONF" "$KBM" set launcher "SUPER + SHIFT + D" >/dev/null 2>&1; then
-    bad "комба свитчера обязана отклоняться"
+    bad "the switcher combo must be rejected"
 else
-    ok "комба свитчера отклонена"
+    ok "the switcher combo is rejected"
 fi
 
 fresh
 if KBM_CONTRACT="$CONF" "$KBM" set no-such-action "SUPER + Z" >/dev/null 2>&1; then
-    bad "неизвестное действие обязано отклоняться"
+    bad "an unknown action must be rejected"
 else
-    ok "неизвестное действие отклонено"
+    ok "an unknown action is rejected"
 fi
 
-# ── рабочий файл не портится при отказе ─────────────────────────────────────
+# ── the real file isn't damaged by a refusal ────────────────────────────────
 fresh
 before="$(cat "$CONF")"
 KBM_CONTRACT="$CONF" "$KBM" set launcher "SUPER + M" >/dev/null 2>&1 || true
 if [[ "$before" == "$(cat "$CONF")" ]]; then
-    ok "отклонённая правка не тронула файл"
+    ok "a rejected edit left the file alone"
 else
-    bad "файл изменился, несмотря на отказ"
+    bad "the file changed despite the refusal"
 fi
 
-# ── настоящий контракт проекта остаётся валидным ────────────────────────────
+# ── the project's real contract stays valid ─────────────────────────────────
 if "$KBM" contract >/dev/null 2>&1; then
-    ok "настоящий contract.conf читается"
+    ok "the real contract.conf is readable"
 else
-    bad "настоящий contract.conf не читается"
+    bad "the real contract.conf isn't readable"
 fi
 
 exit $failed

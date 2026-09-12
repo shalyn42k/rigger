@@ -6,12 +6,12 @@ import QtQuick
 Singleton {
     id: root
 
-    // Оверлей красится палитрой АКТИВНОГО рига, а не одного захардкоженного.
-    // Палитры всех ригов читает Palettes (у каждого свой формат файла), здесь
-    // только выбор нужной по симлинку profiles/active.
+    // The overlay is painted with the ACTIVE rig's palette, not one hard-coded
+    // rig's. Palettes reads every rig's palette (each has its own file format);
+    // this only picks the right one by the profiles/active symlink.
     //
-    // Раньше тут был жёстко caelestia scheme.json — из-за этого свитчер
-    // выглядел одинаково в любом риге, хотя сами риги давно разные.
+    // This used to be caelestia's scheme.json, hard-coded — which made the switcher
+    // look the same in every rig, even though the rigs themselves had long differed.
     readonly property var fallback: ({
         surface: "#0a0f0f",
         surfaceContainer: "#131b1a",
@@ -36,16 +36,16 @@ Singleton {
     readonly property int durSpring: 500
     readonly property int durEffects: 200
     readonly property int durDecel: 400
-    // Спокойная calm-анимация "дрейфа" (запасной стиль сборки рига) —
-    // медленнее двух остальных почерков нарочно, это самый тихий из трёх.
+    // The calm "drift" animation (the fallback assembly style) — deliberately
+    // slower than the other two handwritings, it's the quietest of the three.
     readonly property int durDrift: 640
     readonly property int radMedium: 12
     readonly property int radLarge: 16
     readonly property int radRow: 22
     readonly property int radPanel: 28
 
-    // Активный риг спрашиваем командой: путь к ригам знает реестр, разметка —
-    // нет.
+    // The active rig is asked for with a command: the path to the rigs is known to
+    // the registry, not to the markup.
     Process {
         command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/rig-active"]
         running: true

@@ -1,10 +1,10 @@
 import QtQuick
 import Quickshell
 
-// Строка рига в списке-пикере: лого рига + имя + сабтайтл (движок·режим),
-// active-dot / бейдж relogin справа. State-морф по current (signature caelestia):
-// фон surfaceContainer→secondaryContainer, border outlineVariant→primary,
-// radius large→row, всё через Behavior.
+// A rig row in the picker list: the rig's logo + name + subtitle (engine·mode),
+// with an active dot / relogin badge on the right. State morph on current
+// (caelestia's signature): background surfaceContainer→secondaryContainer, border
+// outlineVariant→primary, radius large→row, all through Behavior.
 Rectangle {
     id: row
     required property var rig
@@ -12,8 +12,8 @@ Rectangle {
     signal hovered()
     signal activated()
 
-    // Лого приходит от самого рига (<риг>/logo.svg) — путь строит scan-rigs.
-    // Нет файла → первая буква имени.
+    // The logo comes from the rig itself (<rig>/logo.svg) — rigger scan builds the
+    // path. No file → the first letter of the name.
     readonly property string logoPath: rig.logo ? "file://" + rig.logo : ""
 
     width: 300
@@ -34,15 +34,16 @@ Rectangle {
         anchors.rightMargin: 13
         spacing: 12
 
-        // лого рига (или буква-заглушка, если файла нет)
+        // the rig's logo (or a letter placeholder if there's no file)
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: 48; height: 36; radius: 9; clip: true
             color: Tokens.c.surfaceContainerLow
 
-            // Логотип рисуется как есть: ассеты разноцветные, и подкраска в
-            // один тон (была тут раньше) убивала рисунок caelestia. Тёмный
-            // логотип чинится в своём SVG, а не эффектом поверх всех.
+            // The logo is drawn as it is: the assets are multi-colored, and tinting
+            // them to a single tone (which used to happen here) killed caelestia's
+            // artwork. A dark logo is fixed in its own SVG, not with an effect over
+            // everyone's.
             Image {
                 id: logo
                 anchors.fill: parent
@@ -62,8 +63,8 @@ Rectangle {
             }
         }
 
-        // Только имя. Строка "движок · hot-switch" убрана: выбирают риг по
-        // имени, а движок теперь у всех один.
+        // The name only. The "engine · hot-switch" line was removed: you pick a rig
+        // by its name, and the engine is the same for everyone now.
         Text {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 48 - 12 - 40
@@ -74,14 +75,14 @@ Rectangle {
         }
     }
 
-    // active-dot / бейдж relogin (правый край)
+    // active dot / relogin badge (right edge)
     Rectangle {
         visible: row.rig.active && !row.rig.relogin
         width: 8; height: 8; radius: 4
         color: Tokens.c.primary
         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
     }
-    // Риг, требующий релогина, помечен точкой цвета ошибки — без слова.
+    // A rig that needs a relogin is marked with an error-colored dot — no word.
     Rectangle {
         visible: row.rig.relogin
         width: 8; height: 8; radius: 4

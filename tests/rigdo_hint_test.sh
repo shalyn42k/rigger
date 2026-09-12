@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# rigdo берёт комбу для подсказки из файла twins, а не из строкового литерала.
+# rigdo takes the hint combo from the twins file, not from a string literal.
 #
-# Литералы живут в ветках case, которые шаг 1 контракта удаляет. Данные этот
-# переезд переживут, литералы — нет. Заодно один файл отвечает на вопрос «чем
-# этот риг покрывает действие» и для rigdo, и для справочника биндов: два
-# источника разошлись бы.
+# The literals live in case branches that step 1 of the contract deletes. The data
+# survives that move, the literals don't. It also means one file answers "what does
+# this rig cover the action with" for both rigdo and the keybinds reference: two
+# sources would drift apart.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Флаг обрывает rigdo сразу после определения функций, до основной работы.
+# The flag stops rigdo right after the function definitions, before its main work.
 RIGDO_SOURCE_ONLY=1 source "$REPO/bin/rigdo"
 set +e
 
@@ -19,31 +19,31 @@ check() {
     if [[ "$got" == *"$want"* ]]; then
         echo "  ok   $name"
     else
-        echo "  FAIL $name: ожидалось вхождение '$want', получено '$got'"
+        echo "  FAIL $name: expected to contain '$want', got '$got'"
         failed=1
     fi
 }
 
-check "caelestia/music указывает на SUPER + Z"  "SUPER + Z"  "$(twin_hint caelestia music)"
-check "caelestia/guide указывает на SUPER + T"  "SUPER + T"  "$(twin_hint caelestia guide)"
-check "caelestia/wallpaper указывает на SUPER + SHIFT + N" "SUPER + SHIFT + N" \
+check "caelestia/music points at SUPER + Z"  "SUPER + Z"  "$(twin_hint caelestia music)"
+check "caelestia/guide points at SUPER + T"  "SUPER + T"  "$(twin_hint caelestia guide)"
+check "caelestia/wallpaper points at SUPER + SHIFT + N" "SUPER + SHIFT + N" \
       "$(twin_hint caelestia wallpaper)"
 
-# Необъявленное действие подсказки не даёт: выдуманная комба хуже молчания.
+# An undeclared action gives no hint: a made-up combo is worse than silence.
 got="$(twin_hint caelestia network)"
 if [[ -z "$got" ]]; then
-    echo "  ok   необъявленное действие подсказки не даёт"
+    echo "  ok   an undeclared action gives no hint"
 else
-    echo "  FAIL caelestia/network выдумало подсказку: '$got'"
+    echo "  FAIL caelestia/network made up a hint: '$got'"
     failed=1
 fi
 
-# У рига без файла twins тоже тишина, а не ошибка.
+# A rig without a twins file stays silent too, instead of failing.
 got="$(twin_hint serpantinum battery)"
 if [[ -z "$got" ]]; then
-    echo "  ok   риг без файла twins не падает и молчит"
+    echo "  ok   a rig without a twins file doesn't fail and stays silent"
 else
-    echo "  FAIL serpantinum/battery выдумало подсказку: '$got'"
+    echo "  FAIL serpantinum/battery made up a hint: '$got'"
     failed=1
 fi
 

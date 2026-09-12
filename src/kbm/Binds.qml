@@ -3,11 +3,11 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Данные для поверхности kbm: контракт и бинды всех ригов.
+// Data for the kbm surface: the contract and every rig's binds.
 //
-// Разметка не разбирает lua и не знает, где лежат риги: и то и другое
-// приезжает готовым из bin/rigbinds-dump и bin/kbm. Граница между логикой и
-// визуалом проходит по JSON.
+// The markup doesn't parse lua and doesn't know where the rigs live: both arrive
+// ready-made from bin/rigbinds-dump and bin/kbm. The boundary between logic and
+// visuals runs along JSON.
 Singleton {
     id: root
 
@@ -19,13 +19,13 @@ Singleton {
     property var contract: []
     property string error: ""
 
-    // Строки таблицы: комба и что она делает в каждом риге.
+    // Table rows: a combo and what it does in each rig.
     //
-    // Метка считается ЗДЕСЬ, а не в разметке: она и есть ответ на вопрос
-    // «переучиваться ли», ради которого поверхность существует.
-    //   "="  — одно и то же
-    //   "≠"  — комба есть у обоих, действия разные
-    //   "·"  — есть только у одного рига
+    // The mark is computed HERE rather than in the markup: it's the answer to the
+    // "do I have to relearn this" question the surface exists for.
+    //   "="  — the same thing
+    //   "≠"  — both have the combo, the actions differ
+    //   "·"  — only one rig has it
     readonly property var rows: {
         const byKeys = ({});
         for (const rig of root.rigs) {
@@ -48,9 +48,9 @@ Singleton {
             }
             row.mark = !everywhere ? "·" : (differs ? "≠" : "=");
 
-            // Контрактное действие можно перебиндить: комба живёт в
-            // contract.conf, файле самой свистелки. Риговый бинд — нет, его
-            // источник у рига, и у вендоренного шелла он в сабмодуле.
+            // A contract action can be rebound: its combo lives in contract.conf, a
+            // file that belongs to the switcher. A rig bind can't — its source is in
+            // the rig, and for a vendored shell it's inside a submodule.
             row.action = null;
             for (const rig of root.rigs) {
                 const b = row.per[rig.name];
@@ -75,11 +75,12 @@ Singleton {
 
     Component.onCompleted: root.reload()
 
-    // Список ригов — из реестра, именами. Где они лежат, поверхность не знает.
+    // The rig list comes from the registry, as names. The surface doesn't know
+    // where they live.
     //
-    // Спрашиваем командой, а не парсим rigs.conf своими sed+awk: это была
-    // вторая реализация формата реестра и второй путь к нему — вписанный
-    // ~/rigger/rigs.conf, который умер вместе с переездом репы.
+    // We ask with a command rather than parsing rigs.conf with our own sed+awk:
+    // that was a second implementation of the registry format and a second path to
+    // it — a hard-coded ~/rigger/rigs.conf, which died when the repo moved.
     Process {
         id: rigListProc
         command: [root.bin + "rig-active", "--list"]
@@ -92,8 +93,8 @@ Singleton {
         }
     }
 
-    // По процессу на риг: набор неактивного рига читается тем же путём, что
-    // активного, поэтому отдельной ветки для него нет.
+    // One process per rig: an inactive rig's set is read the same way as the
+    // active one's, so there's no separate branch for it.
     Component {
         id: dumpComponent
         Process {
@@ -106,12 +107,12 @@ Singleton {
                         const data = JSON.parse(this.text);
                         const next = root.rigs.slice();
                         next.push({ name: data.rig, binds: data.binds });
-                        // Порядок ригов держим стабильным: иначе колонки
-                        // прыгают между перезагрузками по прихоти планировщика.
+                        // The rig order is kept stable: otherwise the columns jump
+                        // between reloads at the scheduler's whim.
                         next.sort((a, b) => a.name.localeCompare(b.name));
                         root.rigs = next;
                     } catch (e) {
-                        root.error = "не разобрал вывод rigbinds-dump: " + e;
+                        root.error = "couldn't parse rigbinds-dump output: " + e;
                     }
                 }
             }

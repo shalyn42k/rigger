@@ -1,27 +1,24 @@
--- Вид плашки вкладок (group.groupbar) — общий для всех ригов.
+-- The look of the tab bar (group.groupbar) — shared by all rigs.
 --
--- ALT+Q собирает окна в группу, и Hyprland рисует над ними плашку. Её форму
--- (шрифт, высота, гапсы, градиенты) держим здесь одну на оба рига: вкладки
--- обязаны ощущаться одинаково, различаться им положено только цветом.
+-- ALT+Q gathers windows into a group, and Hyprland draws a bar above them. Its
+-- shape (font, height, gaps, gradients) is kept here, one for both rigs: tabs
+-- have to feel the same, and they're only supposed to differ in color.
 --
--- Почему отдельный файл, а не по копии на риг. group.groupbar — единственная
--- настройка группы, которую свитч НЕ переприменяет сам: apply_rig_colors в
--- bin/dotprofile шлёт только group.col.border_* (строки 101-104), плашку не
--- трогает. Пока её задавал один caelestia, достаточно было зайти в него, чтобы
--- вкладки остались его — уже внутри serpantinum и до перезапуска Hyprland.
--- Лечится не тем, что кто-то ещё её задаёт, а тем, что её задают ВСЕ.
+-- Why a separate file rather than a copy per rig. The tab bar is the one group
+-- setting that used to survive a switch: while only caelestia set it, logging into
+-- caelestia was enough for the tabs to stay caelestia's — even inside serpantinum,
+-- until Hyprland restarted. The fix isn't someone else setting it too, it's EVERY
+-- rig setting it.
 --
--- Подключается ДВАЖДЫ у каждого рига, и обе точки обязательны:
---   * hypr/hyprland.lua      — логин (settings-runtime при входе не бежит:
---                              start-hyprland-profile зовёт switch --links-only,
---                              а тот возвращается до стадии settings);
---   * settings-runtime.lua   — горячий свитч (hyprctl eval).
+-- Included from the rig's own config, and from its settings-runtime.lua if it has
+-- one. Since a switch is a full config re-read, the first one is what normally
+-- applies it; the chunk is for applying a layer without a reload.
 --
--- Возвращает функцию, а не применяет само: цвета у ригов лежат по-разному
--- (caelestia — таблица scheme/current.lua, serpantinum — $-переменные в
--- hypr/colors.conf), и общий файл не должен знать про оба формата.
+-- Returns a function instead of applying itself: rigs keep their colors in
+-- different places (caelestia — the scheme/current.lua table, serpantinum —
+-- $-variables in hypr/colors.conf), and a shared file shouldn't know both formats.
 --
--- c = { active, inactive, locked_inactive, text } — готовые строки rgba()/rgb().
+-- c = { active, inactive, locked_inactive, text } — ready rgba()/rgb() strings.
 return function(c)
     hl.config({
         group = {
@@ -39,9 +36,9 @@ return function(c)
                 col                       = {
                     active          = c.active,
                     inactive        = c.inactive,
-                    -- locked_active намеренно равен active: залоченная группа
-                    -- отличается от обычной поведением (новое окно не влезает
-                    -- внутрь), а не цветом активной вкладки.
+                    -- locked_active is deliberately equal to active: a locked group
+                    -- differs from a regular one in behaviour (a new window doesn't
+                    -- get pulled in), not in the color of the active tab.
                     locked_active   = c.active,
                     locked_inactive = c.locked_inactive,
                 },

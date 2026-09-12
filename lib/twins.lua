@@ -1,12 +1,12 @@
--- Чтение файла twins рига.
+-- Reading a rig's twins file.
 --
--- Строка «<действие> <комба>» означает: контрактного действия <действие> у
--- этого рига на контрактной комбе нет, но само действие есть — вот на этой
--- комбе. Два рига, объявившие одно имя, — твины. Рост линейный: третий риг
--- пишет свои строки и ни на кого не смотрит.
+-- A line "<action> <combo>" means: this rig doesn't have the contract action
+-- <action> on the contract combo, but the action itself exists — on this combo.
+-- Two rigs declaring the same name are twins. Growth is linear: a third rig writes
+-- its own lines and doesn't look at anyone.
 --
--- Отображение строится комба -> действие, потому что спрашивают именно так:
--- извлекатель идёт по биндам и спрашивает про каждую комбу.
+-- The map is built combo -> action because that's how it gets asked: the
+-- extractor walks the binds and asks about each combo.
 local combo = require("combo")
 
 local M = {}
@@ -14,7 +14,7 @@ local M = {}
 function M.read(path)
     local out = {}
     local f = io.open(path, "r")
-    -- Нет файла — у рига нет твинов. Нормальное состояние, не ошибка.
+    -- No file means the rig has no twins. A normal state, not an error.
     if not f then return out end
 
     local n = 0
@@ -23,11 +23,11 @@ function M.read(path)
         local trimmed = line:match("^%s*(.-)%s*$")
         if trimmed ~= "" and not trimmed:match("^#") then
             local action, keys = trimmed:match("^(%S+)%s+(.+)$")
-            -- Молча пропустить опечатку значит потерять объявленный твин:
-            -- справочник скажет «действия нет», хотя оно есть.
+            -- Silently skipping a typo would mean losing a declared twin: the
+            -- reference would say "no such action" when there is one.
             if not action then
                 f:close()
-                error(("twins %s:%d: ожидалось «<действие> <комба>», получено %q")
+                error(("twins %s:%d: expected \"<action> <combo>\", got %q")
                     :format(path, n, trimmed), 2)
             end
             out[combo.normalize(keys)] = action

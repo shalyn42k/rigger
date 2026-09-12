@@ -1,15 +1,16 @@
--- Кодировщик JSON.
+-- JSON encoder.
 --
--- Своё, потому что в системе нет ни cjson, ни dkjson (проверено 2026-09-04 на
--- Lua 5.5.1), а тянуть зависимость ради тридцати строк незачем. Декодера нет
--- намеренно: JSON здесь — граница наружу, читать его в проекте некому.
+-- Hand-rolled because neither cjson nor dkjson is on the system (checked
+-- 2026-09-04 on Lua 5.5.1), and a dependency for thirty lines isn't worth it. There's
+-- deliberately no decoder: JSON here is the outward boundary, nothing in the
+-- project reads it.
 local M = {}
 
--- Явный null.
+-- An explicit null.
 --
--- В lua поле со значением nil — это отсутствующее поле, так что «ошибки не
--- было» нечем отличить от «поле забыли положить». Потребителю разница важна:
--- пропавший ключ partial читается как неполный вывод.
+-- In lua a field with a nil value is a missing field, so "there was no error"
+-- can't be told apart from "someone forgot the field". The consumer cares: a
+-- missing partial key reads as incomplete output.
 M.null = setmetatable({}, { __tostring = function() return "null" end })
 
 local ESCAPES = {
@@ -23,9 +24,9 @@ local function quote(s)
     end) .. '"'
 end
 
--- Массив или объект: таблица считается массивом, если её ключи — 1..n подряд.
--- Пустая идёт как массив: единственный её потребитель здесь — список биндов,
--- и пустой набор должен читаться как [], а не как {}.
+-- Array or object: a table counts as an array if its keys are 1..n in a row.
+-- An empty one goes out as an array: its only consumer here is the list of binds,
+-- and an empty set should read as [] rather than {}.
 local function is_array(t)
     local n = 0
     for _ in pairs(t) do n = n + 1 end
@@ -43,7 +44,7 @@ function M.encode(v)
     if t == "string" then return quote(v) end
     if v == M.null then return "null" end
     if t ~= "table" then
-        error("json: нечего кодировать из типа " .. t, 2)
+        error("json: can't encode a value of type " .. t, 2)
     end
 
     if is_array(v) then
@@ -52,8 +53,8 @@ function M.encode(v)
         return "[" .. table.concat(out, ",") .. "]"
     end
 
-    -- Ключи сортируем: pairs() порядка не даёт, а diff двух прогонов на одних и
-    -- тех же ригах обязан быть пустым.
+    -- Keys are sorted: pairs() gives no order, and a diff of two runs over the same
+    -- rigs has to be empty.
     local keys = {}
     for k in pairs(v) do keys[#keys + 1] = tostring(k) end
     table.sort(keys)

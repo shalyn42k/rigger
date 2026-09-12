@@ -1,20 +1,20 @@
 import QtQuick
 import Quickshell
 
-// Выбор комбы по нарисованной клавиатуре.
+// Picking a combo on a drawn keyboard.
 //
-// Заменяет захват нажатия. Захват выглядел проще, но требовал, чтобы фокус
-// клавиатуры в нужный момент был ровно там, где его слушают, — и молча не
-// срабатывал, когда это было не так. Здесь нажимать нечего: модификаторы
-// переключаются, клавиша выбирается кликом.
+// This replaces capturing a key press. Capturing looked simpler but required
+// keyboard focus to be exactly where it was listened for at the right moment —
+// and it silently did nothing when it wasn't. Here there's nothing to press:
+// modifiers are toggled, the key is chosen with a click.
 //
-// Заодно видно занятое: комба, уже отданная другому действию, помечена, и
-// отказ «combo taken» приходит до клика, а не после.
+// It also shows what's taken: a combo already given to another action is marked,
+// and the "combo taken" refusal arrives before the click rather than after.
 Item {
     id: picker
 
-    required property string action    // какое действие перебиндиваем
-    required property var taken        // нормализованная комба -> строка справочника
+    required property string action    // the action being rebound
+    required property var taken        // normalized combo -> reference row
     signal chosen(string combo)
     signal cancelled()
 
@@ -23,8 +23,8 @@ Item {
     property bool useAlt: false
     property bool useShift: false
 
-    // Порядок модификаторов тот же, что у lib/combo.lua: SUPER, CTRL, ALT,
-    // SHIFT. Разойдись он — одна и та же комба легла бы в две разные строки.
+    // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
+    // SHIFT. If it drifted, the same combo would land in two different rows.
     function comboWith(key) {
         const parts = [];
         if (picker.useSuper) parts.push("SUPER");
@@ -38,18 +38,18 @@ Item {
     function occupantOf(key) {
         const row = picker.taken[picker.comboWith(key)];
         if (!row) return "";
-        // Своё же действие занятым не считаем: перебиндить действие на его
-        // текущую комбу — не конфликт, а бездействие.
+        // Our own action doesn't count as taken: rebinding an action onto its
+        // current combo isn't a conflict, it's a no-op.
         if (row.action === picker.action) return "";
         for (const name of Object.keys(row.per)) {
             const b = row.per[name];
             if (b) return b.action ? b.action : b.dispatcher;
         }
-        return "занято";
+        return "taken";
     }
 
-    // Раскладка ANSI. Имена клавиш — те же, что печатает rigbinds-dump,
-    // иначе выбранная комба не совпала бы со строкой в справочнике.
+    // An ANSI layout. The key names are the ones rigbinds-dump prints, otherwise
+    // the chosen combo wouldn't match the row in the reference.
     readonly property var rows: [
         ["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"],
         ["grave","1","2","3","4","5","6","7","8","9","0","minus","equal"],
@@ -59,7 +59,7 @@ Item {
         ["TAB","RETURN","space"]
     ]
 
-    // Что показать на клавише: длинные имена не влезают в квадрат.
+    // What to show on a key: long names don't fit in a square.
     function label(key) {
         if (key === "grave") return "`";
         if (key === "minus") return "-";
@@ -79,7 +79,7 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        // ── что меняем ───────────────────────────────────────────────────
+        // ── what we're changing ──────────────────────────────────────────
         Item {
             width: parent.width
             height: 24
@@ -103,7 +103,7 @@ Item {
             }
         }
 
-        // ── модификаторы ─────────────────────────────────────────────────
+        // ── modifiers ────────────────────────────────────────────────────
         Row {
             spacing: 8
 
@@ -148,7 +148,7 @@ Item {
             }
         }
 
-        // ── клавиатура ───────────────────────────────────────────────────
+        // ── keyboard ─────────────────────────────────────────────────────
         Column {
             spacing: 6
 
@@ -171,9 +171,9 @@ Item {
                                  : modelData.length > 2  ? 74 : 44
                             height: 40
                             radius: Tokens.radMedium
-                            // Занятая клавиша не запрещена, а помечена: контракт
-                            // грузится последним и выиграет — но чужое действие
-                            // при этом исчезнет, и знать об этом надо заранее.
+                            // A taken key isn't forbidden, it's marked: the contract
+                            // loads last and will win — but the other action
+                            // disappears with it, and that's worth knowing in advance.
                             color: busy ? Tokens.c.surfaceContainerLow : Tokens.c.surfaceContainer
                             border.width: 1
                             border.color: busy ? Tokens.c.outline : Tokens.c.outlineVariant

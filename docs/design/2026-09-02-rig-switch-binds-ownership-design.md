@@ -1,257 +1,266 @@
-# Дизайн: свитч применяет риг целиком — владение биндами и стадии
+# Design: the switch applies the whole rig — bind ownership and stages
 
-Дата: 2026-09-02
-Статус: реализовано частично, стадия `binds` отключена
+Date: 2026-09-02
+Status: partially implemented, the `binds` stage is disabled
 
-> **Правка по итогам реализации.** Реестр, контракт и стадии написаны и
-> работают. Стадия `binds` в `cmd_switch` **отключена**: снос набора через
-> хендлы `HL.Keybind:remove()` роняет композитор — два SIGSEGV с подписью
-> `CLuaKeybind::push` ← `guardedPCall` ← `eval`. Раздел «Свитч» ниже описывает
-> механику, которая на Hyprland 0.56.2 небезопасна в одной детали: сносить
-> надо через `hl.unbind(комба)`, а не через хендлы. Реестр к этому готов —
-> он хранит строку комбы рядом с хендлом.
+> **Correction after implementation.** The registry, the contract and the
+> stages are written and work. The `binds` stage in `cmd_switch` is
+> **disabled**: tearing a set down through `HL.Keybind:remove()` handles crashes
+> the compositor — two SIGSEGVs with the signature `CLuaKeybind::push` ←
+> `guardedPCall` ← `eval`. The "Switch" section below describes mechanics that
+> are unsafe on Hyprland 0.56.2 in one detail: binds must be removed with
+> `hl.unbind(combo)`, not through handles. The registry is ready for that — it
+> stores the combo string next to the handle.
 >
-> Оттуда же следует, что фраза «каждое снятие в pcall» ниже даёт ложное
-> чувство защиты: `pcall` ловит lua-ошибки, а здесь падает процесс.
+> It also follows that the phrase "every removal in pcall" below gives a false
+> sense of safety: `pcall` catches lua errors, and here the process crashes.
 >
-> И отдельный урок: обе проверки шли на рабочем десктопе, поэтому каждая
-> ошибка стоила сессии. Проверять такое надо в отдельном headless-инстансе
-> Hyprland.
+> And a separate lesson: both checks ran on the working desktop, so every
+> mistake cost a session. This kind of thing has to be tested in a separate
+> headless Hyprland instance.
 >
-> Подробности и путь к починке — `docs/tech-debt.md` п.8.
+> Details and the path to a fix — `docs/tech-debt.md` #8.
 
-Закрывает `docs/tech-debt.md` п.8 (бинды не следуют за ригом) и п.9
-(`CONTESTED` линкует безусловно). Первый содержательный кусок работ по
-хендоффу сессии 2026-09-02 (удалён); порядок кусков —
-E → **B** → C → A → D, см. там же.
+Closes `docs/tech-debt.md` #8 (binds don't follow the rig) and #9 (`CONTESTED`
+links unconditionally). The first substantial piece of work from the
+2026-09-02 session handoff (deleted); the order of pieces is
+E → **B** → C → A → D, see there.
 
-## Проблема
+## Problem
 
-`cmd_switch` в горячей ветке применяет три слоя целевого рига: цвета, анимации,
-правила окон. Биндов среди них нет. После свитча caelestia ↔ end4 без релогина
-ты сидишь в новом риге со старыми клавишами — `dotprofile` про это честно
-печатает, но обещание горячего свитча не выполнено.
+In its hot branch, `cmd_switch` applies three layers of the target rig: colors,
+animations, window rules. Binds aren't among them. After a caelestia ↔ end4
+switch without a relogin you're sitting in the new rig with the old keys —
+`dotprofile` honestly prints that, but the promise of a hot switch isn't kept.
 
-Наивная починка не работает. Замеры на живой сессии (Hyprland 0.56.2,
+The naive fix doesn't work. Measurements on a live session (Hyprland 0.56.2,
 `configProvider: lua`, 2026-09-02):
 
-| Что проверялось | Результат |
+| What was checked | Result |
 | :--- | :--- |
-| `hyprctl eval` делит lua-состояние с конфигом | да — `package.loaded` содержит `hyprland.keybinds`, `hypr-user`, `scheme.current` |
-| глобалы переживают вызовы `eval` | да |
-| `hl` — патчится | да, обычная таблица (`type(hl) == "table"`) |
-| `hl.bind` из `eval` создаёт живой бинд | да, `99 → 100` |
-| хендл `HL.Keybind` умеет сниматься | да, `:remove()` вернул `100 → 99` |
-| `hl.unbind("SUPER + F14")` по строке | да, `100 → 99` |
-| `dofile` риговых `keybinds.lua` из `eval` | да, `ok=true`; `require` резолвится через `package.path` → `~/.config/hypr` |
-| повторный `hl.bind` замещает предыдущий | **нет — стекается**, `99 → 187` |
+| `hyprctl eval` shares the lua state with the config | yes — `package.loaded` contains `hyprland.keybinds`, `hypr-user`, `scheme.current` |
+| globals survive between `eval` calls | yes |
+| `hl` can be patched | yes, a plain table (`type(hl) == "table"`) |
+| `hl.bind` from `eval` creates a live bind | yes, `99 → 100` |
+| an `HL.Keybind` handle can be removed | yes, `:remove()` gave `100 → 99` |
+| `hl.unbind("SUPER + F14")` by string | yes, `100 → 99` |
+| `dofile` of a rig's `keybinds.lua` from `eval` | yes, `ok=true`; `require` resolves via `package.path` → `~/.config/hypr` |
+| a repeated `hl.bind` replaces the previous one | **no — it stacks**, `99 → 187` |
 
-Последняя строка и есть суть: применить бинды целевого рига поверх — значит
-получить два набора одновременно, где чужие комбо продолжают стрелять. Снос
-предыдущего набора обязателен, и это главное требование к решению.
+The last row is the crux: applying the target rig's binds on top means getting
+two sets at once, where the other rig's combos keep firing. Tearing down the
+previous set is mandatory, and that's the main requirement for the solution.
 
-## Отношение к спеке 2026-07-17
+## Relation to the 2026-07-17 spec
 
-`2026-07-17-rig-hotswitch-shared-binds-design.md` утверждает обратное: бинды —
-общий источник, загружаются один раз при старте, **на свитче не трогаются**. Это
-не противоречие, а разделение по слоям, которое та спека сделала наполовину.
+`2026-07-17-rig-hotswitch-shared-binds-design.md` claims the opposite: binds are
+a shared source, loaded once at startup, and **not touched on a switch**. That's
+not a contradiction but a split by layers that the other spec only did halfway.
 
-Её ключевой инсайт верен и сохраняется: контрактные бинды (KEYBINDS.md §2 —
-одна комба во всех ригах, `rigdo` маршрутизирует по `profiles/active`) на свитче
-трогать не надо, они и так дают правильный результат мгновенно.
+Its key insight is right and stays: contract binds (KEYBINDS.md §2 — one combo
+across all rigs, `rigdo` routes by `profiles/active`) don't need touching on a
+switch, they already give the right result instantly.
 
-Не сохраняется её компромисс по разделу C — «уникальные бинды рига загружены при
-старте, в чужом риге тихо не срабатывают, приемлемо». Именно это здесь и
-чинится.
+What doesn't stay is its compromise in section C — "a rig's unique binds are
+loaded at startup and silently don't fire in another rig, acceptable". That's
+exactly what is fixed here.
 
-Плюс её консолидация осталась незавершённой: у caelestia контракт живёт в
-`.config/caelestia/hypr-user.lua`, а `profiles/end4/hypr/custom/keybinds.lua`
-своей же шапкой объявляет себя «портом КРОСС-РИГ КОНТРАКТА» — то есть второй
-копией. Это tech-debt п.1 внутри lua-пары, и без его закрытия «владение» не
-определить: непонятно, контрактный бинд перед нами или риговый.
+Also, its consolidation was left unfinished: in caelestia the contract lives in
+`.config/caelestia/hypr-user.lua`, while `profiles/end4/hypr/custom/keybinds.lua`
+declares itself in its own header a "port of the CROSS-RIG CONTRACT" — that is,
+a second copy. That's tech-debt #1 inside the lua pair, and without closing it
+"ownership" can't be defined: it's unclear whether a bind in front of us is a
+contract bind or a rig bind.
 
-## Решение
+## Solution
 
-Два слоя с разной судьбой на свитче:
+Two layers with different fates on a switch:
 
-- **`shared`** — контракт §2 и общесистемные клавиши (громкость, яркость).
-  Грузится один раз при старте сессии, на свитче не трогается никогда.
-- **`<имя рига>`** — всё уникальное. На свитче старый набор снимается, новый
-  ставится.
+- **`shared`** — the §2 contract and system-wide keys (volume, brightness).
+  Loaded once at session start, never touched on a switch.
+- **`<rig name>`** — everything unique. On a switch the old set is removed and
+  the new one is added.
 
-Чтобы это стало исполнимым, нужен учёт: какой бинд кому принадлежит.
+To make this workable, we need bookkeeping: which bind belongs to whom.
 
-### Реестр владения
+### The ownership registry
 
-Общий модуль `.config/hypr-shared/rigbinds.lua` подключается одной строкой в
-начале `hypr/hyprland.lua` каждого рига и **оборачивает `hl.bind` на всю
-сессию**:
+A shared module, `.config/hypr-shared/rigbinds.lua`, is included with a single
+line at the top of every rig's `hypr/hyprland.lua` and **wraps `hl.bind` for the
+whole session**:
 
 ```lua
-__rig.own(owner, fn)  -- выполнить fn, приписав все созданные ею бинды владельцу
-__rig.drop(owner)     -- :remove() каждому хендлу владельца, очистить список
+__rig.own(owner, fn)  -- run fn, attributing every bind it creates to owner
+__rig.drop(owner)     -- :remove() every handle of owner, clear the list
 ```
 
-Оборачивание на уровне `hl.bind`, а не на уровне файлов, даёт главное: 359 строк
-апстримовых дефолтов `profiles/end4/hypr/hyprland/keybinds.lua` попадают в реестр
-сами, без единой правки в файлах end4. Их владелец — `end4`, значит при свитче
-прочь они снимаются, а не остаются висеть.
+Wrapping at the `hl.bind` level rather than at the file level gives the main
+benefit: the 359 lines of upstream defaults in
+`profiles/end4/hypr/hyprland/keybinds.lua` land in the registry by themselves,
+without a single edit to end4's files. Their owner is `end4`, so when switching
+away they're removed instead of left hanging.
 
-`hl.unbind` оборачивается тоже, и это не симметрии ради.
-`profiles/end4/hypr/custom/keybinds.lua:35-51` снимает 13 конфликтных ii-комбо
-именно им. Без обёртки снятый бинд оставил бы в реестре мёртвый хендл, и
-`drop` позже дёрнул бы `:remove()` по нему. Обёртка вычёркивает хендл из списка
-владельца; сверх того `drop` обязан быть терпим к мёртвым хендлам (`pcall`) —
-единственный сбойный хендл не должен обрывать снос остального набора.
+`hl.unbind` is wrapped too, and not for symmetry's sake.
+`profiles/end4/hypr/custom/keybinds.lua:35-51` removes 13 conflicting ii combos
+with exactly that. Without the wrapper, a removed bind would leave a dead handle
+in the registry, and `drop` would later call `:remove()` on it. The wrapper
+strikes the handle off the owner's list; on top of that, `drop` must tolerate
+dead handles (`pcall`) — a single failing handle must not abort tearing down the
+rest of the set.
 
-Прелюдию ставим первой строкой входа, иначе бинды, созданные до неё, останутся
-без хендлов и станут несносимыми.
+The prelude goes on the first line of the entry point, otherwise binds created
+before it would have no handles and couldn't be removed.
 
-### Свитч
+### The switch
 
 ```lua
 __rig.own("<new>", function() dofile(".../<new>/hypr/hyprland/keybinds.lua") end)
--- и ТОЛЬКО если загрузка прошла:
+-- and ONLY if loading succeeded:
 __rig.drop("<old>")
 ```
 
-Порядок именно такой. Если `dofile` упадёт на середине, старый набор ещё жив, и
-откатывается частично применённый новый; полумёртвой клавиатуры не получается ни
-в одном сценарии. Обратный порядок такую дыру открывает.
+The order is exactly this. If `dofile` fails halfway, the old set is still
+alive and the partially applied new one is rolled back; there's no scenario
+with a half-dead keyboard. The reverse order opens that hole.
 
-Плоский `binds-runtime.lua` на риг — по образцу `animations-runtime.lua` и
-`rules-runtime.lua` — **не заводим**. `dofile` настоящего `keybinds.lua` работает
-(проверено), а `require("variables")` внутри резолвится через `package.path`,
-смотрящий в `~/.config/hypr` — симлинк, уже переставленный стадией `links` на
-целевой риг. Второй источник правды здесь не нужен, и заводить его означало бы
-воспроизвести tech-debt п.1 в новом месте.
+A flat `binds-runtime.lua` per rig — like `animations-runtime.lua` and
+`rules-runtime.lua` — is **not introduced**. `dofile` of the real `keybinds.lua`
+works (checked), and the `require("variables")` inside resolves through
+`package.path`, which points at `~/.config/hypr` — a symlink the `links` stage
+has already moved to the target rig. A second source of truth isn't needed
+here, and adding one would recreate tech-debt #1 in a new place.
 
-Подводный камень: `package.loaded` кеширует `variables`, `hyprland.functions`,
-`scheme.current` от **старого** рига, и `dofile` подтянет чужие значения.
-Поэтому `__rig.drop` обязан заодно вычистить `package.loaded` от всего, что не
-lua-stdlib (`_G`, `coroutine`, `debug`, `io`, `math`, `os`, `package`, `string`,
-`table`, `utf8`).
+The catch: `package.loaded` caches `variables`, `hyprland.functions`,
+`scheme.current` from the **old** rig, and `dofile` would pull in the wrong
+values. So `__rig.drop` must also clear `package.loaded` of everything that
+isn't the lua stdlib (`_G`, `coroutine`, `debug`, `io`, `math`, `os`, `package`,
+`string`, `table`, `utf8`).
 
-### Стадии свитча
+### Switch stages
 
-Горячая ветка `cmd_switch` сейчас делает семь вещей вперемешку, три из них через
-`apply_*`, каждое best-effort с `|| true` — провал стадии невидим. Сводим в один
-явный упорядоченный список, который становится единственным ответом на вопрос
-«что значит переключить риг»:
+The hot branch of `cmd_switch` currently does seven things in no clear order,
+three of them through `apply_*`, each best-effort with `|| true` — a failing
+stage is invisible. We bring them into one explicit ordered list that becomes
+the single answer to "what does switching a rig mean":
 
-| # | Стадия | Делает |
+| # | Stage | Does |
 | :-- | :--- | :--- |
-| 1 | `links` | `ensure_links`; `CONTESTED` **по наличию** (п.9), `OPTIONAL_LINKS` как сейчас |
-| 2 | `binds` | реестр выше |
+| 1 | `links` | `ensure_links`; `CONTESTED` **by presence** (#9), `OPTIONAL_LINKS` as now |
+| 2 | `binds` | the registry above |
 | 3 | `colors` | `apply_rig_colors` |
 | 4 | `animations` | `dofile animations-runtime.lua` |
 | 5 | `rules` | `dofile rules-runtime.lua` |
-| 6 | `daemons` | `session.sh stop` старого → `start` нового |
+| 6 | `daemons` | old rig's `session.sh stop` → new rig's `start` |
 | 7 | `state` | `profiles/active`, `.last-lua` |
 
-Порядок не произвольный. `links` первой — через `~/.config/*` читает всё
-остальное, включая `package.path`, по которому стадия `binds` резолвит `require`.
-`colors` **до** `daemons`, чтобы шелл нового рига стартовал уже на своей схеме, а
-не перекрашивался на глазах; сюда же сядет кусок C. `daemons` предпоследней как
-самая медленная.
+The order isn't arbitrary. `links` comes first — everything else reads through
+`~/.config/*`, including the `package.path` the `binds` stage uses to resolve
+`require`. `colors` comes **before** `daemons` so the new rig's shell starts
+with its own scheme instead of recoloring in front of you; piece C will plug in
+here too. `daemons` is second to last as the slowest.
 
-Каждая стадия печатает в stdout `stage <имя> ok|fail`. Две причины: провалы
-перестают быть немыми, и у куска D появляется честный источник для анимации
-«риг собирается по частям» — оверлей читает реальные стадии вместо слепых
-таймеров (`shell.qml` сейчас отсчитывает `holdTimer` 2000 мс и `capTimer`
-2500 мс).
+Every stage prints `stage <name> ok|fail` to stdout. Two reasons: failures stop
+being silent, and piece D gets an honest source for the "the rig assembles
+piece by piece" animation — the overlay reads real stages instead of blind
+timers (`shell.qml` currently counts down a `holdTimer` of 2000 ms and a
+`capTimer` of 2500 ms).
 
-### `CONTESTED` по наличию (п.9)
+### `CONTESTED` by presence (#9)
 
-У `CONTESTED` и `OPTIONAL_LINKS` разный смысл отсутствия каталога. Для
-опционального это норма. Для обязательного — нарушение контракта рига, которое
-сейчас молча превращается в битый симлинк и потерю темы: так у end4 пропала
-GTK4-тема целиком, потому что каталога `gtk-4.0` не было, а его matugen рендерил
-туда `gtk.css` (починено `ba3d349` точечно, структурно — нет).
+A missing directory means different things for `CONTESTED` and
+`OPTIONAL_LINKS`. For an optional one it's normal. For a required one it's a
+breach of the rig contract, which today silently turns into a broken symlink and
+a lost theme: that's how end4 lost its GTK4 theme entirely, because there was no
+`gtk-4.0` directory while its matugen rendered `gtk.css` into it (fixed in
+`ba3d349` locally, not structurally).
 
-Линкуем по наличию; отсутствие обязательного каталога — громкая ошибка стадии
-`links`, не молчание.
+We link by presence; a missing required directory is a loud error of the
+`links` stage, not silence.
 
-## Проверка
+## Verification
 
-Домен выглядит непроверяемым («нужна живая сессия»), но это верно только для
-приёмки.
+The domain looks untestable ("needs a live session"), but that's only true for
+acceptance.
 
-**Юнит.** `hl` — обычная таблица, значит в харнессе на `luajit` её подменяет
-стаб. Загружаем `rigbinds.lua` и настоящие `keybinds.lua` каждого рига, и
-проверяем учёт:
+**Unit.** `hl` is a plain table, so in a `luajit` harness a stub replaces it. We
+load `rigbinds.lua` and each rig's real `keybinds.lua` and check the
+bookkeeping:
 
-- сколько биндов у какого владельца после загрузки;
-- `drop(owner)` возвращает счётчик владельца в ноль;
-- `shared` переживает любой `drop`;
-- упавший на середине `dofile` не оставляет полуприменённый набор;
-- `drop` вычищает `package.loaded` до stdlib.
+- how many binds each owner has after loading;
+- `drop(owner)` brings the owner's count back to zero;
+- `shared` survives any `drop`;
+- a `dofile` that fails halfway doesn't leave a half-applied set;
+- `drop` clears `package.loaded` down to the stdlib.
 
-Без Hyprland, гоняется как обычный тест. Ловит ровно те регрессии, которые иначе
-обнаруживаются клавиатурой.
+No Hyprland, runs like a normal test. It catches exactly the regressions that
+would otherwise be found with the keyboard.
 
-**Контракт ригов.** `dotprofile doctor`: у каждого рига есть все каталоги
-`CONTESTED`; после свитча в `~/.config` нет битых симлинков. Это тот самый тест,
-которого просит п.9.
+**Rig contract.** `dotprofile doctor`: every rig has all `CONTESTED`
+directories; after a switch there are no broken symlinks in `~/.config`. This is
+the very test #9 asks for.
 
-**Живая приёмка.** Цикл `caelestia → end4 → caelestia`, после него
-`hyprctl binds -j | jq length` возвращается к базовым 99, а не растёт. Зонд
-показал, что без сноса набор стекается до 187 — этот же счётчик ловит регрессию.
+**Live acceptance.** The cycle `caelestia → end4 → caelestia`, after which
+`hyprctl binds -j | jq length` returns to the baseline 99 instead of growing.
+The probe showed that without teardown the set stacks up to 187 — the same
+counter catches the regression.
 
-Точечная проверка формулируется по **команде**, а не по наличию клавиши:
-`SUPER+O` занят в обоих ригах разным (caelestia — `caelestia resizer pip`; end4 —
-`quickshell:regionSearch`), так что «клавиша исчезла» здесь неверный критерий.
-После свитча в end4 `hyprctl binds` не должен содержать ни одного диспатча вида
-`caelestia …`, и симметрично обратно — ни одного `quickshell:*`.
+The spot check is phrased by **command**, not by the presence of a key:
+`SUPER+O` is taken in both rigs by different things (caelestia —
+`caelestia resizer pip`; end4 — `quickshell:regionSearch`), so "the key
+disappeared" is the wrong criterion here. After switching to end4,
+`hyprctl binds` must not contain a single dispatch like `caelestia …`, and
+symmetrically back — not a single `quickshell:*`.
 
-### Побочная находка: у end4 `SUPER+O` двойной
+### Side finding: end4 has `SUPER+O` twice
 
-`SUPER+O` не входит в список unbind'ов `custom/keybinds.lua:35-51`, при этом
-вешается дважды: `hyprland/keybinds.lua:29` (ii, `sidebarLeftToggle`) и
-`custom/keybinds.lua:187` (наш, `regionSearch`). Шапка custom-файла допускала,
-что ре-бинд замещает; замер выше показал, что он **стекается**, значит в сессии
-end4 срабатывают оба действия. Вживую не наблюдалось — для этого нужен свитч в
-end4; предсказание следует из подтверждённого стекания.
+`SUPER+O` isn't in the unbind list in `custom/keybinds.lua:35-51`, yet it's bound
+twice: `hyprland/keybinds.lua:29` (ii, `sidebarLeftToggle`) and
+`custom/keybinds.lua:187` (ours, `regionSearch`). The custom file's header
+assumed a rebind replaces; the measurement above showed it **stacks**, so in an
+end4 session both actions fire. Not observed live — that needs a switch into
+end4; the prediction follows from the confirmed stacking.
 
-Чинится добавлением `SUPER + O` в тот же список unbind'ов. К механике реестра
-отношения не имеет, но найдено ею и правится попутно — заодно это готовый
-случай для юнит-теста «в наборе рига нет двух хендлов на одну комбу».
+Fixed by adding `SUPER + O` to the same unbind list. It has nothing to do with
+the registry mechanics, but it was found through it and gets fixed along the
+way — and it's a ready-made case for the unit test "no two handles on one combo
+in a rig's set".
 
-## Изменения по файлам
+## Changes by file
 
-| Файл | Что |
+| File | What |
 | :--- | :--- |
-| `.config/hypr-shared/rigbinds.lua` | новый — реестр `__rig.own/drop` |
-| `.config/hypr-shared/contract-binds.lua` | новый — контракт §2 + громкость/яркость, владелец `shared` |
-| `profiles/caelestia/hypr/hyprland.lua` | прелюдия первой строкой |
-| `profiles/end4/hypr/hyprland.lua` | прелюдия первой строкой |
-| `.config/caelestia/hypr-user.lua` | `require` общего контракта вместо своей копии |
-| `profiles/end4/hypr/custom/keybinds.lua` | убрать ручной порт контракта, оставить end4-уникальное |
-| `bin/dotprofile` | стадии, `apply_rig_binds`, `CONTESTED` по наличию, `doctor` |
-| тесты | харнесс со стабом `hl` |
+| `.config/hypr-shared/rigbinds.lua` | new — the `__rig.own/drop` registry |
+| `.config/hypr-shared/contract-binds.lua` | new — §2 contract + volume/brightness, owner `shared` |
+| `profiles/caelestia/hypr/hyprland.lua` | prelude on the first line |
+| `profiles/end4/hypr/hyprland.lua` | prelude on the first line |
+| `.config/caelestia/hypr-user.lua` | `require` of the shared contract instead of its own copy |
+| `profiles/end4/hypr/custom/keybinds.lua` | remove the manual contract port, keep what's unique to end4 |
+| `bin/dotprofile` | stages, `apply_rig_binds`, `CONTESTED` by presence, `doctor` |
+| tests | a harness with an `hl` stub |
 
-## Что НЕ входит
+## Out of scope
 
-- Пересмотр того, **какими должны быть** бинды —
-  `2026-07-18-unified-keybinds-variants.md`, раздел «Открытое» не закрыт. Здесь
-  только про то, что текущие не следуют за ригом. Чинится независимо.
-- Цветовой пайплайн (кусок C): шаренные выходы matugen, per-rig состояние
-  обоев, форс-релоад GTK/Qt.
-- Миграция ilyamiro → serpantinum (кусок A). До неё свитч в ilyamiro остаётся
-  кросс-движковым релогином, и стадия `binds` в нём не исполняется вообще —
-  релогин и так даёт чистый набор.
-- Редизайн оверлея (кусок D). Здесь только контракт `stage <имя> ok|fail`,
-  которым D будет питаться.
-- SDDM-записи (кусок E) — отдельная и независимая мелочь.
+- Revisiting **what the binds should be** —
+  `2026-07-18-unified-keybinds-variants.md`, whose "Open" section isn't closed.
+  This is only about the current ones not following the rig. Fixed
+  independently.
+- The color pipeline (piece C): shared matugen outputs, per-rig wallpaper
+  state, forced GTK/Qt reloads.
+- The ilyamiro → serpantinum migration (piece A). Until then, switching to
+  ilyamiro stays a cross-engine relogin, and the `binds` stage doesn't run there
+  at all — the relogin gives a clean set anyway.
+- The overlay redesign (piece D). Only the `stage <name> ok|fail` contract that
+  D will feed on is here.
+- SDDM entries (piece E) — a separate, independent small thing.
 
-## Риски
+## Risks
 
-- **Прелюдия должна быть первой.** Любой бинд, созданный до неё, несносим.
-  Ловится юнит-тестом на счётчик владельцев: сумма по владельцам обязана
-  сходиться с общим числом биндов.
-- **Апстрим end4 меняет `hyprland.lua`.** Прелюдия — наша строка в его файле,
-  порт с апстрима (кусок 3 хендоффа) её затрёт. Отмечено в `NOTES-install.md`
-  рига.
-- **`__rig.own` не реентрантна.** Вложенный вызов (риговый файл, требующий
-  общий, который сам биндит) припишет бинды не тому владельцу. Явно запрещаем:
-  контракт грузится своим вызовом на верхнем уровне.
+- **The prelude must come first.** Any bind created before it can't be removed.
+  Caught by a unit test on owner counts: the sum over owners must equal the
+  total number of binds.
+- **end4 upstream changes `hyprland.lua`.** The prelude is our line in their
+  file, and a port from upstream (piece 3 of the handoff) would wipe it. Noted
+  in the rig's `NOTES-install.md`.
+- **`__rig.own` isn't reentrant.** A nested call (a rig file requiring a shared
+  one that binds itself) would attribute binds to the wrong owner. Explicitly
+  forbidden: the contract loads with its own call at the top level.

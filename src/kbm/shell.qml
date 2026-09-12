@@ -2,26 +2,27 @@ import Quickshell
 import Quickshell.Wayland
 import QtQuick
 
-// kbm — справочник биндов по всем ригам.
+// kbm — the keybinds reference across all rigs.
 //
-// Отдельная поверхность, а не экран внутри свитчера: у свитчера модель «нажал,
-// держишь, отпустил», здесь нужен фокус клавиатуры и поиск. Склейка двух окон в
-// одном файле раздула бы shell.qml свитчера, который и так 21 КБ.
+// A separate surface rather than a screen inside the switcher: the switcher's
+// model is "press, hold, release", while this one needs keyboard focus and
+// search. Gluing two windows into one file would bloat the switcher's shell.qml,
+// which is already 21 KB.
 //
-// Язык оформления берётся у свитчера целиком — токены, кривые, длительности.
-// Два окна одного проекта не должны выглядеть как два проекта.
+// The design language is taken from the switcher wholesale — tokens, curves,
+// durations. Two windows of one project shouldn't look like two projects.
 //
-// Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+// Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 ShellRoot {
     id: root
 
     property string query: ""
     property bool onlyDivergent: false
     property int selected: 0
-    // Пусто — список; иначе перебиндиваем это действие клавиатурой.
+    // Empty — the list; otherwise we're rebinding this action from the keyboard.
     property string picking: ""
 
-    // Занятые комбы для картинки клавиатуры: нормализованная комба -> строка.
+    // Taken combos for the keyboard picture: normalized combo -> row.
     readonly property var takenByCombo: {
         const out = ({});
         for (const r of Binds.rows) out[r.keys] = r;
@@ -43,8 +44,8 @@ ShellRoot {
         const q = root.query.toLowerCase();
         if (bind.keys.toLowerCase().includes(q))
             return true;
-        // Ищем и по тексту действия: «что делает эта комба» спрашивают чаще,
-        // чем «какая комба у этого действия».
+        // Search the action text too: "what does this combo do" is asked more often
+        // than "which combo does this action have".
         for (const name of root.rigNames) {
             const b = bind.per[name];
             if (!b) continue;
@@ -60,16 +61,16 @@ ShellRoot {
         color: "transparent"
 
         anchors { top: true; bottom: true; left: true; right: true }
-        // Залипающее окно с фокусом: без него ввод уходит в окно под нами и
-        // поиск не работает.
+        // A sticky window with focus: without it typing goes to the window below
+        // and search doesn't work.
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-        // Клик мимо панели закрывает — но БЕЗ затемнения экрана.
+        // A click outside the panel closes it — but WITHOUT dimming the screen.
         //
-        // Серая заливка поверх всего читалась как «прилетело что-то чужое»:
-        // окно справочника перекрывало рабочий стол, вместо того чтобы лечь
-        // на него. Прозрачная область даёт то же поведение мыши без этого.
+        // A gray fill over everything read as "something foreign showed up": the
+        // reference window covered the desktop instead of lying on top of it. A
+        // transparent area gives the same mouse behavior without that.
         MouseArea {
             anchors.fill: parent
             onClicked: Qt.quit()
@@ -85,15 +86,15 @@ ShellRoot {
             border.color: Tokens.c.outlineVariant
             border.width: 1
 
-            // Панель гасит клики: без этого клик по её пустому месту
-            // проваливался на подложку и закрывал окно.
+            // The panel swallows clicks: without this, a click on its empty space
+            // fell through to the backdrop and closed the window.
             MouseArea {
                 anchors.fill: parent
                 onClicked: search.forceActiveFocus()
             }
 
-            // Панель проявляется на месте, без наезда сверху: движение по
-            // вертикали и было тем, что читалось как «прилетело».
+            // The panel fades in where it is, without sliding down from above:
+            // vertical movement was exactly what read as "something showed up".
             opacity: 0
             Component.onCompleted: opacity = 1
             Behavior on opacity {
@@ -109,7 +110,7 @@ ShellRoot {
                 anchors.margins: 22
                 spacing: 14
 
-                // ── шапка ────────────────────────────────────────────────
+                // ── header ───────────────────────────────────────────────
                 Item {
                     width: parent.width
                     height: 26
@@ -133,8 +134,8 @@ ShellRoot {
                         font.pixelSize: 12
                     }
 
-                    // Счётчик — он же переключатель фильтра: цифра, ради
-                    // которой открывают окно, и есть кнопка к ней.
+                    // The counter doubles as the filter toggle: the number you open
+                    // the window for is also the button that acts on it.
                     Rectangle {
                         id: filterChip
                         anchors.right: parent.right
@@ -169,7 +170,7 @@ ShellRoot {
                     }
                 }
 
-                // ── поиск ────────────────────────────────────────────────
+                // ── search ───────────────────────────────────────────────
                 Rectangle {
                     width: parent.width
                     height: 38
@@ -190,12 +191,12 @@ ShellRoot {
                         selectionColor: Tokens.c.primary
                         font.pixelSize: 14
                         focus: true
-                        // Новый запрос — новый список: держать выделение на
-                        // прежнем номере значит выделять случайную строку.
+                        // A new query means a new list: keeping the selection on the
+                        // old number would mean selecting a random row.
                         onTextChanged: { root.query = text; root.selected = 0; }
 
-                        // Захват комбы перехватывает ВСЁ, включая Esc и
-                        // стрелки: иначе перебиндить на них было бы нельзя.
+                        // Combo capture intercepts EVERYTHING, Esc and arrows
+                        // included: otherwise you couldn't rebind onto them.
                         Keys.onPressed: event => {
                             if (root.picking !== "" && event.key === Qt.Key_Escape) {
                                 root.picking = "";
@@ -207,8 +208,8 @@ ShellRoot {
                                 Qt.quit();
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Tab) {
-                                // Фильтр под рукой: тянуться мышью к чипу
-                                // посреди набора — всё равно что не иметь его.
+                                // The filter at hand: reaching for the chip with the
+                                // mouse mid-typing is as good as not having it.
                                 root.onlyDivergent = !root.onlyDivergent;
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Down) {
@@ -240,7 +241,7 @@ ShellRoot {
                     }
                 }
 
-                // ── список ───────────────────────────────────────────────
+                // ── list ─────────────────────────────────────────────────
                 KeyPicker {
                     width: parent.width
                     height: parent.height - 106
@@ -271,13 +272,14 @@ ShellRoot {
                         width: list.width
                         selected: index === root.selected
 
-                        // Клик = выбрать строку и сразу ждать новую комбу.
-                        // Отдельный шаг «сначала выдели, потом жми Enter» на
-                        // мыши лишний: ткнул — значит эту и меняю.
-                        // Клик открывает клавиатуру выбора. Не захват нажатия:
-                        // тот требовал, чтобы фокус в нужный момент был ровно
-                        // там, где его слушают, и молча не срабатывал, когда
-                        // это было не так.
+                        // A click = select the row and wait for a new combo right
+                        // away. A separate "first select, then press Enter" step is
+                        // redundant with a mouse: you clicked it, so it's the one
+                        // you're changing.
+                        // The click opens the picker keyboard. Not a key capture:
+                        // that required focus to be exactly where it was listened
+                        // for at the right moment, and silently did nothing when it
+                        // wasn't.
                         onPicked: {
                             root.selected = index;
                             if (bind.rebindable)
@@ -285,8 +287,8 @@ ShellRoot {
                         }
                     }
 
-                    // Пустой результат — состояние, а не пустота: иначе не
-                    // отличить «ничего не нашлось» от «данные не приехали».
+                    // An empty result is a state, not emptiness: otherwise there's no
+                    // telling "nothing found" from "the data never arrived".
                     Text {
                         anchors.centerIn: parent
                         visible: list.count === 0
@@ -298,8 +300,9 @@ ShellRoot {
                 }
             }
 
-            // Итог правки — внизу панели, а не уведомлением: отказ («комба
-            // занята») относится к тому, что на экране, и читать его надо здесь.
+            // The result of an edit goes at the bottom of the panel rather than into
+            // a notification: a refusal ("combo taken") is about what's on screen,
+            // and that's where it should be read.
             Text {
                 anchors.left: parent.left
                 anchors.right: parent.right
