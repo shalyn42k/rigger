@@ -18,10 +18,10 @@ ShellRoot {
     // needs is occupied, nothing is changed at all. The layer stages only do
     // something when the rig has that layer, and reload is what actually swaps the
     // rig — Hyprland re-reads rigger's entry point, which loads the new one.
-    readonly property var stageOrder: ["preflight", "links", "settings", "animations", "rules", "reload", "daemons", "hooks"]
+    readonly property var stageOrder: ["preflight", "links", "settings", "animations", "rules", "reload", "theme", "daemons", "hooks"]
     property var stageState: ({
         preflight: "pending", links: "pending", settings: "pending", animations: "pending",
-        rules: "pending", reload: "pending", daemons: "pending", hooks: "pending"
+        rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
     property bool switchDone: false
@@ -60,7 +60,7 @@ ShellRoot {
         root.direction = root.computeDirection(root.fromName, root.target);
         root.stageState = {
             preflight: "pending", links: "pending", settings: "pending", animations: "pending",
-            rules: "pending", reload: "pending", daemons: "pending", hooks: "pending"
+            rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
         };
         root.anyFailed = false;
         root.switchDone = false;

@@ -108,6 +108,45 @@ apply_daemons() {
     return 0
 }
 
+# The rig's own theming step, and then the refreshes that belong to nobody.
+#
+# A rig paints the apps it ships: it knows where its wallpaper is, which generator
+# renders its colors and which files those colors go into. That knowledge belongs
+# with the rig, so whoever takes the rig gets the theme with it — rigger only runs
+# the step. theme/apply is looked up like every other rig file, rigger's side
+# first, so a rig you don't own can be given one without touching it.
+apply_theme() {
+    local name="$1" script rc=0
+    if script="$(rig_file "$name" theme/apply)" && [[ -x "$script" ]]; then
+        "$script" || rc=1
+    fi
+    refresh_running_apps
+    return $rc
+}
+
+# What swapping config files doesn't reach: programs that read their config once,
+# at startup, and otherwise keep the previous rig's look until they're restarted.
+#
+# Only the standard, rig-agnostic nudges live here. Everything else is the rig's
+# theme/apply or the user's hook — rigger has no business knowing about anyone's
+# applications.
+refresh_running_apps() {
+    # GTK3/4 re-parse the cascade when the theme name changes: set it away and back.
+    if command -v gsettings >/dev/null; then
+        local theme
+        theme="$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null | tr -d "'")"
+        if [[ -n "$theme" ]]; then
+            gsettings set org.gnome.desktop.interface gtk-theme "" 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface gtk-theme "$theme" 2>/dev/null || true
+        fi
+    fi
+    # kitty re-reads its config on SIGUSR1.
+    if command -v pkill >/dev/null; then
+        pkill -SIGUSR1 -x kitty 2>/dev/null || true
+    fi
+    return 0
+}
+
 # The user's own hook: everything that belongs to a person rather than to rigger —
 # themes for apps rigger knows nothing about, a banner, a wallpaper pipeline.
 run_hook() {
@@ -164,6 +203,7 @@ cmd_switch() {
     stage animations apply_chunk "$name" animations-runtime.lua
     stage rules      apply_chunk "$name" rules-runtime.lua
     stage reload     apply_reload
+    stage theme      apply_theme "$name"
     stage daemons    apply_daemons "$old" "$name"
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
@@ -191,6 +231,7 @@ cmd_login() {
     if script="$(rig_file "$name" session.sh)" && [[ -x "$script" ]]; then
         "$script" start || true
     fi
+    apply_theme "$name" || true
     path="$(rigs_path "$name" || true)"
     run_hook "$name" "$path" || true
 }
@@ -274,6 +315,9 @@ cmd_doctor() {
         printf '%-16s   config: %s\n' "" "$hypr"
         printf '%-16s   links:  %s\n' "" "$(rigs_links "$name" | tr '\n' ' ')"
         rig_file "$name" actions >/dev/null || printf '%-16s   no actions/ — contract combos will have nothing to run\n' ""
+        if ! rig_file "$name" theme/apply >/dev/null && [[ -d "$path/matugen" ]]; then
+            printf '%-16s   ships matugen but has no theme/apply — its colors are never re-rendered on a switch\n' ""
+        fi
     done < <(rigs_names)
 
     if (( ! found )); then

@@ -84,6 +84,19 @@ cat > "$TMP/bin/notify-send" <<'EOF'
 echo "notify-send $*" >> "$STUB_LOG"
 EOF
 
+cat > "$TMP/bin/gsettings" <<'EOF'
+#!/usr/bin/env bash
+echo "gsettings $*" >> "$STUB_LOG"
+[[ "$1" == get ]] && echo "'Adwaita-dark'"
+exit 0
+EOF
+
+cat > "$TMP/bin/pkill" <<'EOF'
+#!/usr/bin/env bash
+echo "pkill $*" >> "$STUB_LOG"
+exit 0
+EOF
+
 chmod +x "$TMP/bin"/*
 export PATH="$TMP/bin:$PATH"
 
@@ -153,6 +166,59 @@ grep -q "^stage hooks ok$" <<<"$out" \
 [[ "$(cat "$TMP/hook-ran" 2>/dev/null)" == "alpha $RIGS/alpha" ]] \
     && ok "hook: it gets the rig's name and path" \
     || bad "hook: got '$(cat "$TMP/hook-ran" 2>/dev/null)'"
+
+# ── theming ────────────────────────────────────────────────────────────────
+#
+# A rig knows how to paint the apps it ships: theme/apply is its own step, and it
+# lives with the rig so anyone who takes that rig gets it. Rigger only runs it,
+# and then does the two refreshes that need no knowledge of anything — the GTK
+# cascade and kitty, which read their config once at startup and otherwise keep
+# the previous rig's look until they are restarted.
+mkdir -p "$CFG/rigger/rigs/alpha/theme"
+cat > "$CFG/rigger/rigs/alpha/theme/apply" <<EOF
+#!/usr/bin/env bash
+echo ran > "$TMP/theme-ran"
+EOF
+chmod +x "$CFG/rigger/rigs/alpha/theme/apply"
+
+rm -f "$TMP/theme-ran"; : > "$TMP/log"
+out="$(run switch alpha)"
+
+grep -q "^stage theme ok$" <<<"$out" \
+    && ok "theme: the stage is reported" \
+    || bad "theme: no 'stage theme ok': $(tr '\n' '|' <<<"$out")"
+[[ -f "$TMP/theme-ran" ]] \
+    && ok "theme: the rig's own theme/apply was run" \
+    || bad "theme: theme/apply never ran"
+grep -q "gsettings set org.gnome.desktop.interface gtk-theme" "$TMP/log" \
+    && ok "theme: the GTK cascade is nudged for running apps" \
+    || bad "theme: nothing nudged GTK: $(cat "$TMP/log")"
+grep -q "pkill .*SIGUSR1.* kitty" "$TMP/log" \
+    && ok "theme: kitty is told to re-read its config" \
+    || bad "theme: kitty wasn't signalled"
+
+# A rig without the file is the normal case, not a failure.
+: > "$TMP/log"
+out="$(run switch beta)"
+grep -q "^stage theme ok$" <<<"$out" \
+    && ok "theme: a rig without theme/apply still passes the stage" \
+    || bad "theme: a rig with no theme step failed the stage"
+
+# A theme step that fails is worth seeing, and must not take the switch with it.
+cat > "$CFG/rigger/rigs/alpha/theme/apply" <<'EOF'
+#!/usr/bin/env bash
+echo "matugen: no wallpaper" >&2
+exit 1
+EOF
+chmod +x "$CFG/rigger/rigs/alpha/theme/apply"
+out="$(run switch alpha)"
+grep -q "^stage theme fail$" <<<"$out" \
+    && ok "theme: a failing theme step is reported as a failed stage" \
+    || bad "theme: a failing theme/apply passed silently: $(tr '\n' '|' <<<"$out")"
+grep -q "^active: alpha$" <<<"$out" \
+    && ok "theme: and the switch still finishes" \
+    || bad "theme: a failing theme step took the switch down: $(tr '\n' '|' <<<"$out")"
+rm -rf "$CFG/rigger/rigs/alpha/theme"
 
 # ── preflight refuses, and nothing changes ─────────────────────────────────
 rm -rf "$CFG/fish" "$CFG/fish.pre-rig"

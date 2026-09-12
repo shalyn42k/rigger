@@ -76,6 +76,39 @@ has one. The same key then opens each rig's own launcher, because the rig is
 picked at the moment of the press. `rigger settings` shows every rig's binds side
 by side, so you can see where two rigs disagree.
 
+## Theming
+
+Switching a rig swaps its config files, but a program that reads its config once —
+at startup — keeps the previous look until something tells it otherwise. Rigger
+handles that in three layers, and only the middle one is its own business.
+
+**The rig paints what it ships.** If a rig has `theme/apply` (executable), rigger
+runs it on every switch and at login. That is where a rig regenerates its colors
+from its wallpaper and writes them wherever they belong:
+
+```bash
+#!/usr/bin/env bash
+# <rig>/theme/apply
+here="$(dirname "$(readlink -f "$0")")"
+wallpaper="$("$here/wallpaper")"
+[ -f "$wallpaper" ] && matugen --config "$here/../matugen/config.toml" image "$wallpaper"
+```
+
+The knowledge lives with the rig, so anyone who takes that rig gets its theming
+too. For a rig you don't own, the same file can go in
+`~/.config/rigger/rigs/<name>/theme/apply` — rigger looks there first, and the rig
+stays untouched.
+
+**Rigger refreshes what is standard.** After that step it re-parses the GTK
+cascade (so running GTK apps pick up the new theme) and signals kitty to re-read
+its config. Both are skipped when the tool isn't there. Apps that watch their own
+files — Vesktop, Obsidian and friends — need nothing.
+
+**Your hook does the rest.** `~/.config/rigger/hooks/post-switch <name> <path>`
+runs after every switch, for anything that belongs to you rather than to a rig.
+
+Qt applications don't re-read their theme while running; those change on restart.
+
 ## Where it is
 
 Working, on its author's machine, with two rigs. The pieces below are done and
