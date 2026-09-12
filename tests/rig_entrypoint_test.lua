@@ -1,20 +1,20 @@
--- Загрузка ПОЛНОЙ точки входа рига (hypr/hyprland.lua) под стабом `hl`.
+-- Loading a rig's FULL entry point (hypr/hyprland.lua) under the `hl` stub.
 --
--- Спека: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
+-- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 --
--- rig_keybinds_test грузит только набор биндов. Здесь — весь конфиг рига целиком,
--- как это делает Hyprland при старте сессии: прелюдия, все require, оверрайды,
--- контракт последним. Смысл теста в одном: **не залогиниться в сломанный риг**.
--- Ошибка в точке входа (опечатка в package.path, отсутствующий модуль, лишний
--- require) вылезает иначе только на живом релогине, и цена ей — чёрный экран.
+-- rig_keybinds_test loads only the bind set. Here it's the rig's whole config, the
+-- way Hyprland does it at session start: the prelude, every require, the overrides,
+-- the contract last. The point of this test is one thing: **don't log into a broken
+-- rig**. An error in the entry point (a typo in package.path, a missing module, a
+-- stray require) otherwise only shows up on a live relogin, and it costs a black screen.
 --
--- Сессия 2026-09-02 закончилась двумя падениями композитора именно потому, что
--- проверки шли на живом десктопе. Этот файл — попытка перенести всё, что можно,
--- на стол.
+-- The 2026-09-02 session ended with two compositor crashes precisely because the
+-- checks ran on a live desktop. This file is an attempt to move everything that can
+-- be moved onto the desk.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local hl_stub = require("hl_stub")
--- Путь рига спрашиваем у реестра: риги живут отдельно от проекта, и
--- REPO .. "profiles/" искал бы их внутри него.
+-- The rig's path comes from the registry: rigs live outside the project, and
+-- REPO .. "profiles/" would look for them inside it.
 local rigs = require("rigs")
 
 
@@ -32,16 +32,16 @@ end
 
 local REPO = "../"
 
--- Все риги теперь на lua-провайдере: hyprlang-ветка ушла вместе с ilyamiro.
+-- Every rig is on the lua provider now: the hyprlang branch left with ilyamiro.
 local ENTRYPOINTS = {
     caelestia   = "/hypr/hyprland.lua",
     serpantinum = "/hypr/hyprland.lua",
 }
 
--- Точка входа резолвит require через ~/.config/hypr — симлинк на АКТИВНЫЙ риг.
--- В тесте активный риг может быть любым, поэтому подставляем каталог самого
--- проверяемого рига: так тест видит то же, что увидел бы Hyprland после того,
--- как ensure_links переставил симлинки на этот риг.
+-- The entry point resolves require through ~/.config/hypr — a symlink to the
+-- ACTIVE rig. In a test the active rig can be anything, so we point it at the
+-- directory of the rig being checked: that way the test sees what Hyprland would
+-- see after ensure_links moved the symlinks to this rig.
 local function load_entrypoint(rig, entry)
     local hl, live, config = hl_stub.new()
     _G.hl = hl
@@ -66,8 +66,8 @@ local function load_entrypoint(rig, entry)
     local ok, err = pcall(dofile, rigs.path(rig) .. entry)
 
     package.path = saved_path
-    -- Точки входа ригов делают require своих модулей; без сброса второй риг
-    -- получил бы модули первого из кеша.
+    -- Rig entry points require their own modules; without a reset the second rig
+    -- would get the first rig's modules from the cache.
     for k in pairs(package.loaded) do
         if saved_loaded[k] == nil then package.loaded[k] = nil end
     end
@@ -81,65 +81,68 @@ for rig, entry in pairs(ENTRYPOINTS) do
         if not ok then error(tostring(err), 2) end
     end)
 
-    -- Прелюдия обязана стоять ПЕРВОЙ строкой: бинд, созданный до неё, не попадёт
-    -- в реестр, и снести его на свитче будет нечем. Проверяем арифметикой —
-    -- сумма по владельцам должна сойтись с числом живых биндов.
-    it(rig .. ": every bind is owned (prelude really is first)", function()
+    -- Every bind has an owner, so a switch can tell the rig's set from the
+    -- contract's. A rig doesn't have to do anything for that — rigger's entry point
+    -- brings the registry up before loading it — but these two rigs still carry the
+    -- prelude themselves, and loading it twice must not split ownership between two
+    -- registries. The arithmetic catches that: the sum over owners has to match the
+    -- number of live binds.
+    it(rig .. ": every bind is owned", function()
         local ok, err, live, reg = load_entrypoint(rig, entry)
         if not ok then error(tostring(err), 2) end
-        if not reg then error("__rig не поднялся — прелюдия не отработала", 2) end
+        if not reg then error("__rig never came up — the registry didn't load", 2) end
 
         local owned = reg.count("shared") + reg.count(rig)
         if owned ~= #live then
-            error(("владельцы держат %d биндов, живых %d — %d ушли мимо реестра")
+            error(("owners hold %d binds, %d are live — %d went past the registry")
                 :format(owned, #live, #live - owned), 2)
         end
     end)
 
-    -- Контракт грузится последним и переживает свитч. Если он пуст, значит
-    -- точка входа его не подключила — свитчер SUPER+SHIFT+D не появится.
+    -- The contract loads last and survives a switch. If it's empty, the entry point
+    -- didn't include it — and the SUPER+SHIFT+D switcher won't appear.
     it(rig .. ": contract set is loaded and non-empty", function()
         local ok, err, _, reg = load_entrypoint(rig, entry)
         if not ok then error(tostring(err), 2) end
         if reg.count("shared") == 0 then
-            error("контракт не загружен: владелец shared пуст", 2)
+            error("the contract isn't loaded: the shared owner is empty", 2)
         end
     end)
 
-    -- Вид вкладок (ALT+Q собирает окна в группу) — единственная настройка
-    -- группы, которую свитч НЕ переприменяет сам: apply_rig_colors в
-    -- bin/dotprofile шлёт только group.col.border_*, а плашку не трогает.
-    -- Пока её задавал один caelestia, зайти в него было достаточно, чтобы
-    -- вкладки остались его — уже в serpantinum и до перезапуска Hyprland.
-    -- Поэтому требуем от КАЖДОГО рига: точка входа настроила плашку сама.
+    -- The tab bar look (ALT+Q groups windows) is the only group setting the switch
+    -- does NOT re-apply by itself: the switch only sends
+    -- group.col.border_* and leaves the bar alone. While only caelestia set it,
+    -- logging into caelestia was enough for the tabs to stay its own — already in
+    -- serpantinum and until Hyprland restarted. So we require it of EVERY rig: the
+    -- entry point configures the bar itself.
     it(rig .. ": configures the groupbar (tabs don't leak across rigs)", function()
         local ok, err, _, _, config = load_entrypoint(rig, entry)
         if not ok then error(tostring(err), 2) end
 
         local gb = ((config.group or {}).groupbar)
-        if not gb then error("group.groupbar не задан вовсе", 2) end
+        if not gb then error("group.groupbar isn't set at all", 2) end
 
-        -- Форма и цвет проверяются вместе: общий файл ставит их одним вызовом,
-        -- и половина от него означала бы, что риг зовёт его не так.
+        -- Shape and color are checked together: the shared file sets them in one
+        -- call, and half of it would mean the rig calls it wrong.
         for _, key in ipairs({ "font_family", "height", "text_color" }) do
-            if gb[key] == nil then error("group.groupbar." .. key .. " не задан", 2) end
+            if gb[key] == nil then error("group.groupbar." .. key .. " isn't set", 2) end
         end
         for _, key in ipairs({ "active", "inactive", "locked_active", "locked_inactive" }) do
             local v = (gb.col or {})[key]
             if type(v) ~= "string" or v == "" then
-                error("group.groupbar.col." .. key .. " не задан", 2)
+                error("group.groupbar.col." .. key .. " isn't set", 2)
             end
         end
     end)
 end
 
--- Свитч применяет слои рига runtime-чанками. Чанка нет — стадия молча ничего
--- не делает, и слой остаётся от того рига, в который ты ЗАШЁЛ. Так у
--- serpantinum потерялись сначала анимации, потом правила окон: обе стадии
--- отрабатывали "успешно", просто применять было нечего.
+-- The switch applies a rig's layers with runtime chunks. No chunk means the stage
+-- silently does nothing, and the layer stays from the rig you LOGGED INTO. That's
+-- how serpantinum lost first its animations and then its window rules: both stages
+-- reported success, there was simply nothing to apply.
 --
--- rules-runtime не обязателен: риг может не иметь правил вовсе (у serpantinum
--- их нет ни своих, ни апстримовских). Остальные — обязаны быть.
+-- rules-runtime isn't required: a rig may have no rules at all (serpantinum has
+-- neither its own nor upstream's). The rest are required.
 local REQUIRED_CHUNKS = { "animations-runtime.lua", "settings-runtime.lua" }
 
 for rig in pairs(ENTRYPOINTS) do
@@ -150,16 +153,16 @@ for rig in pairs(ENTRYPOINTS) do
             if f then f:close() else missing[#missing + 1] = chunk end
         end
         if #missing > 0 then
-            error(("нет чанков: %s — соответствующие стадии свитча будут no-op")
+            error(("missing chunks: %s — the matching switch stages will be no-ops")
                 :format(table.concat(missing, ", ")), 2)
         end
     end)
 
-    -- Мало иметь чанк — он должен ГРУЗИТЬСЯ и ставить плашку вкладок. Логин и
-    -- горячий свитч идут разными путями (require из точки входа против dofile
-    -- через hyprctl eval), и течь вкладок жила именно во втором: точка входа
-    -- caelestia плашку красила, а settings-runtime рига, в который ты уходишь,
-    -- её не переписывал. Проверяем тот путь, по которому баг и приходил.
+    -- Having the chunk isn't enough — it has to LOAD and set the tab bar. Login and
+    -- the hot switch take different paths (require from the entry point versus a
+    -- dofile through hyprctl eval), and the tab leak lived in the second one:
+    -- caelestia's entry point colored the bar, while the settings-runtime of the rig
+    -- you were leaving for didn't rewrite it. We check the path the bug came through.
     it(rig .. ": settings-runtime re-applies the groupbar on a hot switch", function()
         local hl, _, config = hl_stub.new()
         _G.hl = hl
@@ -180,38 +183,38 @@ for rig in pairs(ENTRYPOINTS) do
 
         local active = (((config.group or {}).groupbar or {}).col or {}).active
         if type(active) ~= "string" or active == "" then
-            error("чанк загрузился, но group.groupbar.col.active не задан — " ..
-                  "на свитче вкладки останутся от прежнего рига", 2)
+            error("the chunk loaded, but group.groupbar.col.active isn't set — " ..
+                  "on a switch the tabs will stay from the previous rig", 2)
         end
     end)
 end
 
--- Стадия reload в свитче. Слои, которые применяются через hyprctl eval, не
--- достают до кеша текстур рендерера: замерено 2026-09-04 на живой сессии —
--- group:groupbar:col.active уже показывал янтарь serpantinum, а плашка на
--- экране оставалась бирюзовой, caelestia'вской, до перескладывания группы
--- руками по ALT+Q. Перечитывание конфига целиком — единственное, что её
--- перекрашивает (force_renderer_reload и правка геометрии не помогают,
--- hyprctl keyword при lua-парсере недоступен).
+-- The reload stage of the switch. It's the stage that actually swaps the rig —
+-- Hyprland re-reads rigger's entry point in a fresh lua state — and it has to come
+-- after the stages that apply layers through hyprctl eval, or they'd be thrown away
+-- by the re-read. It also covers what eval can't reach at all: the renderer's
+-- texture cache, measured 2026-09-04 (the tab bar kept the previous rig's color
+-- until the group was rebuilt by hand).
 --
--- Тест статический: живой свитч тут не поднять. Он ловит ровно то, чем эта
--- стадия рискует — тихо исчезнуть при правке порядка стадий.
+-- The test is static: a live switch can't be raised here. It catches exactly what
+-- this stage risks — quietly disappearing when the stage order is edited.
 it("switch runs a reload stage, and it comes after the eval stages", function()
-    local f = assert(io.open(REPO .. "bin/dotprofile", "r"), "нет bin/dotprofile")
+    local f = assert(io.open(REPO .. "bin/rigger", "r"), "no bin/rigger")
     local src = f:read("*a")
     f:close()
 
-    if not src:match("apply_rig_reload%s*%(%)%s*{") then
-        error("нет функции apply_rig_reload", 2)
-    end
-
-    local rules  = src:find("stage%s+rules%s+apply_rig_rules")
-    local reload = src:find("stage%s+reload%s+apply_rig_reload")
+    local rules  = src:find("stage%s+rules%s+apply_chunk")
+    local reload = src:find("stage%s+reload%s+apply_reload")
     if not reload then
-        error("стадия reload не подключена — плашка вкладок останется от прежнего рига", 2)
+        error("the reload stage isn't wired up — the rig wouldn't actually change", 2)
     end
     if not rules or reload < rules then
-        error("стадия reload обязана идти ПОСЛЕ стадий eval, иначе они её перекроют", 2)
+        error("the reload stage has to come AFTER the eval stages, otherwise they override it", 2)
+    end
+
+    local daemons = src:find("stage%s+daemons%s+apply_daemons")
+    if not daemons or daemons < reload then
+        error("daemons has to come after reload: the autostart is collected from the reloaded config", 2)
     end
 end)
 

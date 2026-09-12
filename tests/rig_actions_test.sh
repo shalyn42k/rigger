@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Действия рига: каталог <риг>/actions/, файл на действие.
+# A rig's actions: the <rig>/actions/ directory, one file per action.
 #
-# Спека: docs/design/2026-09-04-rig-contract-implementation.md, шаг 1.
+# Spec: docs/design/2026-09-04-rig-contract-implementation.md, step 1.
 #
-# Смысл переезда: «чего нет — того у рига нет». До этого rigdo держал case из
-# 13 веток на два рига, то есть свистелка знала, что умеет каждый риг. Третий
-# риг требовал правки кода.
+# The point of the move: "whatever isn't there, the rig can't do". Before it,
+# rigdo held a 13-branch case for two rigs — i.e. the switcher knew what each rig
+# could do, and a third rig required editing code.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,55 +15,59 @@ failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
 
-# 13 действий контракта (KEYBINDS.md §2).
-CONTRACT=(launcher shell wallpaper settings screenshot clipboard lock
-          battery network guide music calendar movies)
+# The contract's actions, read from the contract in effect rather than listed
+# here: rigger ships an empty contract, and what a rig should be able to do is
+# whatever the person who installed it declared.
+mapfile -t CONTRACT < <(cd "$REPO/lib" && lua -e '
+    package.path = "../.config/hypr-shared/?.lua;" .. package.path
+    for _, e in ipairs(require("contract").read()) do print(e.action) end')
 
-# ── rigdo больше не знает имён ригов ────────────────────────────────────────
+# ── rigdo no longer knows any rig names ────────────────────────────────────
 if grep -qE '\b(caelestia|serpantinum)\b' "$REPO/bin/rigdo"; then
-    bad "в bin/rigdo остались имена ригов:"
+    bad "bin/rigdo still contains rig names:"
     grep -nE '\b(caelestia|serpantinum)\b' "$REPO/bin/rigdo" | sed 's/^/       /'
 else
-    ok "bin/rigdo не содержит имён ригов"
+    ok "bin/rigdo contains no rig names"
 fi
 
-# ── у каждого рига есть каталог действий ────────────────────────────────────
+# ── every rig has an actions directory ─────────────────────────────────────
 while read -r name; do
     dir="$(rigs_path "$name")/actions"
     if [[ -d "$dir" ]]; then
-        ok "$name: каталог actions/ есть"
+        ok "$name: the actions/ directory is there"
     else
-        bad "$name: нет каталога actions/"
+        bad "$name: no actions/ directory"
         continue
     fi
 
-    # Всё в actions/ обязано быть исполняемым: неисполняемый файл читается как
-    # «действия нет», и отличить это от опечатки в имени невозможно.
+    # Everything in actions/ has to be executable: a non-executable file reads as
+    # "no such action", and there's no way to tell that apart from a typo in the name.
     while read -r f; do
         [[ -z "$f" ]] && continue
         base="$(basename "$f")"
-        [[ -x "$f" ]] && ok "$name/$base исполняемый" || bad "$name/$base НЕ исполняемый"
+        [[ -x "$f" ]] && ok "$name/$base is executable" || bad "$name/$base is NOT executable"
 
-        # Имя вне контракта — не ошибка сама по себе, но почти всегда опечатка.
+        # A name outside the contract isn't an error by itself, but it's almost
+        # always a typo.
         if [[ ! " ${CONTRACT[*]} " == *" $base "* ]]; then
-            bad "$name/$base: такого действия нет в контракте"
+            bad "$name/$base: there's no such action in the contract"
         fi
     done < <(find "$dir" -maxdepth 1 -type f 2>/dev/null | sort)
 done < <(rigs_names)
 
-# ── действие и твин не спорят друг с другом ─────────────────────────────────
-# Файл в actions/ означает «действие работает на контрактной комбе». Твин
-# означает «его там нет, оно на своей». Одновременно — противоречие, и
-# справочник покажет действие дважды.
+# ── an action and a twin don't contradict each other ───────────────────────
+# A file in actions/ means "the action works on the contract combo". A twin means
+# "it isn't there, it's on its own combo". Both at once is a contradiction, and the
+# reference would show the action twice.
 while read -r name; do
     dir="$(rigs_path "$name")"
     [[ -f "$dir/twins" ]] || continue
     while read -r action _; do
         [[ -z "$action" || "$action" == \#* ]] && continue
         if [[ -x "$dir/actions/$action" ]]; then
-            bad "$name: $action объявлен и твином, и действием"
+            bad "$name: $action is declared both as a twin and as an action"
         else
-            ok "$name: $action только твин, без действия"
+            ok "$name: $action is only a twin, with no action"
         fi
     done < "$dir/twins"
 done < <(rigs_names)

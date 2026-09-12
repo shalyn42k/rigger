@@ -1,42 +1,43 @@
 #!/usr/bin/env bash
-# rigbinds-dump — печатает бинды рига как JSON.
+# rigbinds-dump — prints a rig's binds as JSON.
 #
-#   rigbinds-dump <риг>            — набор рига, включая НЕактивный
-#   rigbinds-dump <риг> --verify   — сверить с живым замером (только активный)
+#   rigbinds-dump <rig>            — the rig's set, including an INACTIVE rig
+#   rigbinds-dump <rig> --verify   — compare with a live measurement (active rig only)
 #
-# Зачем не `hyprctl binds`: он показывает только тот риг, в котором сидишь.
-# Набор неактивного нигде не загружен, и прочитать его можно единственным
-# способом — выполнить его точку входа с подменённым `hl`. Метод сверен с живым
-# замером caelestia: 92 из 92 (KEYBINDS.md).
+# Why not `hyprctl binds`: it only shows the rig you're sitting in. An inactive
+# rig's set isn't loaded anywhere, and the only way to read it is to run its entry
+# point with `hl` swapped out. The method was checked against a live caelestia
+# measurement: 92 of 92 (KEYBINDS.md).
 #
-# Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+# Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
-# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
-# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
-# опереться. Так репа переживает переезд куда угодно.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# Find the repo root by walking up to the marker instead of hard-coding a path:
+# the script is called both as <repo>/bin/<name> and as
+# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
+# and those paths have different depths, so ".." can't be relied on. That way
+# the repo survives being moved anywhere.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 source "$RIGGER/lib/rigs.sh"
 
 rig="${1:-}"
-[[ -n "$rig" ]] || { echo "usage: rigbinds-dump <риг>" >&2; exit 1; }
+[[ -n "$rig" ]] || { echo "usage: rigbinds-dump <rig>" >&2; exit 1; }
 
-# Где лежит риг, знает только реестр (rigs.conf). Проверку существования делает
-# он же: незаявленный риг — ошибка конфига, и она обязана быть громкой.
+# Only the registry (rigs.conf) knows where a rig lives. It also checks that the
+# rig exists: an undeclared rig is a config error, and it has to be loud.
 
-# Имя рига идёт переменной окружения, а не позиционным аргументом: первый
-# непарный аргумент lua считает ИМЕНЕМ СКРИПТА и пытается его открыть, даже
-# когда чанк уже задан через -e.
+# The rig name goes in an environment variable, not a positional argument: lua
+# treats the first unpaired argument as a SCRIPT NAME and tries to open it, even
+# when the chunk is already given with -e.
 if [[ "${2:-}" == "--verify" ]]; then
-    # Сверять можно только активный риг: hyprctl показывает набор того рига, в
-    # котором сидишь, а не того, о котором спрашивают.
+    # Only the active rig can be verified: hyprctl shows the set of the rig you're
+    # sitting in, not the one you're asking about.
     active="$(rigs_active || true)"
     [[ "$active" == "$rig" ]] \
-        || { echo "rigbinds-dump: --verify только для активного рига (сейчас '$active')" >&2; exit 1; }
+        || { echo "rigbinds-dump: --verify only works for the active rig (currently '$active')" >&2; exit 1; }
 
-    # Без exec: он внутри пайплайна заменяет подоболочку, а не сам скрипт, и
-    # выполнение пошло бы дальше — печатать поверх отчёта ещё и весь дамп.
+    # No exec: inside a pipeline it replaces the subshell rather than the script,
+    # and execution would carry on — printing the whole dump on top of the report.
     set +e
     hyprctl binds -j | env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
     local home = os.getenv("RIGGER_ROOT") .. "/"
@@ -52,8 +53,8 @@ fi
 exec env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
 local home = os.getenv("RIGGER_ROOT") .. "/"
 package.path = home .. "lib/?.lua;" .. package.path
--- Ошибку реестра показываем строкой, а не трейсом: незаявленный риг — это
--- опечатка в rigs.conf, и адрес в стеке про неё ничего не говорит.
+-- A registry error is shown as a line, not a traceback: an undeclared rig is a
+-- typo in rigs.conf, and a stack address says nothing about that.
 local ok, out = pcall(require("rigbinds_dump").build, os.getenv("RIGBINDS_RIG"))
 if not ok then
     io.stderr:write("rigbinds-dump: " .. tostring(out):gsub("^.-:%d+: ", "") .. "\n")

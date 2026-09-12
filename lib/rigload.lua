@@ -1,23 +1,24 @@
--- Загрузка набора биндов рига без композитора.
+-- Loading a rig's bind set without a compositor.
 --
--- Точка входа рига (profiles/<риг>/hypr/hyprland.lua) сама описывает порядок:
--- прелюдия rigbinds.lua первой строкой, __rig.begin(<риг>) второй, набор рига,
--- контракт последним. Манифест в риге поэтому не нужен — точка входа и есть
--- манифест.
+-- The rig's entry point (profiles/<rig>/hypr/hyprland.lua) describes the order
+-- itself: the rigbinds.lua prelude on the first line, __rig.begin(<rig>) on the
+-- second, the rig's set, the contract last. So the rig needs no manifest — the
+-- entry point is the manifest.
 --
--- Так читается ЛЮБОЙ риг, включая неактивный. Другого способа нет:
--- `hyprctl binds` показывает только тот риг, в котором сидишь, а набор
--- неактивного нигде не загружен.
+-- This reads ANY rig, the inactive one included. There's no other way:
+-- `hyprctl binds` only shows the rig you're sitting in, and an inactive rig's set
+-- isn't loaded anywhere.
 local hl_stub = require("hl_stub")
 local rigs = require("rigs")
 
 local M = {}
 
--- Риг адресуется ИМЕНЕМ, путь спрашивается у реестра. Иначе каждый потребитель
--- знал бы, где риги лежат, и переезд рига в свой репозиторий стал бы поиском
--- по коду.
+-- A rig is addressed by NAME, and everything else is asked from the registry —
+-- including WHERE its hypr directory is. Gluing the path together here would
+-- assume every rig keeps the config at <rig>/hypr, and half of them keep it under
+-- .config instead.
 function M.load(rig, config)
-    local dir = rigs.path(rig, config)
+    local entry_rig = rigs.find(rig, config)
     local hl, live = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
@@ -32,27 +33,28 @@ function M.load(rig, config)
     local saved_loaded = {}
     for k, v in pairs(package.loaded) do saved_loaded[k] = v end
 
-    -- Точка входа резолвит require через ~/.config/hypr — симлинк на АКТИВНЫЙ
-    -- риг. Подставляем каталог читаемого рига, иначе неактивный риг подтянет
-    -- модули активного и покажет чужие бинды.
+    -- The entry point resolves require through ~/.config/hypr — a symlink to the
+    -- ACTIVE rig. Point it at the rig being read, otherwise an inactive rig pulls in
+    -- the active rig's modules and shows someone else's binds.
     package.path = table.concat({
-        dir .. "/hypr/?.lua",
-        dir .. "/hypr/?/init.lua",
+        entry_rig.hypr .. "/?.lua",
+        entry_rig.hypr .. "/?/init.lua",
         saved_path,
     }, ";")
 
-    local entry = dir .. "/hypr/hyprland.lua"
+    local entry = entry_rig.hypr .. "/hyprland.lua"
     local ok, err = pcall(dofile, entry)
 
     package.path = saved_path
-    -- Без сброса второй риг получил бы модули первого из кеша.
+    -- Without the reset the second rig would get the first rig's modules from the cache.
     for k in pairs(package.loaded) do
         if saved_loaded[k] == nil then package.loaded[k] = nil end
     end
 
-    -- Владелец берётся из реестра. Реестр появляется прелюдией, то есть первой
-    -- строкой точки входа: упади загрузка раньше неё — владельцев нет вовсе, и
-    -- в этом случае честнее сказать "unknown", чем приписать всё ригу.
+    -- The owner comes from the registry. The registry is created by the prelude,
+    -- i.e. the entry point's first line: if loading dies before that there are no
+    -- owners at all, and then it's more honest to say "unknown" than to attribute
+    -- everything to the rig.
     local registry = _G.__rig
     local binds = {}
     for _, b in ipairs(live) do
@@ -63,9 +65,9 @@ function M.load(rig, config)
         binds[#binds + 1] = { keys = b.keys, render = b.render, owner = owner }
     end
 
-    -- Упавшая на середине загрузка даёт МЕНЬШЕ биндов, чем есть, и молча
-    -- выглядит как «у рига нет этой комбы» — то есть как ложное расхождение.
-    -- Ошибку обязан увидеть потребитель.
+    -- A load that dies halfway gives FEWER binds than there are, and silently looks
+    -- like "the rig doesn't have this combo" — i.e. like a false difference. The
+    -- caller has to see the error.
     return binds, (not ok) and tostring(err) or nil
 end
 

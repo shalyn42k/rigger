@@ -1,0 +1,102 @@
+# A rig's autostart as systemd scopes. Loaded with source, after lib/rigs.sh.
+#
+# The rig's config asked for a list of commands; rigger's entry point collected
+# them instead of running them. This is what turns that list into processes, and
+# what a switch uses to take the previous rig's processes down.
+#
+# Why scopes. A shell daemonizes: `qs -d` forks, detaches and leaves nothing to
+# kill by pid. A scope is a cgroup, and a child stays in it even after setsid —
+# measured on Hyprland 0.56.2: stopping the scope killed both the command and its
+# detached child. That's the only way to reliably stop what a rig started.
+#
+# Why per command rather than per rig. Two rigs often share daemons (the clipboard
+# watcher, the keyring, the polkit agent). Keyed by the command, a shared one is
+# simply left running across a switch instead of being restarted for nothing.
+
+# The unit a command runs in. Derived from the command, so the same command always
+# lands in the same unit and a switch can tell "already running" from "new".
+daemons_unit() {
+    local hash
+    hash="$(printf '%s' "$1" | sha1sum | cut -c1-12)"
+    echo "rigger-$hash"
+}
+
+# The rigger scopes that are up right now.
+daemons_running() {
+    systemctl --user list-units --type=scope --state=active --plain --no-legend 'rigger-*' 2>/dev/null \
+        | awk 'NF { sub(/\.scope$/, "", $1); print $1 }'
+}
+
+# Start one command in its own scope.
+#
+# Backgrounded on purpose: `systemd-run --scope` stays in the foreground for the
+# whole life of the command, so waiting for it would mean waiting for the shell to
+# exit. The environment is inherited — that's how the process gets WAYLAND_DISPLAY
+# and the instance signature.
+daemons_start() {
+    local cmd="$1" unit
+    unit="$(daemons_unit "$cmd")"
+    systemd-run --user --scope --collect --quiet --unit="$unit" -- sh -c "$cmd" \
+        >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+}
+
+# Bring the running set in line with what the active rig asked for.
+#
+#   running \ wanted  → stopped
+#   wanted \ running  → started, in the order the rig listed them
+#   both              → left alone
+#
+# A one-shot command (hyprctl setcursor, gsettings …) has already exited by now and
+# its scope is gone, so it lands in "wanted \ running" and runs again — which is
+# what a switch wants: the new rig's cursor and GTK settings get applied.
+daemons_sync() {
+    local file cmd unit rc=0
+    local -a wanted=()
+    local -A want_units=() is_running=()
+
+    # Daemons are started into a session. Without one there's nothing to start them
+    # into, and starting them anyway would produce processes with no display.
+    if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+        echo "daemons: no session (WAYLAND_DISPLAY is unset) — starting nothing" >&2
+        return 1
+    fi
+
+    file="$(rigger_state_dir)/autostart"
+    [[ -f "$file" ]] || return 0
+    mapfile -d '' -t wanted < "$file"
+
+    for cmd in "${wanted[@]}"; do
+        [[ -n "$cmd" ]] || continue
+        want_units["$(daemons_unit "$cmd")"]="$cmd"
+    done
+
+    while read -r unit; do
+        [[ -n "$unit" ]] && is_running["$unit"]=1
+    done < <(daemons_running)
+
+    for unit in "${!is_running[@]}"; do
+        [[ -n "${want_units[$unit]:-}" ]] && continue
+        systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
+    done
+
+    for cmd in "${wanted[@]}"; do
+        [[ -n "$cmd" ]] || continue
+        unit="$(daemons_unit "$cmd")"
+        [[ -n "${is_running[$unit]:-}" ]] && continue
+        daemons_start "$cmd" || rc=1
+    done
+
+    return $rc
+}
+
+# Stop everything rigger started. Used by uninstall — a switch never needs it,
+# because sync already stops exactly what the new rig doesn't want.
+daemons_stop_all() {
+    local unit rc=0
+    while read -r unit; do
+        [[ -n "$unit" ]] || continue
+        systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
+    done < <(daemons_running)
+    return $rc
+}

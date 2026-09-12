@@ -1,0 +1,34 @@
+# Rigger registry — where your rigs live.
+#
+# Copy this to ~/.config/rigger/rigs.conf (rigger install does it for you) and
+# point it at your rigs. Nothing else in rigger knows where they are.
+#
+# Format: <key> = <value>. A leading ~ is expanded.
+
+# A folder of rigs. Every subfolder with a Hyprland config inside becomes a rig,
+# named after the subfolder. This line may repeat.
+#
+#   rigs = ~/dotfiles/rigs
+
+# A single rig, when it lives somewhere else. The name on the left is what the
+# switcher shows; spaces are allowed.
+#
+#   Caelestia = ~/dotfiles/rigs/caelestia
+#   Work rig  = ~/src/work-dotfiles
+
+# Rigger finds a rig's Hyprland config by itself, up to three levels deep — so
+# all of these work as they are:
+#
+#   ~/rigs/caelestia/hypr/hyprland.lua
+#   ~/src/dots/.config/hypr/hyprland.lua
+#   ~/src/dots/home/.config/hypr/hyprland.lua
+#
+# The directories next to hypr/ (kitty, fish, gtk-3.0 …) are what the rig hands
+# over to ~/.config while it's active. Nothing has to be listed here.
+
+# ── Left over from the layout before rigger owned its own state ──────────────
+# Still read by dotprofile until the switch pipeline moves them into
+# ~/.local/state/rigger. New installs don't need them.
+#
+#   active   = ~/dotfiles/rigs/active
+#   dotfiles = ~/dotfiles

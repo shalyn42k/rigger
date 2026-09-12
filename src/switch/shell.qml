@@ -8,25 +8,20 @@ ShellRoot {
 
     property string phase: "picker"       // "picker" | "transition"
     property string target: ""
-    property string fromName: ""          // риг, с которого уходим (Rigs.active на момент клика)
+    property string fromName: ""          // the rig we're leaving (Rigs.active at click time)
     property bool targetRelogin: false
-    property int direction: 1             // +1/-1 — по позиции target относительно fromName в Rigs.list
+    property int direction: 1             // +1/-1 — by target's position relative to fromName in Rigs.list
 
-    // Контракт со стадиями bin/dotprofile cmd_switch (`stage <имя> ok|fail`).
-    // binds сюда сознательно не входит — стадия отключена в dotprofile
-    // (сегфолтит композитор), см. её комментарий там же.
+    // The contract with the stages of `rigger switch` (`stage <name> ok|fail`).
     //
-    // Если hyprctl недоступен, dotprofile целиком пропускает стадии
-    // colors/settings/animations/rules/reload — они там внутри
-    // `if command -v hyprctl`.
-    // В этом случае соответствующие кусочки останутся pending до самого
-    // конца свитча (links/daemons/state всё равно приходят). Это косметика,
-    // не зависание: watchdog и content-сигнал (active:/relogin ->) не зависят
-    // от того, сколько стадий реально напечаталось.
-    readonly property var stageOrder: ["links", "colors", "settings", "animations", "rules", "reload", "daemons", "state"]
+    // preflight comes first and can refuse the whole switch: if a place the new rig
+    // needs is occupied, nothing is changed at all. The layer stages only do
+    // something when the rig has that layer, and reload is what actually swaps the
+    // rig — Hyprland re-reads rigger's entry point, which loads the new one.
+    readonly property var stageOrder: ["preflight", "links", "settings", "animations", "rules", "reload", "daemons", "hooks"]
     property var stageState: ({
-        links: "pending", colors: "pending", settings: "pending", animations: "pending",
-        rules: "pending", reload: "pending", daemons: "pending", state: "pending"
+        preflight: "pending", links: "pending", settings: "pending", animations: "pending",
+        rules: "pending", reload: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
     property bool switchDone: false
@@ -64,50 +59,49 @@ ShellRoot {
         root.targetRelogin = rig ? rig.relogin : false;
         root.direction = root.computeDirection(root.fromName, root.target);
         root.stageState = {
-            links: "pending", colors: "pending", settings: "pending", animations: "pending",
-            rules: "pending", reload: "pending", daemons: "pending", state: "pending"
+            preflight: "pending", links: "pending", settings: "pending", animations: "pending",
+            rules: "pending", reload: "pending", daemons: "pending", hooks: "pending"
         };
         root.anyFailed = false;
         root.switchDone = false;
         phase = "transition";
 
-        // Свитч запускается ПОЛНОСТЬЮ отдельно от нас (execDetached, не
-        // Process) — оверлей может умереть в любой момент (Escape, повторный
-        // бинд шлёт нам pkill СНАРУЖИ — его никаким QML-обработчиком не
-        // поймать, наш собственный watchdog, да просто краш), а dotprofile
-        // switch обязан доехать до конца в любом случае: apply_rig_colors/
-        // daemons/rules уже пишут в живую сессию, оборванный на середине
-        // свитч — это ровно та болезнь, что роняла GTK4-тему у end4, только
-        // хуже (обе session.sh недо-применены разом). Прогресс читаем ОТДЕЛЬНЫМ
-        // tail -F по файлу — если убьют нас, умрёт только tail, свитч не заметит.
+        // The switch runs COMPLETELY separately from us (execDetached, not
+        // Process) — the overlay can die at any moment (Escape; pressing the bind
+        // again sends us a pkill FROM OUTSIDE, which no QML handler can catch; our
+        // own watchdog; or simply a crash), and the switch has to reach the end
+        // regardless: by the time the overlay could die, the links are already
+        // moved and the compositor reloaded, and a switch cut in half leaves a
+        // desktop assembled from two rigs.
+        // We read progress with a SEPARATE tail -F on a file — if we get killed,
+        // only the tail dies and the switch never notices.
         const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
         const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
         root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
-        const dotprofile = Quickshell.env("HOME") + "/.config/hypr-shared/bin/dotprofile";
-        // "rm -f .../rigswitch-*.log" — старые логи от прошлых запусков
-        // оверлея (каждый select() берёт новый уникальный путь, старые
-        // никто не подчищал). Паттерн жёстко привязан к нашему префиксу и
-        // к конкретному runtimeDir — глоб не может задеть ничего чужого.
-        // Идёт ДО "> лог" ниже, так что свежесозданный файл под удаление
-        // попасть не может — его ещё не существует в момент rm.
-        // ": > лог" следующим шагом — гарантирует, что файл создан/пуст
-        // раньше, чем свитч в него пишет (и раньше, чем наш tail -F вообще
-        // успеет запуститься).
+        const rigger = Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger";
+        // "rm -f .../rigswitch-*.log" — old logs from previous overlay runs (every
+        // select() takes a new unique path and nobody cleaned the old ones up).
+        // The pattern is tied to our prefix and to this exact runtimeDir — the glob
+        // can't touch anything that isn't ours.
+        // It goes BEFORE the "> log" below, so the freshly created file can't be
+        // caught by the removal — it doesn't exist yet at rm time.
+        // ": > log" as the next step guarantees the file is created/empty before the
+        // switch writes into it (and before our tail -F even gets a chance to start).
         Quickshell.execDetached(["sh", "-c",
             "rm -f '" + runtimeDir + "'/rigswitch-*.log; " +
-            ": > '" + root.logPath + "'; exec '" + dotprofile + "' switch '" + name + "' > '" + root.logPath + "' 2>&1"]);
+            ": > '" + root.logPath + "'; exec '" + rigger + "' switch '" + name + "' > '" + root.logPath + "' 2>&1"]);
 
-        // -F (не -f): если наш tail всё-таки стартует раньше, чем шелл выше
-        // успел создать файл, -F ждёт и переоткрывает, а не падает с ошибкой.
+        // -F (not -f): if our tail does start before the shell above manages to
+        // create the file, -F waits and reopens instead of failing with an error.
         //
-        // timeout 120 — самоисцеляющийся потолок жизни ИМЕННО tail, не
-        // свитча. Если нас убьют извне (повторный бинд = pkill по cmdline
-        // `qs -c rigswitch` — под него tail не попадает, finishSwitch() тоже
-        // не успевает выполниться), tail осиротеет и, поскольку -F никогда
-        // не завершается по EOF, будет висеть вечно + держать inotify-вотч.
-        // 120с — с большим запасом покрывает самую медленную стадию (daemons:
-        // session.sh stop старого рига + start нового) и всё же остаётся
-        // жёстким потолком, а не ещё одним таймером прогресса.
+        // timeout 120 — a self-healing ceiling on the life of the TAIL, not the
+        // switch. If we get killed from outside (pressing the bind again = pkill by
+        // the `qs -c rigswitch` cmdline — the tail isn't matched by it, and
+        // finishSwitch() doesn't get to run either), the tail would be orphaned and,
+        // since -F never ends on EOF, would hang forever holding an inotify watch.
+        // 120s covers the slowest stage with a wide margin (daemons: the old rig's
+        // session.sh stop plus the new one's start) and still stays a hard ceiling
+        // rather than another progress timer.
         tailProc.command = ["timeout", "120", "tail", "-n", "+1", "-F", root.logPath];
         tailProc.running = true;
 
@@ -131,21 +125,21 @@ ShellRoot {
             }
             return;
         }
-        // Завершение — по содержимому, не по выходу процесса (мы его больше
-        // не отслеживаем): `active: <name>` — последняя строка успешного
-        // cmd_switch, `relogin -> ...` — единственное, что напечатает
-        // кросс-движковый переход перед тем, как сессия уйдёт сама.
-        // Остальной stdout/stderr dotprofile (диагностика, часто по-русски) —
-        // не наш контракт, сырьём в UI не показываем.
+        // Completion is detected by content, not by the process exiting (we don't
+        // track it anymore): `active: <name>` is the last line of a successful
+        // cmd_switch, and `relogin -> ...` is the only thing a cross-engine
+        // transition prints before the session goes away on its own.
+        // The rest of the switch's stdout/stderr (diagnostics) isn't our contract
+        // and isn't shown raw in the UI.
         if (/^active: /.test(trimmed) || /^relogin -> /.test(trimmed))
             root.finishSwitch();
     }
 
     function finishSwitch() {
         if (root.switchDone)
-            return;   // active: гарантированно одна строка, но береженого...
+            return;   // `active:` is guaranteed to be a single line, but better safe than sorry
         root.switchDone = true;
-        tailProc.running = false;   // это наш disposable tail, не сам свитч — его остановка ничего не рвёт
+        tailProc.running = false;   // this is our disposable tail, not the switch itself — stopping it breaks nothing
         resultHold.start();
     }
 
@@ -155,26 +149,27 @@ ShellRoot {
         stdout: SplitParser { onRead: line => root.handleLogLine(line) }
     }
 
-    // Держим результат на экране, чтобы fail(ы) были ВИДНЫ, а не мигнули и исчезли.
+    // Hold the result on screen so failures are SEEN instead of blinking past.
     Timer {
         id: resultHold
         interval: root.anyFailed ? 1800 : 700
         onTriggered: root.fadeOutAndQuit()
     }
 
-    // relogin рвёт горячий свитч на первой стадии — сессия уйдёт сама, это
-    // короткий бэкстоп на случай, если systemctl/hyprctl exit не отработали.
+    // A relogin cuts the hot switch off at the first stage — the session will go
+    // away by itself, and this is a short backstop in case systemctl/hyprctl exit
+    // didn't work.
     Timer { id: safetyQuit; interval: 5000; onTriggered: root.requestDismiss() }
-    // Бэкстоп для горячего свитча: НЕ таймер прогресса (тот честный, по
-    // content-сигналу из лога) — просто потолок "оверлей не должен висеть
-    // вечно", если active:/relogin -> почему-то не долетели (например, tail
-    // не смог открыть файл). Сам свитч это никак не касается — мы его больше
-    // не держим за хвост, поэтому свободны закрыться в любой момент.
+    // A backstop for the hot switch: NOT a progress timer (that one is honest and
+    // driven by content from the log) — just a ceiling saying "the overlay must not
+    // hang forever" in case active:/relogin -> somehow never arrived (for example,
+    // the tail couldn't open the file). It doesn't affect the switch at all — we no
+    // longer hold it by the tail, so we're free to close at any moment.
     Timer { id: watchdog; interval: 20000; onTriggered: root.requestDismiss() }
 
-    // Свитч больше не наш child (execDetached), поэтому закрытие оверлея —
-    // Escape, повторный бинд (внешний pkill), watchdog — ничем не рискует:
-    // прятать окно и ждать больше не нужно, можно просто уйти.
+    // The switch is no longer our child (execDetached), so closing the overlay —
+    // Escape, pressing the bind again (an external pkill), the watchdog — risks
+    // nothing: there's no need to hide the window and wait anymore, we can just go.
     function requestDismiss() {
         if (root.dismissed)
             return;
@@ -211,7 +206,7 @@ ShellRoot {
         Rectangle {
             id: surface
             anchors.fill: parent
-            // полупрозрачный скрим — блюр стола даёт hyprland layer_rule
+            // a translucent scrim — the desktop blur comes from a hyprland layer_rule
             color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
             focus: true
             Keys.onEscapePressed: root.requestDismiss()
@@ -228,7 +223,7 @@ ShellRoot {
                 onFinished: Qt.quit()
             }
 
-            // ── Фаза 1: framed-panel пикер ──
+            // ── Phase 1: the framed-panel picker ──
             Rectangle {
                 id: panel
                 anchors.centerIn: parent
@@ -270,7 +265,7 @@ ShellRoot {
                             onHovered: win.currentIndex = index
                             onActivated: { win.currentIndex = index; root.select(rig.name); }
 
-                            // stagger-вход: снизу + fade, задержка по индексу
+                            // staggered entrance: from below + fade, delayed by index
                             opacity: 0
                             transform: Translate { id: tr; y: 12 }
                             Component.onCompleted: entrance.start()
@@ -285,7 +280,7 @@ ShellRoot {
                 }
             }
 
-            // ── Фаза 2: сборка целевого рига по стадиям ──
+            // ── Phase 2: the target rig assembling itself, stage by stage ──
             Item {
                 id: splash
                 anchors.fill: parent
@@ -299,9 +294,9 @@ ShellRoot {
                     scale: root.phase === "transition" ? 1 : 0.9
                     Behavior on scale { NumberAnimation { duration: Tokens.durSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.springCurve } }
 
-                    // лого рига на тёмной плашке; рамка перекрашивается живьём
-                    // по доле реально прилетевших стадий — от акцента source
-                    // рига к акценту target, а не мгновенно (честный прогресс)
+                    // the rig's logo on a dark plate; the border is recolored live
+                    // by the fraction of stages that actually arrived — from the
+                    // source rig's accent to the target's, not instantly (honest progress)
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 88; height: 88; radius: Tokens.radPanel
@@ -315,8 +310,8 @@ ShellRoot {
                             id: splashLogo
                             anchors.centerIn: parent
                             width: 52; height: 52
-                            // Логотип берём у самого рига через Rigs, а не по имени файла в
-                            // каталоге свистелки.
+                            // The logo comes from the rig itself through Rigs, not from
+                            // a file name in the switcher's directory.
                             source: {
                                 for (const r of Rigs.list)
                                     if (r.name === root.target && r.logo)
@@ -335,9 +330,9 @@ ShellRoot {
                             font.pixelSize: 40; font.bold: true
                         }
                     }
-                    // Только имя рига. Роль ("work"/"third") и словесный
-                    // статус убраны намеренно: переход должен читаться
-                    // картинкой, а не подписями к ней.
+                    // The rig's name only. The role ("work"/"third") and a worded
+                    // status were removed on purpose: the transition should read as
+                    // a picture, not as captions to one.
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.target
@@ -345,7 +340,7 @@ ShellRoot {
                         font.pixelSize: 34; font.weight: Font.Bold
                     }
 
-                    // сама сборка — шесть кусочков, по одному на реальную стадию
+                    // the assembly itself — one chip per real stage
                     Assembly {
                         id: assembly
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -357,9 +352,9 @@ ShellRoot {
                         relogin: root.targetRelogin
                     }
 
-                    // Статус без слов: полоса набирается по мере приезда
-                    // стадий, краснеет на провале. Релогин — пульсирует, потому
-                    // что стадий там не будет и заполняться нечему.
+                    // Status without words: the bar fills as stages arrive and turns
+                    // red on failure. A relogin pulses, because there will be no
+                    // stages there and nothing to fill with.
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 220; height: 3; radius: 2

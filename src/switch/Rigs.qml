@@ -11,31 +11,32 @@ Singleton {
 
     readonly property string home: Quickshell.env("HOME")
 
-    // Активный риг спрашиваем командой, а не читаем симлинк по вписанному
-    // пути: где лежат риги, знает реестр, а не разметка.
+    // The active rig is asked for with a command rather than by reading a symlink
+    // at a hard-coded path: where the rigs live is known to the registry, not to
+    // the markup.
     Process {
         command: [root.home + "/.config/hypr-shared/bin/rig-active"]
         running: true
         stdout: StdioCollector { onStreamFinished: { root.active = this.text.trim(); root.refresh(); } }
     }
 
-    // движок сессии — как hypr_provider в dotprofile
+    // the session engine, the way rigger reads it
     Process {
         command: ["sh", "-c", "hyprctl systeminfo 2>/dev/null | awk -F': ' '/configProvider/{print $2}'"]
         running: true
         stdout: StdioCollector { onStreamFinished: { root.sessionEngine = this.text.trim(); root.refresh(); } }
     }
 
-    // список ригов + движок каждого + разрешённый путь превью обоев
+    // the rig list + each one's engine + a resolved wallpaper preview path
     Process {
-        command: [root.home + "/.config/quickshell/rigswitch/scan-rigs.sh"]
+        command: [root.home + "/.config/hypr-shared/bin/rigger", "scan"]
         running: true
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }
 
     property var scanned: []   // [{name, engine, wallpaper, role, logo}]
     function parseScan(t) {
-        // строки вида: name<TAB>engine<TAB>обои<TAB>role<TAB>логотип (пустые допустимы)
+        // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo (empty fields allowed)
         root.scanned = t.trim().split("\n").filter(l => l).map(l => {
             const p = l.split("\t");
             return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "" };
@@ -56,9 +57,9 @@ Singleton {
         }));
     }
 
-    // Риг по имени, для transition-анимации (identity нужна и для source, и
-    // для target рига). undefined, если список ещё не загружен — вызывающий
-    // код должен сам подставлять дефолт.
+    // A rig by name, for the transition animation (the identity is needed for both
+    // the source and the target rig). undefined if the list hasn't loaded yet —
+    // the caller has to supply its own default.
     function byName(name) {
         return root.list.find(r => r.name === name);
     }

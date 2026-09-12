@@ -1,59 +1,76 @@
 #!/usr/bin/env bash
-# lib/rigs.sh и lib/rigs.lua обязаны читать rigs.conf одинаково.
+# lib/rigs.sh and lib/rigs.lua have to read rigs.conf the same way.
 #
-# Реализаций две намеренно: rigdo срабатывает на каждое нажатие контрактной
-# комбы, и поднимать lua ради одной строки конфига — заметная задержка. Цена
-# этого решения — риск, что реализации разойдутся, и ловит его этот тест.
+# There are two implementations on purpose: rigdo runs on every contract combo
+# press, and starting lua for a single config line is a noticeable delay. The price
+# of that decision is the risk of the two drifting apart, and this test catches it.
+#
+# Both walk the disk now — they look for a rig's hypr directory and for the
+# directories next to it — so parity covers those too, not just names and paths.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO/lib/rigs.sh"
 
 failed=0
+ok()  { echo "  ok   $1"; }
+bad() { echo "  FAIL $1"; failed=1; }
 
-names_sh="$(rigs_names | tr '\n' ' ')"
-names_lua="$(cd "$REPO/lib" && lua -e '
-local rigs = require("rigs")
-local out = {}
-for _, r in ipairs(rigs.list()) do out[#out+1] = r.name end
-io.write(table.concat(out, " "), " ")')"
+lua_entries() {
+    (cd "$REPO/lib" && lua -e '
+        local rigs = require("rigs")
+        for _, r in ipairs(rigs.list()) do
+            io.write(r.name, "\t", r.path, "\t", r.hypr, "\t", r.root, "\n")
+        end')
+}
 
-if [[ "$names_sh" == "$names_lua" ]]; then
-    echo "  ok   список ригов совпадает: $names_sh"
+sh_entries="$(rigs_entries 2>/dev/null)"
+lua_out="$(lua_entries)"
+
+if [[ "$sh_entries" == "$lua_out" ]]; then
+    ok "the rig tables match ($(grep -c . <<<"$sh_entries") rigs)"
 else
-    echo "  FAIL списки разошлись"
-    echo "       bash: $names_sh"
-    echo "       lua:  $names_lua"
-    failed=1
+    bad "the tables diverged"
+    diff <(printf '%s\n' "$sh_entries") <(printf '%s\n' "$lua_out") | sed 's/^/       /'
+fi
+
+# A registry with no rigs is a normal state (a fresh install), but then there's
+# nothing to compare per rig.
+if [[ -z "$sh_entries" ]]; then
+    echo "  skip  no rigs declared — nothing to compare per rig"
+    exit $failed
 fi
 
 while read -r name; do
-    p_sh="$(rigs_path "$name")"
-    # Имя идёт переменной окружения: позиционный аргумент lua принял бы за имя
-    # скрипта, даже когда чанк задан через -e.
-    p_lua="$(cd "$REPO/lib" && RIGS_NAME="$name" lua -e \
-        'io.write(require("rigs").path(os.getenv("RIGS_NAME")))')"
-    if [[ "$p_sh" == "$p_lua" ]]; then
-        echo "  ok   $name: путь совпадает"
+    sh_links="$(rigs_links "$name" | tr '\n' ' ')"
+    lua_links="$(cd "$REPO/lib" && RIGS_NAME="$name" lua -e '
+        local rigs = require("rigs")
+        local rig = rigs.find(os.getenv("RIGS_NAME"))
+        for _, d in ipairs(rigs.links(rig)) do io.write(d, " ") end')"
+    if [[ "$sh_links" == "$lua_links" ]]; then
+        ok "$name: the link sets match ($sh_links)"
     else
-        echo "  FAIL $name: bash='$p_sh' lua='$p_lua'"
-        failed=1
+        bad "$name: link sets diverged — bash='$sh_links' lua='$lua_links'"
     fi
 
-    if [[ -d "$p_sh" ]]; then
-        echo "  ok   $name: каталог существует"
+    if [[ -d "$(rigs_path "$name")" ]]; then
+        ok "$name: the directory exists"
     else
-        echo "  FAIL $name: каталога нет — '$p_sh'"
-        failed=1
+        bad "$name: no such directory — '$(rigs_path "$name")'"
     fi
 done < <(rigs_names)
 
-# Незаявленный риг — ненулевой код, а не пустая строка с нулём.
+# An undeclared rig gives a non-zero code in both, not an empty string with a zero.
 if rigs_path no-such-rig >/dev/null 2>&1; then
-    echo "  FAIL незаявленный риг обязан давать ненулевой код"
-    failed=1
+    bad "bash: an undeclared rig must give a non-zero code"
 else
-    echo "  ok   незаявленный риг даёт ненулевой код"
+    ok "bash: an undeclared rig gives a non-zero code"
+fi
+
+if (cd "$REPO/lib" && lua -e 'require("rigs").find("no-such-rig")') >/dev/null 2>&1; then
+    bad "lua: an undeclared rig must fail"
+else
+    ok "lua: an undeclared rig fails"
 fi
 
 exit $failed

@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
-# rig-active — имя активного рига; с --list — имена всех заявленных.
+# rig-active — the active rig's name; with --list, the names of all declared rigs.
 #
-# Одна команда вместо пути, размазанного по потребителям. QML свистелки и
-# оверлей спрашивали активный риг каждый своим `readlink` по вписанному пути
-# ~/rigger/profiles/active; после переезда ригов такие строки пришлось бы
-# искать по разметке.
+# One command instead of a path smeared across consumers. The switcher's QML and
+# the overlay each asked for the active rig with their own `readlink` on a
+# hard-coded ~/rigger/profiles/active; after the rigs moved, those lines would have
+# had to be hunted down in the markup.
 #
-# Пусто и ненулевой код, если активного рига нет: свежая установка до первого
-# свитча — нормальное состояние, а не ошибка.
+# Empty output and a non-zero code if there's no active rig: a fresh install
+# before the first switch is a normal state, not an error.
 set -u
-# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
-# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
-# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
-# опереться. Так репа переживает переезд куда угодно.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# Find the repo root by walking up to the marker instead of hard-coding a path:
+# the script is called both as <repo>/bin/<name> and as
+# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
+# and those paths have different depths, so ".." can't be relied on. That way
+# the repo survives being moved anywhere.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 source "$RIGGER/lib/rigs.sh"
 
-# --list: имена всех ригов. Раньше поверхность kbm парсила rigs.conf сама,
-# sed'ом и awk'ом по вписанному пути — то есть держала вторую реализацию
-# формата реестра и второй путь к нему.
+# --list: the names of all rigs. The kbm surface used to parse rigs.conf itself,
+# with sed and awk on a hard-coded path — i.e. it kept a second implementation of
+# the registry format and a second path to it.
 if [[ "${1:-}" == "--list" ]]; then
     rigs_names
     exit 0
 fi
 
-rigs_active
+rigger_active

@@ -1,24 +1,31 @@
--- rigbinds.lua — реестр владения биндами.
+-- rigbinds.lua — the bind ownership registry.
 --
--- Спека: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
+-- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 --
--- Зачем: hl.bind только ДОБАВЛЯЕТ (замерено на живой сессии: повторная загрузка
--- набора дала 99 -> 187 биндов), а бинды, созданные при загрузке конфига, не
--- имеют хендлов — снести их нечем. Реестр оборачивает hl.bind и приписывает
--- каждый бинд владельцу, чтобы на свитче набор старого рига снимался точно.
+-- Why: hl.bind only ADDS (measured on a live session: loading a set again gave
+-- 99 -> 187 binds), and binds created at config load have no handles — there's
+-- nothing to remove them with. The registry wraps hl.bind and attributes every
+-- bind to an owner, so a switch can remove exactly the old rig's set.
 --
--- Владельцы: "shared" — кросс-риг контракт, не сносится никогда; имя рига —
--- всё остальное, меняется на свитче.
+-- Owners: "shared" — the cross-rig contract, never removed; a rig name —
+-- everything else, replaced on a switch.
 --
--- Подключается ПЕРВОЙ строкой hypr/hyprland.lua каждого рига: всё, что
--- забайндится до него, останется без хендла и станет несносимым.
+-- Included on the FIRST line of every rig's hypr/hyprland.lua: anything bound
+-- before it gets no handle and can't be removed.
 
--- registry[owner] = { { handle = <HL.Keybind>, keys = <строка комбы> }, ... }
+-- Loaded twice in one session: rigger's entry point brings it up, and a rig's own
+-- hyprland.lua still starts with the same line. The second load must not wrap the
+-- wrapper — that would record every bind twice and split ownership between two
+-- registries. A reload gives a fresh lua state, so the guard only ever catches
+-- the second dofile of the same load.
+if __rig then return end
+
+-- registry[owner] = { { handle = <HL.Keybind>, keys = <combo string> }, ... }
 --
--- Строка комбы хранится РЯДОМ с хендлом, а не берётся с него: настоящий
--- HL.Keybind — userdata, полей с данными у него нет, только методы.
+-- The combo string is stored NEXT TO the handle rather than read from it: a real
+-- HL.Keybind is userdata with no data fields, only methods.
 local registry = {}
-local current = nil   -- владелец, которому приписываются новые бинды
+local current = nil   -- the owner new binds are attributed to
 
 local raw_bind = hl.bind
 local raw_unbind = hl.unbind
@@ -36,9 +43,9 @@ hl.bind = function(keys, ...)
     return handle
 end
 
--- Бинд, снятый по строке комбы, больше не существует — вычёркиваем его запись,
--- иначе drop позже дёрнет :remove() по мёртвому хендлу. Так делает end4:
--- custom/keybinds.lua снимает 13 конфликтных ii-комбо перед своими биндами.
+-- A bind removed by its combo string no longer exists — strike its entry off,
+-- otherwise drop would later call :remove() on a dead handle. end4 does this:
+-- custom/keybinds.lua removes 13 conflicting ii combos before its own binds.
 hl.unbind = function(keys, ...)
     for _, owned in pairs(registry) do
         for i = #owned, 1, -1 do
@@ -50,15 +57,16 @@ hl.unbind = function(keys, ...)
     return raw_unbind(keys, ...)
 end
 
--- Владелец кросс-риг контракта (KEYBINDS.md §2 + громкость/яркость). Грузится
--- один раз при старте сессии и переживает любой свитч.
+-- The owner of the cross-rig contract (KEYBINDS.md §2 + volume/brightness).
+-- Loaded once at session start and survives any switch.
 local SHARED = "shared"
 
--- Снять набор владельца без оглядки на защиту SHARED — для отката внутри own().
+-- Remove an owner's set without regard to the SHARED protection — for rollback
+-- inside own().
 --
--- Каждое снятие в pcall: хендл мог умереть в обход реестра, и один сбойный
--- не должен обрывать снос остального набора — иначе половина чужих биндов
--- останется висеть и стрелять.
+-- Every removal is in a pcall: a handle may have died outside the registry, and a
+-- single failing one mustn't abort tearing down the rest of the set — otherwise
+-- half of the other rig's binds would stay behind and keep firing.
 local function drop_owner(owner)
     local owned = registry[owner]
     if not owned then return end
@@ -70,26 +78,26 @@ end
 
 __rig = {}
 
--- Приписать ригу всё, что забайндится дальше.
+-- Attribute everything bound from here on to a rig.
 --
--- Загрузка конфига — не функция, которую можно обернуть: hyprland.lua просто
--- выполняется сверху вниз. Прелюдия зовёт begin(<риг>) первой строкой, и весь
--- набор рига попадает в реестр под его именем.
+-- Loading a config isn't a function you can wrap: hyprland.lua simply runs top
+-- to bottom. The prelude calls begin(<rig>) on the first line, and the rig's whole
+-- set lands in the registry under its name.
 function __rig.begin(owner)
     current = owner
 end
 
--- Выполнить fn, приписав все созданные ею бинды владельцу owner.
--- Возвращает true, либо false и текст ошибки.
+-- Run fn, attributing every bind it creates to owner.
+-- Returns true, or false and the error text.
 --
--- Падение на середине откатывает полуприменённый набор: свитч ставит новый
--- набор ДО сноса старого, поэтому неудача обязана вернуть систему ровно к
--- прежним клавишам, а не оставить обрубок поверх них.
+-- A failure halfway rolls back the half-applied set: the switch installs the new
+-- set BEFORE removing the old one, so a failure has to bring the system back to
+-- exactly the previous keys, not leave a stub on top of them.
 function __rig.own(owner, fn)
     local outer = current
     current = owner
     local ok, err = pcall(fn)
-    current = outer   -- вложенный вызов внутри begin() не должен обесхозить остаток загрузки
+    current = outer   -- a nested call inside begin() mustn't orphan the rest of the load
     if not ok then
         drop_owner(owner)
         return false, err
@@ -97,26 +105,26 @@ function __rig.own(owner, fn)
     return true
 end
 
--- Снять все бинды владельца. Контрактный набор защищён: свитч, снёсший его,
--- оставил бы систему без самого свитчера (SUPER+SHIFT+D).
+-- Remove all of an owner's binds. The contract set is protected: a switch that
+-- removed it would leave the system without the switcher itself (SUPER+SHIFT+D).
 function __rig.drop(owner)
     if owner == SHARED then return end
     drop_owner(owner)
 end
 
--- Модули lua-stdlib: их package.loaded трогать нельзя. Список замерен на живой
--- сессии (Hyprland на Lua 5.5) — всё остальное в package.loaded принадлежит
--- конфигу рига.
+-- lua stdlib modules: their package.loaded entries must not be touched. The list
+-- was measured on a live session (Hyprland on Lua 5.5) — everything else in
+-- package.loaded belongs to the rig's config.
 local STDLIB = {
     ["_G"] = true, ["coroutine"] = true, ["debug"] = true, ["io"] = true,
     ["math"] = true, ["os"] = true, ["package"] = true, ["string"] = true,
     ["table"] = true, ["utf8"] = true,
 }
 
--- Забыть модули конфига рига, чтобы require() в загружаемом наборе взял файлы
--- ЦЕЛЕВОГО рига, а не отдал закешированные значения прежнего.
+-- Forget the rig config's modules so require() in the set being loaded picks up
+-- the TARGET rig's files instead of handing back the previous rig's cached values.
 --
--- Зовётся ДО __rig.own(<новый риг>), иначе dofile подтянет чужие variables.
+-- Called BEFORE __rig.own(<new rig>), otherwise dofile would pull in the wrong variables.
 function __rig.reset_modules()
     for name in pairs(package.loaded) do
         if not STDLIB[name] then
@@ -125,33 +133,33 @@ function __rig.reset_modules()
     end
 end
 
--- Сколько живых биндов числится за владельцем.
+-- How many live binds an owner has.
 function __rig.count(owner)
     local owned = registry[owner]
     return owned and #owned or 0
 end
 
--- Снять контрактный набор ДЛЯ ПЕРЕПРИМЕНЕНИЯ.
+-- Remove the contract set IN ORDER TO RE-APPLY it.
 --
--- drop() защищает "shared" от свитча — там снос контракта оставил бы систему
--- без самого свитчера. Здесь снятие намеренное и происходит внутри одного
--- применения: следом набор ставится заново.
+-- drop() protects "shared" from a switch — there removing the contract would
+-- leave the system without the switcher. Here the removal is intentional and
+-- happens within a single application: the set is installed again right after.
 --
--- Снимаем по ХЕНДЛАМ, а не по строкам комб. Смена контрактной комбы означает,
--- что прежней строки уже нет ни в одном конфиге — снять её по имени неоткуда,
--- и она остаётся висеть до перелогина. Хендл же реестр помнит.
+-- Removal goes by HANDLES, not combo strings. Changing a contract combo means the
+-- old string no longer exists in any config — there's nowhere to remove it by
+-- name from, and it would stay until relogin. The registry remembers the handle.
 function __rig.drop_shared()
     drop_owner(SHARED)
 end
 
--- Кто владеет этим биндом.
+-- Who owns this bind.
 --
--- Нужно извлекателю (bin/rigbinds-dump): он читает набор рига под стабом и
--- обязан отличать контрактные бинды от риговых — иначе справочник не сможет
--- сказать, какая комба означает одно и то же во всех ригах.
+-- The extractor (bin/rigbinds-dump) needs it: it reads a rig's set under the stub
+-- and has to tell contract binds from rig binds — otherwise the reference can't
+-- say which combo means the same thing in every rig.
 --
--- Линейный поиск: набор рига — около сотни биндов, а зовут отсюда из CLI, а не
--- с пути загрузки конфига.
+-- Linear search: a rig's set is about a hundred binds, and this is called from
+-- the CLI, not from the config load path.
 function __rig.owner_of(handle)
     for owner, owned in pairs(registry) do
         for i = 1, #owned do

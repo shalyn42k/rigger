@@ -1,12 +1,12 @@
--- Загрузка точки входа рига под стабом — общий код извлекателя и тестов.
+-- Loading a rig entry point under the stub — code shared by the extractor and the tests.
 --
--- Точка входа (profiles/<риг>/hypr/hyprland.lua) сама описывает порядок:
--- прелюдия rigbinds.lua первой строкой, __rig.begin(<риг>) второй, набор рига,
--- контракт последним. Поэтому манифеста в риге не нужно — точка входа и есть
--- манифест.
+-- The entry point (profiles/<rig>/hypr/hyprland.lua) describes the order itself:
+-- the rigbinds.lua prelude on the first line, __rig.begin(<rig>) on the second,
+-- the rig's set, the contract last. So the rig needs no manifest — the entry point
+-- is the manifest.
 --
--- Так читается ЛЮБОЙ риг, включая неактивный: `hyprctl binds` показывает только
--- тот, в котором сидишь.
+-- This reads ANY rig, the inactive one included: `hyprctl binds` only shows the
+-- one you're sitting in.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
 local rigload = require("rigload")
 
@@ -23,75 +23,78 @@ local function it(name, fn)
 end
 
 for _, rig in ipairs({ "caelestia", "serpantinum" }) do
-    it(rig .. ": набор загружается целиком и непустой", function()
+    it(rig .. ": the set loads completely and isn't empty", function()
         local binds, partial = rigload.load(rig)
-        if partial then error("частичная загрузка: " .. partial, 2) end
-        if #binds == 0 then error("ни одного бинда", 2) end
+        if partial then error("partial load: " .. partial, 2) end
+        if #binds == 0 then error("not a single bind", 2) end
     end)
 
-    it(rig .. ": у каждого бинда есть комба, действие и владелец", function()
+    it(rig .. ": every bind has a combo, a dispatcher and an owner", function()
         local binds = rigload.load(rig)
         for i, b in ipairs(binds) do
             if type(b.keys) ~= "string" or b.keys == "" then
-                error(("бинд %d без комбы"):format(i), 2)
+                error(("bind %d has no combo"):format(i), 2)
             end
             if type(b.render) ~= "string" then
-                error(("бинд %d (%s) без render"):format(i, b.keys), 2)
+                error(("bind %d (%s) has no render"):format(i, b.keys), 2)
             end
-            -- Владелец — "shared" или имя рига: hyprland.lua:6 зовёт
-            -- __rig.begin("<риг>"). Литерала "rig" среди владельцев нет.
+            -- The owner is "shared" or the rig's name: hyprland.lua:6 calls
+            -- __rig.begin("<rig>"). There's no literal "rig" among the owners.
             if b.owner ~= "shared" and b.owner ~= rig then
-                error(("бинд %d (%s): владелец %q"):format(i, b.keys, tostring(b.owner)), 2)
+                error(("bind %d (%s): owner %q"):format(i, b.keys, tostring(b.owner)), 2)
             end
         end
     end)
 
-    it(rig .. ": контракт загрузился — SUPER + SHIFT + D на месте", function()
+    it(rig .. ": the contract loaded — SUPER + SHIFT + D is there", function()
         local binds = rigload.load(rig)
         for _, b in ipairs(binds) do
             if b.keys == "SUPER + SHIFT + D" then
                 if b.owner ~= "shared" then
-                    error("свитчер принадлежит " .. tostring(b.owner), 2)
+                    error("the switcher belongs to " .. tostring(b.owner), 2)
                 end
                 return
             end
         end
-        error("SUPER + SHIFT + D не найден", 2)
+        error("SUPER + SHIFT + D not found", 2)
     end)
 end
 
-it("рига нет в конфиге — падение, а не пустой набор", function()
-    -- Это ДРУГАЯ беда, чем «набор упал на середине»: там partial и частичный
-    -- список, здесь конфиг врёт. Один канал на две беды означал бы, что опечатка
-    -- в rigs.conf выглядит как риг без биндов.
+it("a rig missing from the config fails instead of giving an empty set", function()
+    -- This is a DIFFERENT problem from "the set died halfway": there you get
+    -- partial plus a partial list, here the config lies. One channel for two
+    -- problems would make a typo in rigs.conf look like a rig with no binds.
     local ok, err = pcall(rigload.load, "no-such-rig")
-    if ok then error("ожидалась ошибка", 2) end
+    if ok then error("expected an error", 2) end
     if not tostring(err):match("no%-such%-rig") then
-        error("в сообщении нет имени рига: " .. tostring(err), 2)
+        error("no rig name in the message: " .. tostring(err), 2)
     end
 end)
 
-it("объявленный, но отсутствующий на диске риг — partial, а не падение", function()
-    -- Конфиг честен, каталога нет: это уже про загрузку, и потребитель обязан
-    -- получить пустой список плюс текст ошибки.
+it("a declared path that isn't a rig fails in the registry, naming the rig", function()
+    -- The registry checks the disk: a declared folder with no hypr/hyprland.lua in
+    -- it never becomes a rig. So this fails the same way an unknown name does,
+    -- rather than looking like a rig whose bind set is empty.
     local tmp = os.tmpname()
     local f = assert(io.open(tmp, "w"))
-    f:write("ghost /nonexistent/rig\n")
+    f:write("ghost = /nonexistent/rig\n")
     f:close()
 
-    local binds, partial = rigload.load("ghost", tmp)
+    local ok, err = pcall(rigload.load, "ghost", tmp)
     os.remove(tmp)
-    if not partial then error("ожидался текст ошибки", 2) end
-    if #binds ~= 0 then error("ожидался пустой набор", 2) end
+    if ok then error("expected an error", 2) end
+    if not tostring(err):match("ghost") then
+        error("no rig name in the message: " .. tostring(err), 2)
+    end
 end)
 
-it("чтение второго рига не тянет модули первого", function()
-    -- package.loaded кеширует variables и scheme.current: без сброса второй риг
-    -- показал бы чужие значения.
+it("reading a second rig doesn't pull in the first rig's modules", function()
+    -- package.loaded caches variables and scheme.current: without a reset the
+    -- second rig would show the wrong values.
     rigload.load("caelestia")
     local binds, partial = rigload.load("serpantinum")
-    if partial then error("второй риг не загрузился: " .. partial, 2) end
-    if #binds == 0 then error("второй риг пуст", 2) end
+    if partial then error("the second rig didn't load: " .. partial, 2) end
+    if #binds == 0 then error("the second rig is empty", 2) end
 end)
 
 print(("\n%d passed, %d failed\n"):format(passed, failed))

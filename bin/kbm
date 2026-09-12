@@ -1,30 +1,30 @@
 #!/usr/bin/env bash
-# kbm — менеджер биндов.
+# kbm — the keybind manager.
 #
-#   kbm contract                    — контракт: действие, комба, у кого работает
-#   kbm list [<риг>]                — все бинды рига (по умолчанию активного)
-#   kbm diff                        — где риги разъехались
-#   kbm set <действие> <комба>      — сменить контрактную комбу
-#   kbm apply                       — применить контракт к живой сессии
-#   kbm ui                          — открыть поверхность (SUPER + SHIFT + B)
+#   kbm contract                    — the contract: action, combo, which rigs support it
+#   kbm list [<rig>]                — every bind of a rig (the active one by default)
+#   kbm diff                        — where rigs disagree
+#   kbm set <action> <combo>        — change a contract combo
+#   kbm apply                       — apply the contract to the live session
+#   kbm ui                          — open the surface (SUPER + SHIFT + B)
 #
-# Меняет ТОЛЬКО контракт — файл самой свистелки. В риги не пишет: у
-# вендоренного шелла дефолтные бинды лежат в сабмодуле, и `rig-update` затирает
-# его через `checkout --force`, так что правка там прожила бы до первого
-# обновления рига.
+# Changes ONLY the contract — a file that belongs to the switcher. It never writes
+# into rigs: a vendored shell keeps its default binds in a submodule, and
+# `rig-update` overwrites it with `checkout --force`, so an edit there would only
+# last until the next rig update.
 #
-# Спека: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+# Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
-# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
-# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
-# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
-# опереться. Так репа переживает переезд куда угодно.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# Find the repo root by walking up to the marker instead of hard-coding a path:
+# the script is called both as <repo>/bin/<name> and as
+# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
+# and those paths have different depths, so ".." can't be relied on. That way
+# the repo survives being moved anywhere.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 source "$RIGGER/lib/rigs.sh"
 
-# Путь к контракту переопределяется для тестов: они не имеют права трогать
-# рабочий файл.
+# The contract path can be overridden for tests: they must never touch the real file.
 CONTRACT="${KBM_CONTRACT:-$RIGGER/.config/hypr-shared/contract.conf}"
 
 lua_run() {
@@ -40,25 +40,25 @@ cmd_contract() {
         local contract = require("contract")
         local rigs, rigload = require("rigs"), require("rigload")
 
-        -- «У кого работает» считаем по файлам действий рига, а не по списку в
-        -- голове: чего нет — того риг не умеет.
+        -- "Which rigs support it" is counted from the rig action files, not from a
+        -- list in someone'"'"'s head: whatever is missing, the rig can'"'"'t do.
         local names, have = {}, {}
         for _, rig in ipairs(rigs.list()) do
             names[#names + 1] = rig.name
             have[rig.name] = rig.path
         end
 
-        -- Ширину считаем в СИМВОЛАХ: %-11s меряет байты, и кириллический
-        -- заголовок уезжает относительно колонок.
+        -- Width is counted in CHARACTERS: %-11s measures bytes, and a non-ASCII
+        -- header would drift relative to the columns.
         local function pad(s, w)
             return s .. string.rep(" ", math.max(0, w - utf8.len(s)))
         end
-        print(pad("действие", 11) .. " " .. pad("комба", 20) .. " " .. table.concat(names, "  "))
+        print(pad("action", 11) .. " " .. pad("combo", 20) .. " " .. table.concat(names, "  "))
         for _, e in ipairs(contract.read(os.getenv("KBM_CONTRACT"))) do
             local marks = {}
             for _, name in ipairs(names) do
                 local f = io.open(have[name] .. "/actions/" .. e.action, "r")
-                if f then f:close() marks[#marks + 1] = "да" else marks[#marks + 1] = "—" end
+                if f then f:close() marks[#marks + 1] = "yes" else marks[#marks + 1] = "—" end
             end
             print(pad(e.action, 11) .. " " .. pad(e.keys, 20) .. " " .. table.concat(marks, "  "))
         end
@@ -72,7 +72,7 @@ cmd_list() {
         | lua -e '
             local home = os.getenv("RIGGER_ROOT") .. "/"
             package.path = home .. "lib/?.lua;" .. package.path
-            -- Разбирать JSON не нужно: печатаем построчно тем же порядком.
+            -- No need to parse the JSON: print line by line in the same order.
             for line in io.read("a"):gmatch("{(.-)}") do
                 local keys = line:match("\"keys\":\"(.-)\"")
                 local disp = line:match("\"dispatcher\":\"(.-)\"")
@@ -121,13 +121,13 @@ cmd_diff() {
                 end
             end
         end
-        print(("\nразъехалось: %d комб"):format(n))
+        print(("\ndiverged: %d combos"):format(n))
     '
 }
 
 cmd_set() {
     local action="${1:-}" keys="${2:-}"
-    [[ -n "$action" && -n "$keys" ]] || { echo "usage: kbm set <действие> <комба>" >&2; exit 1; }
+    [[ -n "$action" && -n "$keys" ]] || { echo "usage: kbm set <action> <combo>" >&2; exit 1; }
 
     lua_run "$action" "$keys" '
         local kbm = require("kbm")
@@ -138,40 +138,40 @@ cmd_set() {
             os.exit(1)
         end
 
-        -- Риг мог занять эту комбу своим биндом. Контракт грузится последним и
-        -- выиграет, но риговое действие при этом молча исчезнет — про такое
-        -- надо сказать, а не решать за пользователя.
+        -- A rig may have taken this combo with its own bind. The contract loads
+        -- last and wins, but the rig'"'"'s action silently disappears — that has to
+        -- be said out loud, not decided for the user.
         local hits = kbm.rig_conflicts(os.getenv("KBM_ARG2"))
         for _, h in ipairs(hits) do
-            io.stderr:write(("внимание: у рига %s на этой комбе было: %s\n")
+            io.stderr:write(("warning: rig %s had this combo bound to: %s\n")
                 :format(h.rig, h.dispatcher))
         end
     '
 
-    echo "готово. Применить к живой сессии: kbm apply"
+    echo "done. To apply to the live session: kbm apply"
 }
 
-# Переприменить контракт в живой сессии.
+# Re-apply the contract in the live session.
 #
-# Безопасно повторно: bind() снимает комбу перед тем как повесить свою, а
-# обёртка hl.unbind вычёркивает старую запись из реестра владения — набор
-# "shared" не растёт от повторов.
+# Safe to repeat: bind() removes a combo before binding its own, and the hl.unbind
+# wrapper strikes the old entry off the ownership registry — the "shared" set
+# doesn't grow with repeats.
 cmd_apply() {
-    command -v hyprctl >/dev/null || { echo "kbm: нет hyprctl" >&2; exit 1; }
+    command -v hyprctl >/dev/null || { echo "kbm: hyprctl not found" >&2; exit 1; }
 
-    # Снятие прошлых комб и применение нового контракта идут ОДНИМ чанком в
-    # ОДНУ строку. Две причины, обе замерены.
+    # Removing the previous combos and applying the new contract go as ONE chunk
+    # on ONE line. Two reasons, both measured.
     #
-    # Одним: двумя отдельными `hyprctl eval` порядок не гарантирован, и снятие
-    # переставало доходить — смена комбы оставляла старую висеть до перелогина
-    # (111 -> 112 биндов, старая продолжала стрелять).
+    # One chunk: with two separate `hyprctl eval` calls the order isn't guaranteed,
+    # and the removal stopped getting through — changing a combo left the old one
+    # hanging until relogin (111 -> 112 binds, the old one kept firing).
     #
-    # В одну строку: чанк с переводом строки внутри не доходит до композитора
-    # вообще. Проверено отдельно — однострочный чанк на 800 символов доходит,
-    # тот же текст с одним \n не выполняется и молчит.
+    # One line: a chunk with a newline inside doesn't reach the compositor at all.
+    # Checked separately — a single-line chunk of 800 characters goes through, the
+    # same text with one \n doesn't run and says nothing.
     #
-    # Снимаем ДО применения: комбы прошлого раза известны только по списку
-    # предыдущего применения, а bind() снимает лишь ту комбу, которую вешает.
+    # Remove BEFORE applying: the previous run's combos are only known from the
+    # list of that run, and bind() only removes the combo it's about to bind.
     local applied="$(rigs_state_dir)/contract-applied"
     local chunk="" stale=() keys
     if [[ -f "$applied" ]]; then
@@ -184,23 +184,18 @@ cmd_apply() {
     chunk+="dofile(os.getenv('HOME') .. '/.config/hypr-shared/contract-binds.lua')"
 
     hyprctl eval "$chunk" >/dev/null
-    echo "контракт применён к текущей сессии"
+    echo "contract applied to the current session"
 }
 
 
-# Поверхность: та же граница «логика/визуал», что у свитчера — QML ест готовый
-# JSON от rigbinds-dump и про lua не знает.
+# The surface: the same logic/visual boundary as the switcher — QML consumes
+# ready-made JSON from rigbinds-dump and knows nothing about lua.
+#
+# Opening it is `rigger settings`: the surfaces are started by path now, because
+# ~/.config/quickshell belongs to the rigs and rigger has no business taking a
+# name inside it.
 cmd_ui() {
-    # Абсолютным путём, как это делает dotprofile menu: голый `qs` ловил из PATH
-    # чужую сборку quickshell.
-    [[ -x /usr/bin/qs ]] || { echo "kbm: нет /usr/bin/qs" >&2; exit 1; }
-
-    # Toggle: вторым нажатием комбы окно закрывается, а не открывается второе.
-    if pgrep -f '/usr/bin/qs -c rigkbm' >/dev/null; then
-        pkill -f '/usr/bin/qs -c rigkbm'
-        exit 0
-    fi
-    exec /usr/bin/qs -c rigkbm
+    exec "$RIGGER/bin/rigger" settings
 }
 
 case "${1:-}" in
@@ -211,6 +206,6 @@ case "${1:-}" in
     apply)    cmd_apply ;;
     ui)       cmd_ui ;;
     *)
-        echo "usage: kbm contract | list [<риг>] | diff | set <действие> <комба> | apply | ui" >&2
+        echo "usage: kbm contract | list [<rig>] | diff | set <action> <combo> | apply | ui" >&2
         exit 1 ;;
 esac

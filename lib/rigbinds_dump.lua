@@ -1,24 +1,34 @@
--- Сборка JSON-вывода для bin/rigbinds-dump.
+-- Building the JSON output for bin/rigbinds-dump.
 --
--- Отдельным файлом, а не строкой в `lua -e`: это тридцать строк логики
--- сопоставления действий, и внутри кавычек bash их не прочитать.
+-- A separate file rather than a string in `lua -e`: it's thirty lines of
+-- action-matching logic, and inside bash quotes they'd be unreadable.
 local rigload = require("rigload")
 local rigs    = require("rigs")
 local twins   = require("twins")
 local combo   = require("combo")
 local json    = require("json")
 
+-- The contract lives next to the compositor modules, not in lib/: it's read both
+-- by Hyprland at config load and from here.
+local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
+package.path = here .. "/../.config/hypr-shared/?.lua;" .. package.path
+local contract = require("contract")
+
 local M = {}
 
--- 13 действий контракта (KEYBINDS.md §2). Свитчера тут нет намеренно: он зовёт
--- dotprofile напрямую, а не через rigdo, и действием рига не является.
-local CONTRACT = {
-    launcher = true, shell = true, wallpaper = true, settings = true,
-    screenshot = true, clipboard = true, lock = true, battery = true,
-    network = true, guide = true, music = true, calendar = true, movies = true,
-}
+-- Which actions the contract knows — read from the contract itself rather than
+-- listed here. A hard-coded list would mean adding an action to the data and
+-- having the reference quietly not recognize it.
+local function contract_actions()
+    local set = {}
+    local ok, entries = pcall(contract.read)
+    if not ok then return set end
+    for _, e in ipairs(entries) do set[e.action] = true end
+    return set
+end
 
 function M.build(rig)
+    local CONTRACT = contract_actions()
     local declared = twins.read(rigs.path(rig) .. "/twins")
     local binds, partial = rigload.load(rig)
 
@@ -27,8 +37,8 @@ function M.build(rig)
         local keys = combo.normalize(b.keys)
         local action, source = nil, "rig"
 
-        -- Контрактный бинд опознаётся по вызову rigdo, а НЕ по комбе: комбу риг
-        -- мог перебить своей, а вызов — это и есть действие.
+        -- A contract bind is recognized by the rigdo call, NOT by the combo: the rig
+        -- may have overridden the combo with its own, but the call is the action.
         local named = (b.render or ""):match("rigdo%s+([%w_-]+)")
         if named and CONTRACT[named] then
             action, source = named, "contract"
@@ -42,8 +52,8 @@ function M.build(rig)
         }
     end
 
-    -- partial и action идут явным null, а не пропущенным ключом: потребитель
-    -- обязан отличать «загрузилось целиком» от «поле забыли положить».
+    -- partial and action go out as an explicit null rather than a missing key: the
+    -- consumer has to tell "loaded completely" apart from "someone forgot the field".
     return json.encode({ rig = rig, partial = partial or json.null, binds = out })
 end
 

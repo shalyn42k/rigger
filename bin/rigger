@@ -1,0 +1,382 @@
+#!/usr/bin/env bash
+# rigger — switch between whole desktops.
+#
+#   rigger install              install / finish installing
+#   rigger uninstall            take back everything rigger created
+#   rigger switch <name>        switch to a rig
+#   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
+#   rigger settings             the keybinds reference (SUPER+SHIFT+B)
+#   rigger status               the active rig and where the links point
+#   rigger doctor               what rigger sees in each rig, and what's wrong
+#
+# Internal, called by the entry point and the overlay:
+#   rigger login | rigger daemons | rigger scan
+set -euo pipefail
+
+# Find the repo root by walking up to the marker instead of hard-coding a path:
+# the script is called both as <repo>/bin/<name> and as
+# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
+# and those paths have different depths, so ".." can't be relied on. That way
+# the repo survives being moved anywhere.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+source "$RIGGER/lib/rigs.sh"
+source "$RIGGER/lib/links.sh"
+source "$RIGGER/lib/daemons.sh"
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+RIGGER_CONFIG="$CONFIG_HOME/rigger"
+
+usage() {
+    sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    exit 1
+}
+
+# Rigger's own data about a rig — actions, session.sh, logo, runtime chunks.
+#
+# Looked up in rigger's config first, then inside the rig. That order is what lets
+# someone use a rig they don't own: whatever rigger needs can live on rigger's
+# side, and a rig that already carries it (the author's two do) keeps working.
+rig_file() {
+    local name="$1" rel="$2" path
+    if [[ -e "$RIGGER_CONFIG/rigs/$name/$rel" ]]; then
+        echo "$RIGGER_CONFIG/rigs/$name/$rel"
+        return 0
+    fi
+    path="$(rigs_path "$name")" || return 1
+    [[ -e "$path/$rel" ]] || return 1
+    echo "$path/$rel"
+}
+
+# Is there a compositor to talk to? Without one the layers that live in the
+# running session simply aren't there to apply.
+have_session() {
+    [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null
+}
+
+# ── the switch ─────────────────────────────────────────────────────────────
+
+# One stage. Prints `stage <name> ok|fail` — the contract with the overlay, which
+# animates the rig assembling itself from real events rather than a timer.
+SWITCH_FAILED=0
+stage() {
+    local name="$1"; shift
+    if "$@"; then
+        echo "stage $name ok"
+    else
+        echo "stage $name fail"
+        SWITCH_FAILED=1
+    fi
+}
+
+# A runtime chunk the rig may or may not have. Missing is normal: the rig simply
+# doesn't have that layer, and the stage has nothing to do.
+apply_chunk() {
+    local name="$1" chunk
+    chunk="$(rig_file "$name" "$2")" || return 0
+    have_session || return 0
+    hyprctl eval "dofile('$chunk')" >/dev/null
+}
+
+# Re-read the whole config. This is what actually switches the rig: Hyprland runs
+# rigger's entry point again, in a fresh lua state, and the entry point loads the
+# newly active rig. Binds, settings and rules all come from that single re-read —
+# measured on 0.56.2, nothing stacks and no module cache survives.
+apply_reload() {
+    have_session || return 0
+    hyprctl reload >/dev/null
+}
+
+# Ask the entry point for the new rig's autostart, then bring the running set in
+# line with it. The collection has to happen inside the compositor, because that's
+# where the rig's config was read.
+apply_daemons() {
+    local old="$1" new="$2" script
+    if have_session; then
+        hyprctl eval "if __rigger and __rigger.collect then __rigger.collect() end" >/dev/null || true
+    fi
+
+    daemons_sync || return 1
+
+    # A rig may still carry a session.sh for what its autostart doesn't cover
+    # (seeding a shell's colors on a first run, for example).
+    if [[ -n "$old" ]] && script="$(rig_file "$old" session.sh)" && [[ -x "$script" ]]; then
+        "$script" stop || true
+    fi
+    if script="$(rig_file "$new" session.sh)" && [[ -x "$script" ]]; then
+        "$script" start || return 1
+    fi
+    return 0
+}
+
+# The user's own hook: everything that belongs to a person rather than to rigger —
+# themes for apps rigger knows nothing about, a banner, a wallpaper pipeline.
+run_hook() {
+    local name="$1" path="$2" hook="$RIGGER_CONFIG/hooks/post-switch"
+    [[ -x "$hook" ]] || return 0
+    "$hook" "$name" "$path"
+}
+
+# Three lines the entry point reads at every config load: which rig is active,
+# where it is, and where its hypr directory is. Written by the switch, so the
+# entry point never has to scan anything.
+write_active() {
+    local name="$1"
+    mkdir -p "$(rigger_state_dir)"
+    {
+        echo "$name"
+        rigs_path "$name"
+        rigs_hypr "$name"
+    } > "$(rigger_state_dir)/active"
+}
+
+active_name() {
+    local file="$(rigger_state_dir)/active"
+    [[ -f "$file" ]] && head -1 "$file"
+}
+
+cmd_switch() {
+    local name="${1:-}"
+    [[ -n "$name" ]] || usage
+    rigs_path "$name" >/dev/null || {
+        echo "rigger: no rig named \"$name\" — see rigger doctor" >&2
+        exit 1
+    }
+
+    local old
+    old="$(active_name || true)"
+
+    # Everything the new rig will take has to be free BEFORE anything moves: a
+    # switch that stops halfway leaves a desktop assembled from two rigs.
+    if ! links_preflight "$name"; then
+        echo "stage preflight fail"
+        echo "rigger: nothing was changed" >&2
+        exit 1
+    fi
+    echo "stage preflight ok"
+
+    stage links links_and_state "$name"
+    if (( SWITCH_FAILED )); then
+        echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
+        exit 1
+    fi
+
+    stage settings   apply_chunk "$name" settings-runtime.lua
+    stage animations apply_chunk "$name" animations-runtime.lua
+    stage rules      apply_chunk "$name" rules-runtime.lua
+    stage reload     apply_reload
+    stage daemons    apply_daemons "$old" "$name"
+    stage hooks      run_hook "$name" "$(rigs_path "$name")"
+
+    echo "active: $name"
+    return $SWITCH_FAILED
+}
+
+links_and_state() {
+    local name="$1"
+    links_apply "$name" || return 1
+    write_active "$name"
+}
+
+# ── login ──────────────────────────────────────────────────────────────────
+#
+# Called by rigger's own hyprland.start subscription. The entry point has already
+# collected what the rig wants started; this puts it in place and runs the hook,
+# so a fresh session and a switch end up in the same state.
+cmd_login() {
+    local name path
+    name="$(active_name || true)"
+    [[ -n "$name" ]] || { echo "rigger: no active rig" >&2; exit 1; }
+    daemons_sync || true
+    local script
+    if script="$(rig_file "$name" session.sh)" && [[ -x "$script" ]]; then
+        "$script" start || true
+    fi
+    path="$(rigs_path "$name" || true)"
+    run_hook "$name" "$path" || true
+}
+
+cmd_daemons() {
+    daemons_sync
+}
+
+# ── what the overlay reads ─────────────────────────────────────────────────
+#
+# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo, one line per rig. There are no
+# rig names in here and there mustn't be: what a rig looks like is answered by the
+# rig, and where its wallpaper is by its own executable.
+cmd_scan() {
+    local name path role logo wallpaper exe
+    while read -r name; do
+        path="$(rigs_path "$name")" || continue
+        role=""
+        if exe="$(rig_file "$name" role)"; then role="$(cat "$exe" 2>/dev/null)"; fi
+        logo=""
+        if exe="$(rig_file "$name" logo.svg)"; then logo="$exe"; fi
+        wallpaper=""
+        if exe="$(rig_file "$name" theme/wallpaper)" && [[ -x "$exe" ]]; then
+            local p; p="$("$exe" 2>/dev/null)"
+            [[ -f "$p" ]] && wallpaper="$p"
+        fi
+        printf '%s\t%s\t%s\t%s\t%s\n' "$name" lua "$wallpaper" "$role" "$logo"
+    done < <(rigs_names)
+}
+
+# ── the surfaces ───────────────────────────────────────────────────────────
+#
+# Started by path, not by a name in ~/.config/quickshell: that directory belongs
+# to the rigs, and rigger has no business taking a name inside it.
+surface() {
+    local dir="$1" pattern="$2"
+    [[ -x /usr/bin/qs ]] || { echo "rigger: quickshell (qs) not found" >&2; exit 1; }
+    if pgrep -f "$pattern" >/dev/null; then
+        pkill -f "$pattern"
+        exit 0
+    fi
+    exec /usr/bin/qs -p "$dir"
+}
+
+cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch"; }
+cmd_settings() { surface "$RIGGER/src/kbm"    "qs -p $RIGGER/src/kbm"; }
+
+# ── status and doctor ──────────────────────────────────────────────────────
+cmd_status() {
+    local name link
+    name="$(active_name || true)"
+    echo "active: ${name:-<none>}"
+    [[ -f "$(links_manifest)" ]] || { echo "no links recorded"; return 0; }
+    while read -r link; do
+        [[ -n "$link" ]] || continue
+        if [[ -L "$link" ]]; then
+            printf '  %-40s -> %s\n' "${link/#$HOME/~}" "$(readlink "$link")"
+        else
+            printf '  %-40s MISSING\n' "${link/#$HOME/~}"
+        fi
+    done < "$(links_manifest)"
+}
+
+cmd_doctor() {
+    local rc=0 name path hypr problems
+    echo "config: $(rigs_config)"
+
+    # Problems from the registry itself: a declared folder that isn't a rig.
+    problems="$(rigs_entries 2>&1 >/dev/null || true)"
+    if [[ -n "$problems" ]]; then
+        printf '%s\n' "$problems" | sed 's/^problem: /  /'
+        rc=1
+    fi
+
+    local found=0
+    while read -r name; do
+        found=1
+        path="$(rigs_path "$name")"
+        hypr="$(rigs_hypr "$name")"
+        printf '%-16s %s\n' "$name" "$path"
+        printf '%-16s   config: %s\n' "" "$hypr"
+        printf '%-16s   links:  %s\n' "" "$(rigs_links "$name" | tr '\n' ' ')"
+        rig_file "$name" actions >/dev/null || printf '%-16s   no actions/ — contract combos will have nothing to run\n' ""
+    done < <(rigs_names)
+
+    if (( ! found )); then
+        echo "no rigs declared — add one to $(rigs_config)"
+        rc=1
+    fi
+
+    echo
+    if links__hypr_is_ours; then
+        echo "~/.config/hypr: rigger's entry point is in place"
+    else
+        echo "~/.config/hypr: NOT rigger's — run rigger install"
+        rc=1
+    fi
+
+    # Files a rig created at the top of ~/.config/hypr: they land on rigger's side
+    # rather than in the rig, so they'd be invisible after a switch.
+    local stray
+    stray="$(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)"
+    if [[ -n "$stray" ]]; then
+        echo "files in ~/.config/hypr that belong to no rig:"
+        printf '  %s\n' $stray
+    fi
+
+    return $rc
+}
+
+# ── install and uninstall ──────────────────────────────────────────────────
+cmd_install() {
+    local missing=() tool
+    for tool in hyprctl lua systemd-run systemctl notify-send sha1sum; do
+        command -v "$tool" >/dev/null || missing+=("$tool")
+    done
+    [[ -x /usr/bin/qs ]] || missing+=("quickshell")
+    if (( ${#missing[@]} )); then
+        echo "rigger: missing dependencies: ${missing[*]}" >&2
+        echo "  install them and run again; rigger installs nothing itself" >&2
+        exit 1
+    fi
+    for tool in grim fuzzel; do
+        command -v "$tool" >/dev/null || echo "note: $tool isn't installed — the switch works, with less polish"
+    done
+
+    mkdir -p "$RIGGER_CONFIG"
+    if [[ ! -f "$RIGGER_CONFIG/rigs.conf" ]]; then
+        cp "$RIGGER/rigs.conf.example" "$RIGGER_CONFIG/rigs.conf"
+        echo "created $RIGGER_CONFIG/rigs.conf"
+        echo "list your rigs in it and run rigger install again"
+        exit 0
+    fi
+
+    local first
+    first="$(rigs_names | head -1)"
+    if [[ -z "$first" ]]; then
+        echo "no rigs declared in $RIGGER_CONFIG/rigs.conf — add one and run again" >&2
+        exit 1
+    fi
+
+    # The shared modules at their stable path. Rig entry points written before
+    # rigger owned the entry point still dofile them from there.
+    if [[ -e "$CONFIG_HOME/hypr-shared" && ! -L "$CONFIG_HOME/hypr-shared" ]]; then
+        echo "rigger: $CONFIG_HOME/hypr-shared is a real directory, not a symlink." >&2
+        echo "  move it aside yourself — I don't touch other people's files." >&2
+        exit 1
+    fi
+    ln -sfn "$RIGGER/.config/hypr-shared" "$CONFIG_HOME/hypr-shared"
+    echo "installed: $CONFIG_HOME/hypr-shared -> $RIGGER/.config/hypr-shared"
+
+    # The surfaces are started by path now, so the old name-based links in
+    # ~/.config/quickshell are ours to take back — that directory belongs to rigs.
+    local old
+    for old in rigswitch rigkbm; do
+        [[ -L "$CONFIG_HOME/quickshell/$old" ]] && rm -f "$CONFIG_HOME/quickshell/$old"
+    done
+
+    local name
+    name="$(active_name || true)"
+    rigs_path "${name:-}" >/dev/null 2>&1 || name="$first"
+
+    links_apply "$name" || exit 1
+    write_active "$name"
+    echo "active rig: $name"
+    echo
+    echo "done. Log out and back in — Hyprland reads rigger's entry point at startup."
+}
+
+cmd_uninstall() {
+    links_release_all
+    [[ -L "$CONFIG_HOME/hypr-shared" ]] && rm -f "$CONFIG_HOME/hypr-shared"
+    echo "removed rigger's links; $RIGGER_CONFIG and the state are untouched"
+    echo "running shells were left alone — log out to start clean"
+}
+
+case "${1:-}" in
+    install)   shift; cmd_install "$@" ;;
+    uninstall) shift; cmd_uninstall "$@" ;;
+    switch)    shift; cmd_switch "$@" ;;
+    menu)      cmd_menu ;;
+    settings)  cmd_settings ;;
+    status)    cmd_status ;;
+    doctor)    cmd_doctor ;;
+    login)     cmd_login ;;
+    daemons)   cmd_daemons ;;
+    scan)      cmd_scan ;;
+    *)         usage ;;
+esac

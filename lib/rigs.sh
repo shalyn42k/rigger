@@ -1,60 +1,192 @@
-# Реестр ригов для bash-потребителей. Подключается через source.
+# The rig registry for bash consumers. Loaded with source.
 #
-# Тот же rigs.conf, что читает lib/rigs.lua. Отдельная реализация на awk, а не
-# вызов lua, по одной причине: rigdo срабатывает на каждое нажатие контрактной
-# комбы, и поднимать там интерпретатор ради одной строки конфига — заметная
-# задержка на пути, который обязан быть мгновенным.
+# The same rigs.conf that lib/rigs.lua reads, with the same semantics. A separate
+# awk/bash implementation rather than a call to lua, for one reason: rigdo runs on
+# every contract combo press, and starting an interpreter for a single config line
+# is a noticeable delay on a path that has to be instant.
 #
-# Формат и семантика обязаны совпадать с lua-версией; расхождение поймает
-# tests/rigs_parity_test.sh.
+# tests/rigs_parity_test.sh catches any drift between the two.
 
-# Путь к конфигу: пользовательский перебивает проектный.
+# Path to the config: the user's one wins, the project's example is the fallback.
 rigs_config() {
     local xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
-    if [[ -f "$xdg/rigswitch/rigs.conf" ]]; then
-        echo "$xdg/rigswitch/rigs.conf"
+    if [[ -f "$xdg/rigger/rigs.conf" ]]; then
+        echo "$xdg/rigger/rigs.conf"
     else
-        # Проектный конфиг — рядом с этим модулем, а не по вшитому пути:
-        # репозиторий должен работать из любого каталога.
-        echo "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)/rigs.conf"
+        # The example sits next to this module rather than at a hard-coded path:
+        # the repository has to work from any directory.
+        echo "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)/rigs.conf.example"
     fi
 }
 
-# Путь рига по имени. Незаявленное имя — пустой вывод и ненулевой код.
-rigs_path() {
-    local name="$1"
-    local out
-    out="$(awk -v want="$name" '
-        /^[[:space:]]*#/ { next }
-        $2 == "=" { next }                      # директива, не риг
-        NF >= 2 && $1 == want { $1 = ""; sub(/^[[:space:]]+/, ""); print; exit }
-    ' "$(rigs_config)")"
-    [[ -n "$out" ]] || return 1
-    echo "${out/#\~/$HOME}"
-}
-
-# Имена всех объявленных ригов, по одному в строке, в порядке файла.
-rigs_names() {
-    # Строки вида «ключ = значение» — директивы (active), а не риги.
-    awk '/^[[:space:]]*#/ { next } $2 == "=" { next } NF >= 2 { print $1 }' "$(rigs_config)"
-}
-
-# Симлинк на активный риг.
+# The hypr directory inside a rig folder, or a non-zero code.
 #
-# Это не «ещё один путь к ригам», а точка опоры всей раскладки: ~/.config/hypr,
-# gtk-4.0, qt6ct и matugen — симлинки ВНУТРЬ него. Поэтому он обязан оставаться
-# одним стабильным путём, даже когда риги разъедутся по своим репозиториям, и
-# определён ровно здесь — чтобы переезд был правкой одной строки.
+# Depth first, siblings sorted, at most three levels down — the same walk as
+# lib/rigs.lua, so both answer identically. Hidden directories are skipped except
+# .config, which is where half the dotfiles repositories keep everything.
+rigs__find_hypr() {
+    local dir="$1" depth="${2:-1}" name sub out
+    if [[ -f "$dir/hypr/hyprland.lua" ]]; then
+        echo "$dir/hypr"
+        return 0
+    fi
+    (( depth >= 3 )) && return 1
+
+    while IFS= read -r name; do
+        [[ "$name" == "node_modules" ]] && continue
+        [[ "$name" == .* && "$name" != ".config" ]] && continue
+        sub="$dir/$name"
+        [[ -d "$sub" ]] || continue
+        if out="$(rigs__find_hypr "$sub" $((depth + 1)))"; then
+            echo "$out"
+            return 0
+        fi
+    done < <(ls -1A "$dir" 2>/dev/null | LC_ALL=C sort)
+    return 1
+}
+
+# Every declared rig as <name>TAB<path>TAB<hypr>TAB<root>, in file order.
+#
+# Problems (a declared folder that isn't a rig) go to stderr prefixed with
+# "problem: " — the caller decides whether to show them, but nothing is dropped
+# silently: a typo in the config would otherwise look like a rig with no binds.
+rigs_entries() {
+    local conf name path hypr root real idx line key value from_scan sub
+    conf="$(rigs_config)"
+    [[ -f "$conf" ]] || return 0
+
+    local -a e_name=() e_path=() e_hypr=() e_root=() e_scan=()
+    local -A seen=()
+
+    _rigs_add() {
+        local name="$1" dir="$2" from_scan="$3" hypr root real idx replace
+        if ! hypr="$(rigs__find_hypr "$dir")"; then
+            [[ "$from_scan" == 1 ]] \
+                || echo "problem: rig \"$name\": no hypr/hyprland.lua found in $dir" >&2
+            return 0
+        fi
+        root="${hypr%/*}"
+        real="$(readlink -f -- "$dir")"
+        idx="${seen[$real]:-}"
+        if [[ -n "$idx" ]]; then
+            # The same folder arrived twice: through a scan and as a line, or as a
+            # symlink next to the rigs (the active-rig link usually lives there).
+            # The explicit name wins; between two scanned ones the real directory
+            # wins over the symlink.
+            replace=0
+            if [[ "$from_scan" == 0 && "${e_scan[$idx]}" == 1 ]]; then
+                replace=1
+            elif [[ "$from_scan" == 1 && "${e_scan[$idx]}" == 1 && -L "${e_path[$idx]}" && ! -L "$dir" ]]; then
+                replace=1
+            fi
+            (( replace )) || return 0
+            e_name[$idx]=""
+        fi
+        e_name+=("$name"); e_path+=("$dir"); e_hypr+=("$hypr")
+        e_root+=("$root"); e_scan+=("$from_scan")
+        seen[$real]=$(( ${#e_name[@]} - 1 ))
+    }
+
+    local n=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        n=$((n + 1))
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+
+        if [[ "$line" != *=* ]]; then
+            echo "rigs $conf:$n: expected \"<name> = <path>\", got \"$line\"" >&2
+            return 1
+        fi
+        key="${line%%=*}"; value="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value/#\~/$HOME}"
+
+        case "$key" in
+            rigs)
+                while IFS= read -r sub; do
+                    [[ -d "$value/$sub" ]] || continue
+                    _rigs_add "$sub" "$value/$sub" 1
+                done < <(ls -1A "$value" 2>/dev/null | LC_ALL=C sort)
+                ;;
+            active|dotfiles) ;;   # directives, not rigs
+            *) _rigs_add "$key" "$value" 0 ;;
+        esac
+    done < "$conf"
+
+    local i
+    for i in "${!e_name[@]}"; do
+        [[ -n "${e_name[$i]}" ]] || continue
+        printf '%s\t%s\t%s\t%s\n' "${e_name[$i]}" "${e_path[$i]}" "${e_hypr[$i]}" "${e_root[$i]}"
+    done
+    unset -f _rigs_add
+}
+
+# One field of one rig. Field: 2 = path, 3 = hypr, 4 = root.
+rigs__field() {
+    local want="$1" field="$2" out
+    out="$(rigs_entries 2>/dev/null | awk -F'\t' -v want="$want" -v f="$field" \
+        '$1 == want { print $f; found = 1; exit } END { exit !found }')" || return 1
+    [[ -n "$out" ]] || return 1
+    echo "$out"
+}
+
+# A rig's path by name. An undeclared name gives empty output and a non-zero code.
+rigs_path() { rigs__field "$1" 2; }
+
+# The rig's hypr directory and the config root next to it.
+rigs_hypr() { rigs__field "$1" 3; }
+rigs_root() { rigs__field "$1" 4; }
+
+# The names of all declared rigs, one per line, in file order.
+rigs_names() {
+    rigs_entries 2>/dev/null | cut -f1
+}
+
+# The directories this rig hands over to ~/.config: everything next to hypr, minus
+# what can't be a config directory. Nothing has to be listed by hand.
+rigs_links() {
+    local root name
+    root="$(rigs_root "$1")" || return 1
+    while IFS= read -r name; do
+        [[ "$name" == .* ]] && continue
+        [[ "$name" == "hypr" ]] && continue
+        case "$name" in actions|patches|theme) continue ;; esac
+        [[ -d "$root/$name" ]] || continue
+        echo "$name"
+    done < <(ls -1A "$root" 2>/dev/null | LC_ALL=C sort)
+}
+
+# A directive's value, or a non-zero code. Directives aren't rigs.
+rigs_directive() {
+    local key="$1" conf value
+    conf="$(rigs_config)"
+    value="$(awk -F= -v want="$key" '
+        /^[[:space:]]*#/ { next }
+        {
+            key = $1
+            sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key)
+            if (key != want) next
+            sub(/^[^=]*=[[:space:]]*/, "")
+            sub(/[[:space:]]+$/, "")
+            print; exit
+        }' "$conf")"
+    [[ -n "$value" ]] || return 1
+    echo "${value/#\~/$HOME}"
+}
+
+# The active rig symlink from the old layout. It lives next to the rigs because
+# they're personal and the project is shared.
 rigs_active_link() {
     [[ -n "${RIGS_ACTIVE_LINK:-}" ]] && { echo "$RIGS_ACTIVE_LINK"; return; }
-    local from_conf
-    from_conf="$(awk '/^[[:space:]]*#/ { next }
-                      $1 == "active" && $2 == "=" { print $3; exit }' "$(rigs_config)")"
-    [[ -n "$from_conf" ]] || { echo "rigs: в rigs.conf нет строки «active = <путь>»" >&2; return 1; }
-    echo "${from_conf/#\~/$HOME}"
+    local value
+    value="$(rigs_directive active)" \
+        || { echo "rigs: rigs.conf has no \"active = <path>\" line" >&2; return 1; }
+    echo "$value"
 }
 
-# Имя активного рига, либо пустая строка и ненулевой код.
+# The active rig's name, or an empty string and a non-zero code.
 rigs_active() {
     local link
     link="$(rigs_active_link)"
@@ -62,24 +194,39 @@ rigs_active() {
     basename "$(readlink -f "$link")"
 }
 
-# Корень ЛИЧНОЙ репы дотфайлов — не проекта. Оттуда берутся вещи, которые
-# принадлежат пользователю, а не свистелке: шаблон баннера fastfetch, bin/
-# личных скриптов. До сплита это был один и тот же каталог, поэтому в коде
-# стояло $HOME/rigger — и после сплита такие пути стали указывать в пустоту.
-#
-# Только для bash: единственный потребитель — dotprofile. В lib/rigs.lua
-# зеркала нет намеренно, там это никому не нужно; tests/rigs_parity_test.sh
-# сверяет список ригов и пути, директивы в парность не входят.
+# The root of the PERSONAL dotfiles repo — not the project. Things that belong to
+# the user rather than the switcher come from there: the fastfetch banner template,
+# the bin/ of personal scripts.
 rigs_dotfiles_dir() {
     [[ -n "${RIGS_DOTFILES_DIR:-}" ]] && { echo "$RIGS_DOTFILES_DIR"; return; }
-    local from_conf
-    from_conf="$(awk '/^[[:space:]]*#/ { next }
-                      $1 == "dotfiles" && $2 == "=" { print $3; exit }' "$(rigs_config)")"
-    [[ -n "$from_conf" ]] || { echo "rigs: в rigs.conf нет строки «dotfiles = <путь>»" >&2; return 1; }
-    echo "${from_conf/#\~/$HOME}"
+    local value
+    value="$(rigs_directive dotfiles)" \
+        || { echo "rigs: rigs.conf has no \"dotfiles = <path>\" line" >&2; return 1; }
+    echo "$value"
 }
 
-# Каталог состояния свистелки: что она помнит между запусками.
+# The switcher's state directory: what it remembers between runs.
 rigs_state_dir() {
     echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigswitch"
+}
+
+# Rigger's own state: the active rig, the links it created, the commands the
+# active rig asked to start. Everything that has to survive a reboot but belongs
+# to rigger rather than to a rig.
+rigger_state_dir() {
+    echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigger"
+}
+
+# The active rig's name.
+#
+# The state file is the source of truth — the switch writes it and the entry point
+# reads it. The old `active` symlink is the fallback, so a session that started
+# before rigger owned its own state still answers correctly.
+rigger_active() {
+    local file="$(rigger_state_dir)/active" name
+    if [[ -f "$file" ]]; then
+        name="$(head -1 "$file")"
+        [[ -n "$name" ]] && { echo "$name"; return 0; }
+    fi
+    rigs_active
 }

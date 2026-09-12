@@ -1,31 +1,32 @@
 #!/usr/bin/env bash
-# rigdo — запускает действие активного рига.
+# rigdo — runs an action of the active rig.
 #
-# Про сами риги не знает ничего: что риг умеет, определяется наличием
-# исполняемого файла в его actions/. Раньше здесь стоял case из 13 веток на два
-# рига — то есть свистелка держала список умений каждого рига, и третий риг
-# требовал правки этого файла.
+# Knows nothing about the rigs themselves: what a rig can do is defined by an
+# executable in its actions/. There used to be a 13-branch case for two rigs here —
+# i.e. the switcher kept a list of each rig's abilities, and a third rig required
+# editing this file.
 #
-# Бинды всех ригов зовут `rigdo <действие>`; риг выбирается в МОМЕНТ нажатия, а
-# не по тому, с чем стартовала сессия. Поэтому одна комба контракта
-# (KEYBINDS.md §2) означает своё в каждом риге, и на свитче её не надо
-# переставлять — меняется только результат.
+# Every rig's binds call `rigdo <action>`; the rig is picked at the MOMENT of the
+# key press, not by whatever the session started with. That's why one contract
+# combo (KEYBINDS.md §2) means the right thing in each rig and doesn't need
+# rebinding on a switch — only the result changes.
 set -u
 
-# Корень репы — поиском маркера вверх по дереву, а не вшитым путём: скрипт
-# зовут и как <репа>/bin/<имя>, и как ~/.config/hypr-shared/bin/<имя>
-# (хардлинк той же команды), а глубина у этих путей разная — на «..» не
-# опереться. Так репа переживает переезд куда угодно.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# Find the repo root by walking up to the marker instead of hard-coding a path:
+# the script is called both as <repo>/bin/<name> and as
+# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
+# and those paths have different depths, so ".." can't be relied on. That way
+# the repo survives being moved anywhere.
+RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 source "$RIGGER/lib/rigs.sh"
 
 hint() { notify-send -u low "rigdo" "$1"; }
 
-# Комба, которой риг покрывает действие, когда контрактной у него нет.
+# The combo a rig covers an action with when it has no contract one.
 #
-# Тот же файл читает bin/rigbinds-dump: два источника правды на вопрос «чем
-# этот риг покрывает действие» разошлись бы. Пустой ответ, если действие не
-# объявлено: выдуманная комба хуже молчания.
+# bin/rigbinds-dump reads the same file: two sources of truth for "what does this
+# rig cover the action with" would drift apart. Empty output if the action isn't
+# declared: a made-up combo is worse than silence.
 twin_hint() {
     local rig="$1" want="$2" dir
     dir="$(rigs_path "$rig")" || return 0
@@ -36,21 +37,21 @@ twin_hint() {
     ' "$dir/twins"
 }
 
-# tests/rigdo_hint_test.sh подгружает функции выше через source; ниже — работа,
-# которой в тесте быть не должно.
+# tests/rigdo_hint_test.sh loads the functions above with source; below is work
+# that must not run in a test.
 if [[ -n "${RIGDO_SOURCE_ONLY:-}" ]]; then
     return 0
 fi
 
 action="${1:-}"
-[[ -n "$action" ]] || { echo "usage: rigdo <действие>" >&2; exit 1; }
+[[ -n "$action" ]] || { echo "usage: rigdo <action>" >&2; exit 1; }
 
-rig="$(rigs_active || true)"
-[[ -n "$rig" ]] || { hint "активный риг не выбран"; exit 1; }
+rig="$(rigger_active || true)"
+[[ -n "$rig" ]] || { hint "no active rig selected"; exit 1; }
 
-dir="$(rigs_path "$rig")" || { hint "риг «$rig» не объявлен в rigs.conf"; exit 1; }
+dir="$(rigs_path "$rig")" || { hint "rig \"$rig\" is not declared in rigs.conf"; exit 1; }
 
-# Есть исполняемый файл — он и есть действие рига. Чего нет — того у рига нет.
+# If there's an executable, that's the rig's action. If there isn't, the rig doesn't have it.
 cmd="$dir/actions/$action"
 if [[ -x "$cmd" ]]; then
     exec "$cmd" "${@:2}"
@@ -58,7 +59,7 @@ fi
 
 twin="$(twin_hint "$rig" "$action")"
 if [[ -n "$twin" ]]; then
-    hint "«$action» у рига «$rig» — на $twin"
+    hint "\"$action\" in rig \"$rig\" is on $twin"
 else
-    hint "действия «$action» у рига «$rig» нет"
+    hint "rig \"$rig\" has no \"$action\" action"
 fi
