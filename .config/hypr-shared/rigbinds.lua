@@ -115,27 +115,17 @@ end
 -- otherwise drop would later call :remove() on a dead handle. end4 does this:
 -- custom/keybinds.lua removes 13 conflicting ii combos before its own binds.
 --
--- The remap applies here too, and it has to: the rig names the combo the way ITS
--- OWN config spells it, which is the one the table moved. Remapping only on the
--- way in would make the removal miss, and both binds would fire.
+-- The remap applies here too, symmetrically with bind: the rig names the combo
+-- the way its own config spells it, which is the one the table moved. The rule
+-- belongs to the owner being unbound for, not to any other rig's cached rules.
+-- Remapping only on the way in would make the removal miss, and both binds would
+-- fire.
 --
 -- A DROPPED combo is left alone: nothing of ours was bound to it, and the rig's
 -- intent ("this combo goes away") is still exactly what should happen to whatever
 -- else holds it.
 hl.unbind = function(keys, ...)
     local rule = rule_for(keys)
-    -- If current owner has no rule, search all owners' rules
-    if not rule then
-        local mod = remap_module()
-        if mod then
-            for owner in pairs(rules) do
-                local normalized = mod.normalize(keys)
-                rule = rules[owner][normalized]
-                if rule then break end
-            end
-        end
-    end
-
     if rule and not rule.drop then
         rule.applied = true
         keys = rule.to

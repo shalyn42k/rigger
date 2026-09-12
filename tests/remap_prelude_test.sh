@@ -120,14 +120,16 @@ check "a table that does not parse leaves the keys alone" '
 # both binds would fire.
 table 'SUPER + F = SUPER + SHIFT + F'
 check "unbind by the original combo removes the remapped bind" '
-    rig.own("alpha", function() hl.bind("SUPER + F", "fullscreen") end)
+    rig.begin("alpha")
+    hl.bind("SUPER + F", "fullscreen")
     hl.unbind("SUPER + F")
     print(#live)
 ' "0"
 
 table 'SUPER + F = SUPER + SHIFT + F'
 check "unbind strikes the entry off the registry too" '
-    rig.own("alpha", function() hl.bind("SUPER + F", "fullscreen") end)
+    rig.begin("alpha")
+    hl.bind("SUPER + F", "fullscreen")
     hl.unbind("SUPER + F")
     print(rig.count("alpha"))
 ' "0"
@@ -139,5 +141,18 @@ check "unbinding a dropped combo still removes whatever else holds it" '
     hl.unbind("SUPER + T")
     print(#live)
 ' "0"
+
+# The rule belongs to the owner binds are being attributed to, and to no one
+# else. A session holds several rigs' tables at once, and a removal that reached
+# for another rig's rule would substitute a combo nothing is bound to — leaving
+# the bind it meant to remove alive.
+table 'SUPER + F = SUPER + SHIFT + F'
+check "another owner's unbind does not borrow this rig's rule" '
+    rig.begin("alpha")
+    hl.bind("SUPER + F", "fullscreen")
+    rig.begin("beta")
+    hl.unbind("SUPER + F")
+    print(#live)
+' "1"
 
 exit $failed
