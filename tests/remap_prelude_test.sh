@@ -113,4 +113,31 @@ check "a table that does not parse leaves the keys alone" '
     print(live[1].keys)
 ' "SUPER + F"
 
+# ── unbind follows the same table ───────────────────────────────────────────
+#
+# A rig removes a conflicting combo before binding its own, naming it the way its
+# own config spells it. If only bind were remapped, the removal would miss and
+# both binds would fire.
+table 'SUPER + F = SUPER + SHIFT + F'
+check "unbind by the original combo removes the remapped bind" '
+    rig.own("alpha", function() hl.bind("SUPER + F", "fullscreen") end)
+    hl.unbind("SUPER + F")
+    print(#live)
+' "0"
+
+table 'SUPER + F = SUPER + SHIFT + F'
+check "unbind strikes the entry off the registry too" '
+    rig.own("alpha", function() hl.bind("SUPER + F", "fullscreen") end)
+    hl.unbind("SUPER + F")
+    print(rig.count("alpha"))
+' "0"
+
+table 'SUPER + T = -'
+check "unbinding a dropped combo still removes whatever else holds it" '
+    rig.own("beta", function() hl.bind("SUPER + T", "term") end)
+    rig.begin("alpha")
+    hl.unbind("SUPER + T")
+    print(#live)
+' "0"
+
 exit $failed
