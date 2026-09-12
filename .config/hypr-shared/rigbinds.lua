@@ -65,7 +65,11 @@ local function load_rules(owner)
 
     local mod = remap_module()
     if not mod then return end
-    local ok, entries, index = pcall(mod.read, mod.path(owner))
+    -- mod.path(owner) is evaluated INSIDE the pcall on purpose: lua evaluates
+    -- call arguments before the call itself, so leaving it outside would let
+    -- anything it raises escape pcall's protection and reach the caller
+    -- unguarded (__rig.begin has no pcall of its own).
+    local ok, entries, index = pcall(function() return mod.read(mod.path(owner)) end)
     if ok then remaps[owner], rules[owner] = entries, index end
 end
 
