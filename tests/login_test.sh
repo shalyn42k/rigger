@@ -79,7 +79,12 @@ links_apply probe >/dev/null 2>&1 || { bad "links_apply failed"; exit 1; }
 
 # No -c. Hyprland finds the config itself, which is the whole point.
 export AQ_FORCE_BACKEND=headless HYPRLAND_NO_CRASHREPORTER=1
-PARENT_SIG="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+# Which instances exist before we start ours. Filtering by the signature of the
+# session this test runs in isn't enough: the variable may not be exported here,
+# and then "the other instance" resolves to the real desktop — whose binds look
+# plausible enough to pass, which is exactly how this test first lied.
+instances() { hyprctl instances -j 2>/dev/null | grep -o '"instance": "[^"]*"' | sed 's/.*: "//;s/"//'; }
+BEFORE="$(instances)"
 unset HYPRLAND_INSTANCE_SIGNATURE
 
 Hyprland > "$TMP/hyprland.out" 2>&1 &
@@ -88,8 +93,7 @@ HYPR_PID=$!
 sig=""
 for _ in $(seq 1 40); do
     sleep 0.5
-    sig="$(hyprctl instances -j 2>/dev/null | grep -o '"instance": "[^"]*"' | sed 's/.*: "//;s/"//' \
-          | grep -v "^${PARENT_SIG}$" | tail -1)"
+    sig="$(comm -13 <(printf '%s\n' "$BEFORE" | sort) <(instances | sort) | tail -1)"
     [[ -n "$sig" ]] && break
 done
 if [[ -z "$sig" ]]; then
