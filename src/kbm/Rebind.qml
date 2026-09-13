@@ -5,10 +5,12 @@ import QtQuick
 
 // Rebinding: capturing a combo from the keyboard and writing it through bin/kbm.
 //
-// ONLY contract actions change. A rig's bind can't be edited from here, and
-// that's not laziness: a vendored shell keeps its defaults in a submodule that
-// rig-update overwrites with `checkout --force` — an edit would last until the
-// rig's first update. A row that can't be edited says so honestly.
+// Two things can move, through two different files. A contract action is one
+// combo everywhere, rebound in contract.conf. A rig's own key is edited through
+// its remap table instead of its vendored config: a vendored shell keeps its
+// defaults in a submodule that rig-update overwrites with `checkout --force`,
+// so an edit written into the rig itself would last until the rig's first
+// update. The remap table survives that because it isn't part of the rig.
 Singleton {
     id: root
 
@@ -16,8 +18,16 @@ Singleton {
 
     // The action whose combo we're waiting for. Empty — no capture in progress.
     property string capturing: ""
+    // A rig's own key being moved, rather than a contract action being rebound.
+    // Empty means the capture in progress is a contract one.
+    property string capturingRig: ""
+    property string capturingKeys: ""
     property string status: ""
     property bool busy: false
+    // What "apply" means depends on what was written. A contract combo is applied
+    // with a targeted eval; a remap happens while the config is being READ, so the
+    // only way to apply it is to read the config again.
+    property bool applyByReload: false
 
     // Keys that aren't a combo by themselves: waiting for them is pointless,
     // otherwise the very first Shift press would end the capture.
@@ -31,8 +41,30 @@ Singleton {
         root.status = "";
     }
 
+    // Move one of a rig's own keys. Unlike a contract action this names a RIG:
+    // the same combo means different things in different rigs, and the edit
+    // belongs to one of them.
+    function startRig(rig, keys) {
+        root.capturing = "";
+        root.capturingRig = rig;
+        root.capturingKeys = keys;
+        root.status = "";
+    }
+
+    // Remove one of a rig's keys entirely. No capture: there's no combo to wait
+    // for.
+    function dropRig(rig, keys) {
+        root.busy = true;
+        root.status = keys + " → removed in " + rig;
+        root.applyByReload = true;
+        setProc.command = [root.bin + "kbm", "remap", rig, keys, "-"];
+        setProc.running = true;
+    }
+
     function cancel() {
         root.capturing = "";
+        root.capturingRig = "";
+        root.capturingKeys = "";
     }
 
     // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
@@ -66,7 +98,7 @@ Singleton {
 
     // The capture. Returns true if the event was consumed.
     function handleKey(event) {
-        if (root.capturing === "")
+        if (root.capturing === "" && root.capturingRig === "")
             return false;
 
         if (event.key === Qt.Key_Escape) {
@@ -80,15 +112,30 @@ Singleton {
         if (combo === "")
             return true;
 
-        root.apply(root.capturing, combo);
-        root.capturing = "";
+        if (root.capturingRig !== "") {
+            root.applyRig(root.capturingRig, root.capturingKeys, combo);
+            root.capturingRig = "";
+            root.capturingKeys = "";
+        } else {
+            root.apply(root.capturing, combo);
+            root.capturing = "";
+        }
         return true;
     }
 
     function apply(action, combo) {
         root.busy = true;
         root.status = action + " → " + combo;
+        root.applyByReload = false;
         setProc.command = [root.bin + "kbm", "set", action, combo];
+        setProc.running = true;
+    }
+
+    function applyRig(rig, from, to) {
+        root.busy = true;
+        root.status = from + " → " + to + " in " + rig;
+        root.applyByReload = true;
+        setProc.command = [root.bin + "kbm", "remap", rig, from, to];
         setProc.running = true;
     }
 
@@ -117,7 +164,9 @@ Singleton {
 
     Process {
         id: applyProc
-        command: [root.bin + "kbm", "apply"]
+        command: root.applyByReload
+            ? [root.bin + "kbm", "reload"]
+            : [root.bin + "kbm", "apply"]
         onExited: exitCode => {
             root.busy = false;
             root.status = exitCode === 0 ? "done" : "written, not applied";

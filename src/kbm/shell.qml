@@ -35,6 +35,14 @@ ShellRoot {
         return out;
     }
 
+    // The row Enter/Delete act on. Selection is an index into the FILTERED
+    // list, so this is recomputed the same way everywhere that needs "the row
+    // under the cursor" instead of duplicating the filter-and-index dance.
+    readonly property var currentRow: {
+        const rowsNow = Binds.rows.filter(root.matches);
+        return rowsNow[root.selected] || null;
+    }
+
     function matches(bind) {
         if (root.onlyDivergent && bind.mark !== "≠")
             return false;
@@ -134,6 +142,18 @@ ShellRoot {
                         font.pixelSize: 12
                     }
 
+                    // Which rig an edit applies to. Tab cycles it. Shown even with
+                    // one rig declared: an edit that silently picks a rig for you
+                    // is an edit you find out about with your fingers.
+                    Text {
+                        anchors.right: filterChip.left
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "editing: " + (Binds.target || "—")
+                        color: Tokens.c.onSurfaceVariant
+                        font.pixelSize: 12
+                    }
+
                     // The counter doubles as the filter toggle: the number you open
                     // the window for is also the button that acts on it.
                     Rectangle {
@@ -195,17 +215,51 @@ ShellRoot {
                         // old number would mean selecting a random row.
                         onTextChanged: { root.query = text; root.selected = 0; }
 
+                        // A contract action is one combo in every rig and is rebound
+                        // through contract.conf. A rig's own key is moved in ONE rig,
+                        // through its remap table — the hint has to say which, because
+                        // the two do genuinely different things.
+                        readonly property string hint: {
+                            const row = root.currentRow;
+                            if (!row) return "";
+                            if (row.rebindable) return "Enter — rebind " + row.action + " everywhere";
+                            if (row.remappable) return "Enter — move this key in " + Binds.target;
+                            return "this key belongs to a rig that isn't the target";
+                        }
+
                         // Combo capture intercepts EVERYTHING, Esc and arrows
                         // included: otherwise you couldn't rebind onto them.
                         Keys.onPressed: event => {
+                            // A rig-key capture is in progress: it owns every key
+                            // press until a combo lands or Escape cancels it. The
+                            // contract path doesn't reach here — it's the drawn
+                            // keyboard below, not a physical capture.
+                            if (Rebind.handleKey(event)) {
+                                event.accepted = true;
+                                return;
+                            }
+
                             if (root.picking !== "" && event.key === Qt.Key_Escape) {
                                 root.picking = "";
                                 event.accepted = true;
                                 return;
                             }
 
+                            // Delete removes the key in the target rig. The rig's file
+                            // is untouched — the bind simply never gets created.
+                            if (event.key === Qt.Key_Delete && root.currentRow && root.currentRow.remappable) {
+                                Rebind.dropRig(Binds.target, root.currentRow.keys);
+                                event.accepted = true;
+                                return;
+                            }
+
                             if (event.key === Qt.Key_Escape) {
                                 Qt.quit();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Tab && root.rigNames.length > 1) {
+                                // Tab moves the edit target to the next rig.
+                                const i = root.rigNames.indexOf(Binds.target);
+                                Binds.target = root.rigNames[(i + 1) % root.rigNames.length];
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Tab) {
                                 // The filter at hand: reaching for the chip with the
@@ -221,10 +275,12 @@ ShellRoot {
                                 list.positionViewAtIndex(root.selected, ListView.Contain);
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                const rowsNow = Binds.rows.filter(root.matches);
-                                const bind = rowsNow[root.selected];
-                                if (bind && bind.rebindable)
-                                    root.picking = bind.action;
+                                const row = root.currentRow;
+                                if (row && row.rebindable) {
+                                    root.picking = row.action;
+                                } else if (row && row.remappable) {
+                                    Rebind.startRig(Binds.target, row.keys);
+                                }
                                 event.accepted = true;
                             }
                         }
@@ -234,11 +290,33 @@ ShellRoot {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 14
-                        text: "search"
+                        // The selected row's hint takes over this spot when there is
+                        // one: it's the same "what happens if I press Enter now"
+                        // question the empty-field placeholder answers otherwise. It
+                        // only shows with an empty field — once typed text is there,
+                        // this label would sit right on top of it.
+                        text: search.hint !== "" ? search.hint : "search"
                         color: Tokens.c.outline
                         font.pixelSize: 13
                         visible: search.text === ""
                     }
+                }
+
+                // Rules that moved nothing. Upstream moved its default and the key
+                // the person asked for isn't there — the one failure mode that
+                // looks exactly like success, so it gets its own line.
+                Text {
+                    readonly property var orphans: Binds.orphansFor(Binds.target)
+                    visible: orphans.length > 0
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    // onErrorContainer, not "error": the palette is read from the
+                    // active rig's own scheme and only carries the container pair.
+                    color: Tokens.c.onErrorContainer
+                    font.pixelSize: 11
+                    text: orphans.length + " rebind(s) in " + Binds.target
+                          + " match no bind any more: "
+                          + orphans.map(o => o.from).join(", ")
                 }
 
                 // ── list ─────────────────────────────────────────────────

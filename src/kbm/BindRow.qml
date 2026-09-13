@@ -21,6 +21,10 @@ Rectangle {
     readonly property bool diverged: bind.mark === "≠"
     readonly property bool partial: bind.mark === "·"
     readonly property bool rebindable: bind.rebindable === true
+    // The rule that moved this key in the target rig, or null. Re-exposed like
+    // `rebindable` so the markup below reads one name instead of reaching through
+    // `bind` every time.
+    readonly property var remapped: bind.remapped || null
     property bool selected: false
 
 
@@ -118,6 +122,16 @@ Rectangle {
                 color: row.diverged ? Tokens.c.primary : Tokens.c.outline
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
             }
+        }
+
+        // A key this rig moved. Worth the pixels because the table and the
+        // keyboard disagree otherwise: the combo shown is not the one written in
+        // the rig.
+        Text {
+            visible: !!row.remapped
+            text: row.remapped && row.remapped.drop ? "removed here" : "moved here"
+            color: Tokens.c.primary
+            font.pixelSize: 11
         }
 
         // The per-rig expansion — only for the ones that diverged.
