@@ -40,6 +40,14 @@ check() { # <name> <lua> <expected stdout>
 
 table() { printf '%s\n' "$@" > "$TMP/config/rigger/rigs/alpha/binds"; }
 
+# A module of the RIG's own, named like one of ours. Plausible in somebody else's
+# Hyprland config — `contract`, `entry` and `groupbar` are all ordinary names — and
+# rigger is a tool for other people's rigs.
+mkdir -p "$TMP/rigmods"
+cat > "$TMP/rigmods/contract.lua" <<'EOF'
+return { MARKER = "rig", normalize = function(s) return "RIG-" .. tostring(s) end }
+EOF
+
 # ── the substitution ────────────────────────────────────────────────────────
 table 'SUPER + F = SUPER + SHIFT + F'
 check "a remapped bind lands on the new combo" '
@@ -87,6 +95,28 @@ check "no table at all changes nothing" '
     rig.own("gamma", function() hl.bind("SUPER + F", "fullscreen") end)
     print(live[1].keys)
 ' "SUPER + F"
+
+# ── the rig's config load is not interfered with ────────────────────────────
+#
+# load_rules() runs from __rig.begin(), the rig's SECOND line, so anything it does
+# to the global module state is done to the whole rig config load that follows.
+table 'SUPER + F = SUPER + SHIFT + F'
+check "reading the table leaves package.path alone" '
+    local before = package.path
+    rig.begin("alpha")
+    print(package.path == before and "unchanged" or "changed")
+' "unchanged"
+
+table 'SUPER + F = SUPER + SHIFT + F'
+check "the rig keeps its own modules, whatever they are called" '
+    package.path = "'"$TMP"'/rigmods/?.lua;" .. package.path
+    local before = require("contract").MARKER
+    rig.begin("alpha")
+    -- The rig requires its modules AFTER begin() and gets them fresh: the entry
+    -- point resets package.loaded before handing over.
+    package.loaded["contract"] = nil
+    print(tostring(before) .. " " .. tostring(require("contract").MARKER))
+' "rig rig"
 
 # ── the report ──────────────────────────────────────────────────────────────
 table 'SUPER + F = SUPER + SHIFT + F'
@@ -154,5 +184,23 @@ check "another owner's unbind does not borrow this rig's rule" '
     hl.unbind("SUPER + F")
     print(#live)
 ' "1"
+
+# An unbind alone moved nothing: end4 removes 13 conflicting combos up front, and a
+# rule for one of them would report as applied while the key it names was never
+# bound anywhere. "applied" is the one signal the orphan report leans on.
+table 'SUPER + F = SUPER + SHIFT + F'
+check "an unbind alone does not mark the rule applied" '
+    rig.begin("alpha")
+    hl.unbind("SUPER + F")
+    print(tostring(rig.remaps("alpha")[1].applied))
+' "false"
+
+table 'SUPER + F = SUPER + SHIFT + F'
+check "a bind still marks it applied when an unbind follows" '
+    rig.begin("alpha")
+    hl.bind("SUPER + F", "fullscreen")
+    hl.unbind("SUPER + F")
+    print(tostring(rig.remaps("alpha")[1].applied))
+' "true"
 
 exit $failed

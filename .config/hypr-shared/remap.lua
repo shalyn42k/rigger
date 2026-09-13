@@ -26,9 +26,17 @@
 
 -- Our own directory: inside the compositor package.path points at the rig, not at
 -- us, and contract.lua is the neighbour we need.
+--
+-- dofile rather than prepending our directory to package.path and requiring. This
+-- module is loaded from __rig.begin(), the rig's SECOND line, so a path put in
+-- FRONT there sits ahead of the rig's own directory for the whole config load that
+-- follows — a rig with a module of its own called `contract`, `entry` or
+-- `groupbar` would silently get ours instead, and one that requires its own
+-- `entry` would re-execute rigger's entry point until the stack blew. rigger is a
+-- tool for other people's rigs, so it must leave the global module state alone.
+-- dofile reaches the same neighbour with no side effect at all.
 local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
-package.path = here .. "/?.lua;" .. package.path
-local contract = require("contract")
+local contract = dofile(here .. "/contract.lua")
 
 local M = {}
 
@@ -84,10 +92,26 @@ function M.read(path)
                 error(("binds %s:%d: %s is remapped twice"):format(path, n, key), 2)
             end
 
+            local drop = (to == "-")
+            local target
+            if not drop then
+                target = M.normalize(to)
+                -- A right-hand side that normalizes to nothing — "SUPER + F = +"
+                -- is enough. Left alone it becomes hl.bind(""), which loses the
+                -- bind while the rule reports as applied: the exact silent failure
+                -- this format exists to prevent. rigremap.set refuses it on the
+                -- write path, and a hand-edited file arrives here instead.
+                if target == "" then
+                    f:close()
+                    error(("binds %s:%d: %s has no combo to move onto")
+                        :format(path, n, key), 2)
+                end
+            end
+
             local entry = {
                 from = key,
-                to = (to ~= "-") and M.normalize(to) or nil,
-                drop = (to == "-"),
+                to = target,
+                drop = drop,
                 applied = false,
             }
             entries[#entries + 1] = entry
@@ -116,6 +140,10 @@ function M.write(path, entries)
     out:write("# Rigger — this rig's own keys, remapped at bind time.\n")
     out:write("# <combo> = <combo> moves a bind; <combo> = - removes it.\n")
     for _, e in ipairs(entries) do
+        -- `to` is absent exactly when `drop` is set. Without this the pair
+        -- drop = false, to = nil would write the literal "nil" as a combo, and the
+        -- next read would hand it back as one.
+        assert(e.drop or e.to, "a rule that isn't a drop has no combo to move onto")
         out:write(("%s = %s\n"):format(e.from, e.drop and "-" or e.to))
     end
     out:close()
@@ -125,7 +153,15 @@ function M.write(path, entries)
         os.remove(tmp)
         error("the edit would make the file unreadable: " .. tostring(err), 0)
     end
-    os.rename(tmp, path)
+
+    -- The rename is the moment the edit becomes real. Ignoring its result leaves
+    -- `kbm remap` printing "done" over a file that never changed — and the person
+    -- pressing a key that never moved.
+    local moved, why = os.rename(tmp, path)
+    if not moved then
+        os.remove(tmp)
+        error(("couldn't replace %s: %s"):format(path, tostring(why)), 0)
+    end
 end
 
 return M

@@ -92,6 +92,21 @@ run_entry() {
         end
         print("ENTRY_OK " .. tostring(ok))
         if not ok then print("ENTRY_ERR " .. tostring(err)) end
+
+        -- What __rig answers. The stand-in entry.lua installs when rigbinds.lua
+        -- fails to load is the CONTRACT for "there is no registry": a consumer
+        -- calling something the stub does not have crashes the config load, which
+        -- is the one thing that must not happen. Checked on every case, so the
+        -- stub and the real registry cannot drift apart either.
+        local missing = {}
+        for _, name in ipairs({ "begin", "own", "drop", "drop_shared",
+                                "reset_modules", "count", "owner_of",
+                                "remaps", "remap_error" }) do
+            if type(_G.__rig and _G.__rig[name]) ~= "function" then
+                missing[#missing + 1] = name
+            end
+        end
+        print("RIG_API_MISSING " .. (#missing > 0 and table.concat(missing, ",") or "none"))
         print("EXEC_REACHED_COMPOSITOR " .. #calls.exec)
         for _, e in ipairs(calls.exec) do print("EXEC " .. e) end
         print("SUBSCRIBED " .. #calls.on)
@@ -135,6 +150,10 @@ grep -q "^BIND SUPER + SHIFT + D owner=shared$" <<<"$out" \
 grep -q "^BIND SHIFT + TAB owner=shared$" <<<"$out" \
     && ok "the contract from the user's config is applied" \
     || bad "the contract action isn't bound"
+
+grep -q "^RIG_API_MISSING none$" <<<"$out" \
+    && ok "the registry answers everything a consumer calls" \
+    || bad "the registry is short of: $(grep '^RIG_API_MISSING' <<<"$out")"
 
 grep -q "^EXEC_REACHED_COMPOSITOR 0$" <<<"$out" \
     && ok "no autostart command reached the compositor" \
@@ -231,6 +250,9 @@ grep -q "^ENTRY_OK true$" <<<"$out" \
 grep -q "^BIND SUPER + SHIFT + D" <<<"$out" \
     && ok "the switcher survives a broken registry" \
     || bad "no switcher bind with a broken rigbinds.lua"
+grep -q "^RIG_API_MISSING none$" <<<"$out" \
+    && ok "the stand-in registry answers everything a consumer calls" \
+    || bad "the stand-in registry is short of: $(grep '^RIG_API_MISSING' <<<"$out")"
 
 export ENTRY="$(break_module contract-binds.lua)"
 out="$(run_entry 2>&1)"
@@ -243,5 +265,36 @@ grep -q "^BIND SUPER + SHIFT + D" <<<"$out" \
 grep -q "^BIND SUPER + SHIFT + B" <<<"$out" \
     && ok "so is the reference" \
     || bad "the reference bind is missing too"
+
+# ── a remap table that doesn't parse ───────────────────────────────────────
+#
+# The prelude refuses such a table WHOLE and says nothing: nothing there may cost a
+# bind. But that reverts every rule in the file at once, and left silent the only
+# way to find out is to attempt an edit. The entry point is what says it out loud.
+export ENTRY="$REPO/.config/hypr-shared/entry.lua"
+write_active alpha "$RIG"
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/alpha"
+printf 'this is not a rule\n' > "$XDG_CONFIG_HOME/rigger/rigs/alpha/binds"
+out="$(run_entry 2>&1)"
+
+grep -q "^ENTRY_OK true$" <<<"$out" \
+    && ok "a broken remap table doesn't take the config down" \
+    || bad "a broken remap table killed the entry point"
+
+grep -q "^BIND SUPER + O owner=alpha$" <<<"$out" \
+    && ok "the rig keeps its own keys with a broken remap table" \
+    || bad "a broken remap table cost the rig its binds"
+
+grep -q "^BIND SUPER + SHIFT + D" <<<"$out" \
+    && ok "the switcher survives a broken remap table" \
+    || bad "no way out with a broken remap table"
+
+grep -q "remap table is broken" "$STATE/last-error" 2>/dev/null \
+    && ok "the refusal is recorded instead of swallowed" \
+    || bad "nothing recorded about it: $(head -1 "$STATE/last-error" 2>/dev/null)"
+
+grep -q "^EXEC notify-send" <<<"$out" \
+    && ok "and the person is told at load time" \
+    || bad "no notification about the broken table"
 
 exit $failed

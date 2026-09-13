@@ -87,6 +87,19 @@ it("a malformed line names the file and the line", function()
     end
 end)
 
+-- A hand-written "SUPER + F = +" normalizes to nothing on the right. Left alone it
+-- becomes hl.bind(""), which loses the bind while the rule reports as applied —
+-- i.e. exactly the silent failure the format is built to avoid. rigremap.set
+-- refuses it on the write path; the read path is where a hand-edited file arrives.
+it("a target that normalizes to empty is refused", function()
+    local path = write("SUPER + F = +\n")
+    local ok, err = pcall(remap.read, path)
+    assert_eq(ok, false, "read refused")
+    if not tostring(err):match(":1:") then
+        error("the error doesn't name line 1: " .. tostring(err), 2)
+    end
+end)
+
 it("the same combo remapped twice is refused", function()
     local path = write("SUPER + F = SUPER + G\nmod + F = SUPER + H\n")
     local ok, err = pcall(remap.read, path)
@@ -114,6 +127,17 @@ it("write creates the directory it was pointed at", function()
     local f = io.open(path, "r")
     if not f then error("the file wasn't created", 2) end
     f:close()
+end)
+
+-- The rename is the moment the edit becomes real. Ignoring its result leaves
+-- `kbm remap` printing "done" over a file that never changed — and the person
+-- pressing a key that didn't move.
+it("a rename that could not happen is not reported as a write", function()
+    local path = SANDBOX .. "/occupied/binds"
+    os.execute("mkdir -p '" .. path .. "'")   -- a DIRECTORY where the file goes
+    local ok = pcall(remap.write, path,
+        { { from = "SUPER + F", to = "SUPER + G", drop = false } })
+    assert_eq(ok, false, "write refused")
 end)
 
 -- The remap is matched with contract.normalize (the compositor side) but the

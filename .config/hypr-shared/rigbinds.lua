@@ -43,6 +43,7 @@ local HERE = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$") or "."
 
 local remaps = {}   -- owner -> the ordered entries, for the report
 local rules  = {}   -- owner -> { [combo being replaced] = the same entry }
+local errors = {}   -- owner -> why its table was refused, if it was
 local remap_mod     -- the module, or false once loading it has failed
 
 -- Nothing in here may cost a bind. A remap.lua that isn't installed next to us, a
@@ -70,7 +71,15 @@ local function load_rules(owner)
     -- anything it raises escape pcall's protection and reach the caller
     -- unguarded (__rig.begin has no pcall of its own).
     local ok, entries, index = pcall(function() return mod.read(mod.path(owner)) end)
-    if ok then remaps[owner], rules[owner] = entries, index end
+    if ok then
+        remaps[owner], rules[owner] = entries, index
+    else
+        -- Refused, not swallowed. The table is dropped WHOLE — nothing here may
+        -- cost a bind, so the rig keeps its keys unremapped — but a discarded
+        -- error means one typo silently reverts every rule in the file and
+        -- nothing anywhere can say so. entry.lua reads this and says it out loud.
+        errors[owner] = tostring(entries)
+    end
 end
 
 -- The rule for this combo under the owner binds are being attributed to, or nil.
@@ -124,10 +133,15 @@ end
 -- A DROPPED combo is left alone: nothing of ours was bound to it, and the rig's
 -- intent ("this combo goes away") is still exactly what should happen to whatever
 -- else holds it.
+--
+-- The rule is substituted but NOT marked applied: a removal moved nothing. A rig
+-- that unbinds a combo it never binds — end4 strikes 13 conflicting ii combos off
+-- before its own set — would otherwise report the rule as applied and suppress the
+-- orphan report, while the key the person asked for was never bound anywhere.
+-- "applied" is the one signal the whole design leans on.
 hl.unbind = function(keys, ...)
     local rule = rule_for(keys)
     if rule and not rule.drop then
-        rule.applied = true
         keys = rule.to
     end
 
@@ -229,6 +243,16 @@ end
 -- it's recorded here rather than guessed by the surface afterwards.
 function __rig.remaps(owner)
     return remaps[owner] or {}
+end
+
+-- Why this rig's table was refused, or nil.
+--
+-- load_rules drops a table that doesn't parse whole, on purpose: nothing in here
+-- may cost a bind. But a refusal reverts EVERY rule in the file at once, and left
+-- silent the only way to find out is to attempt an edit. Kept here so entry.lua
+-- can say it at load time and the CLI can say it on demand.
+function __rig.remap_error(owner)
+    return errors[owner]
 end
 
 -- Remove the contract set IN ORDER TO RE-APPLY it.
