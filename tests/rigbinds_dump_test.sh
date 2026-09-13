@@ -9,6 +9,19 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DUMP="$REPO/bin/rigbinds-dump"
 
+# A rig opens the prelude through $HOME by absolute path, which on this machine is
+# the INSTALLED rigger — a different checkout. Everything below has to read the
+# prelude in THIS tree, or it tests a file nobody is changing.
+source "$REPO/tests/shadow_home.sh"
+SHADOW="$(mktemp -d)"
+trap 'rm -rf "$SHADOW"' EXIT
+shadow_home "$SHADOW" "$REPO/.config/hypr-shared"
+
+if (( ! RIGS_CONF_COPIED )); then
+    echo "  skip  no ~/.config/rigger/rigs.conf — nothing to read a rig out of"
+    exit 0
+fi
+
 failed=0
 ok()   { echo "  ok   $1"; }
 bad()  { echo "  FAIL $1"; failed=1; }
@@ -75,5 +88,33 @@ if "$DUMP" >/dev/null 2>&1; then
 else
     ok "no argument fails"
 fi
+
+# ── the remap table in the output ───────────────────────────────────────────
+#
+# A rig with no table still has to carry the key: a missing "remaps" reads as
+# "this dump is from an older rigger", and the surface can't tell that apart from
+# "no rules" unless we say so.
+out="$("$DUMP" caelestia 2>/dev/null)"
+if [[ "$out" == *'"remaps":'* ]]; then
+    ok "the dump carries a remaps key"
+else
+    bad "the dump has no remaps key"
+fi
+
+# A rule the rig has no bind for is ORPHANED — upstream moved its default, and
+# saying nothing would leave the person pressing a key that was never bound.
+#
+# The table goes into the sandbox XDG_CONFIG_HOME the shadow already exported, so
+# nothing is written outside the test's own directory.
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/caelestia"
+printf 'SUPER + NOSUCHKEY = SUPER + F12\n' > "$XDG_CONFIG_HOME/rigger/rigs/caelestia/binds"
+
+out="$("$DUMP" caelestia 2>/dev/null)"
+if [[ "$out" == *'"from":"SUPER + NOSUCHKEY"'* && "$out" == *'"applied":false'* ]]; then
+    ok "a rule that matched nothing is reported as not applied"
+else
+    bad "an orphaned rule isn't reported: $(grep -o '"remaps":\[[^]]*\]' <<<"$out")"
+fi
+rm -f "$XDG_CONFIG_HOME/rigger/rigs/caelestia/binds"
 
 exit $failed

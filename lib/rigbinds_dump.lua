@@ -30,7 +30,7 @@ end
 function M.build(rig)
     local CONTRACT = contract_actions()
     local declared = twins.read(rigs.path(rig) .. "/twins")
-    local binds, partial = rigload.load(rig)
+    local binds, partial, remaps = rigload.load(rig)
 
     local out = {}
     for _, b in ipairs(binds) do
@@ -52,9 +52,26 @@ function M.build(rig)
         }
     end
 
-    -- partial and action go out as an explicit null rather than a missing key: the
-    -- consumer has to tell "loaded completely" apart from "someone forgot the field".
-    return json.encode({ rig = rig, partial = partial or json.null, binds = out })
+    -- The rig's own rebinds, and whether each one found a bind to move. A rule
+    -- that found nothing is ORPHANED: upstream moved its default, and the surface
+    -- has to say so rather than showing a key that was never bound.
+    local moved = {}
+    for _, r in ipairs(remaps) do
+        moved[#moved + 1] = {
+            from = r.from,
+            to = r.drop and json.null or r.to,
+            drop = r.drop,
+            applied = r.applied,
+        }
+    end
+
+    -- partial, action and a dropped bind's target go out as an explicit null
+    -- rather than a missing key: the consumer has to tell "loaded completely"
+    -- apart from "someone forgot the field".
+    return json.encode({
+        rig = rig, partial = partial or json.null,
+        remaps = moved, binds = out,
+    })
 end
 
 return M
