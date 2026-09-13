@@ -24,6 +24,14 @@ end
 -- did before. false leaves the sandbox's rigs.conf absent — for a test that never
 -- looks a rig up by name and has no business touching the registry at all.
 --
+-- The same flag also carries contract.conf, for the same reason: it's reference
+-- data next to rigs.conf, not the remap state this sandbox exists to isolate.
+-- Without it, contract.lua falls back to the shipped default — declared empty on
+-- purpose — and every contract bind (launcher, shell, ...) disappears from
+-- whatever a rig-loading test measures, on both sides of a comparison equally. A
+-- missing real file is a normal state, not an error, exactly like rigs.conf: a
+-- test never fails for want of a contract.conf that was never written.
+--
 -- Either way, $XDG_CONFIG_HOME/rigger/rigs/ in the sandbox starts and stays
 -- empty: that directory is the only thing being isolated.
 function M.ensure(carry_rigs_conf)
@@ -40,6 +48,15 @@ function M.ensure(carry_rigs_conf)
             local out = assert(io.open(sandbox .. "/rigger/rigs.conf", "w"))
             out:write(real:read("a"))
             real:close()
+            out:close()
+        end
+
+        local xdg = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+        local real_contract = io.open(xdg .. "/rigger/contract.conf", "r")
+        if real_contract then
+            local out = assert(io.open(sandbox .. "/rigger/contract.conf", "w"))
+            out:write(real_contract:read("a"))
+            real_contract:close()
             out:close()
         end
     end
