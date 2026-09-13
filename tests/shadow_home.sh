@@ -19,18 +19,25 @@
 # $HOME/.config: the shadow's .config/rigger is a symlink to the real one, and a
 # test that wrote a remap table there would write into the machine it runs on.
 #
+# XDG_STATE_HOME is separated for the same reason, and it is not optional. Loading
+# a rig reaches contract-binds.lua's remember(), whose applied_file falls back to
+# $HOME/.local/state — and .local is one of the symlinks below, pointing straight
+# at the real one. Without this line every rig-loading test rewrote the user's real
+# ~/.local/state/rigswitch/contract-applied.
+#
 # Note for anyone extending this: export HOME from INSIDE a script like this one,
 # never as a `HOME=... command` prefix on a shell line — a worktree-isolated agent
 # session refuses the prefix form.
 
 # shadow_home <dir> <path to the .config/hypr-shared under test>
 #
-# Builds the shadow under <dir> and exports HOME and XDG_CONFIG_HOME.
+# Builds the shadow under <dir> and exports HOME, XDG_CONFIG_HOME and
+# XDG_STATE_HOME.
 # Sets RIGS_CONF_COPIED=0 when the machine has no registry to copy, so a caller
 # can skip rather than test against an empty one.
 shadow_home() {
     local dir="$1" shared="$2" entry base
-    mkdir -p "$dir/home/.config" "$dir/xdg/rigger"
+    mkdir -p "$dir/home/.config" "$dir/xdg/rigger" "$dir/state"
 
     # Every read of $HOME happens before the export at the bottom.
     for entry in "$HOME"/* "$HOME"/.[!.]*; do
@@ -67,4 +74,5 @@ shadow_home() {
 
     export HOME="$dir/home"
     export XDG_CONFIG_HOME="$dir/xdg"
+    export XDG_STATE_HOME="$dir/state"
 }

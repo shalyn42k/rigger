@@ -40,6 +40,11 @@ function M.ensure(carry_rigs_conf)
     local sandbox = os.tmpname()
     os.remove(sandbox)
     assert(os.execute("mkdir -p " .. quote(sandbox .. "/rigger/rigs")))
+    -- State goes in the sandbox too. Loading a rig reaches contract-binds.lua's
+    -- remember(), which falls back to $HOME/.local/state — the user's real one.
+    -- Isolating the config and leaving the state behind still writes to the
+    -- machine the test runs on.
+    assert(os.execute("mkdir -p " .. quote(sandbox .. "/state")))
 
     if carry_rigs_conf then
         local rigs = require("rigs")
@@ -64,11 +69,17 @@ function M.ensure(carry_rigs_conf)
     -- arg[-1] is the interpreter itself (run.sh may resolve to lua, lua5.4 or
     -- luajit) and arg[0] this same script — re-running the exact same file the
     -- exact same way, just with the sandboxed environment added.
-    local cmd = ("RIGGER_TEST_XDG_SANDBOX=1 XDG_CONFIG_HOME=%s %s %s")
-        :format(quote(sandbox), quote(arg[-1] or "lua"), quote(arg[0]))
+    local cmd = ("RIGGER_TEST_XDG_SANDBOX=1 XDG_CONFIG_HOME=%s XDG_STATE_HOME=%s %s %s")
+        :format(quote(sandbox), quote(sandbox .. "/state"),
+                quote(arg[-1] or "lua"), quote(arg[0]))
     local ok = os.execute(cmd)
     os.execute("rm -rf " .. quote(sandbox))
-    os.exit(ok and 0 or 1)
+    -- Spelled out rather than `ok and 0 or 1`. os.execute returns a BOOLEAN from
+    -- 5.2 on and the exit CODE under LuaJIT (5.1) — where 1 is truthy, so the
+    -- short idiom turned a FAILING sandboxed test into a pass. run.sh falls back
+    -- to luajit when nothing else is installed, and a silently green suite is
+    -- worse than the thing this sandbox guards.
+    os.exit((ok == true or ok == 0) and 0 or 1)
 end
 
 return M

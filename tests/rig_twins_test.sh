@@ -14,10 +14,29 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# A twin is declared against the rig's OWN set, so the dump has to be read with no
+# remap table in the way. Without the shadow this ran against the real
+# ~/.config/rigger, where a rule for one of the combos below is a thing a person is
+# invited to write: `SUPER + T = -` is the literal example in remap.lua and in
+# KEYBINDS.md, and following the documentation turned this test red. The shadow
+# also points hypr-shared at THIS checkout, so the prelude read is the one under
+# test rather than the installed one.
+source "$REPO/tests/shadow_home.sh"
+SHADOW="$(mktemp -d)"
+trap 'rm -rf "$SHADOW"' EXIT
+shadow_home "$SHADOW" "$REPO/.config/hypr-shared"
+
 # Without this rigs_path isn't defined, the rig's path came out empty, and EVERY rig
 # reported "no twins declared" — while profiles/caelestia/twins was right there.
 # The test went green having checked nothing.
 source "$REPO/lib/rigs.sh"
+
+if (( ! RIGS_CONF_COPIED )); then
+    echo "  skip  no ~/.config/rigger/rigs.conf — nothing to read a rig out of"
+    exit 0
+fi
+
 failed=0
 
 for rig in caelestia serpantinum; do

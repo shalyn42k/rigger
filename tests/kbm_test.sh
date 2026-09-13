@@ -21,6 +21,12 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 CONF="$TMP/contract.conf"
 
+# `kbm set` loads every rig to report a conflict, and loading a rig reaches
+# contract-binds.lua's remember(), which writes
+# $XDG_STATE_HOME/rigswitch/contract-applied — the user's real one unless it's
+# pointed elsewhere. A test must not write to the machine it runs on.
+export XDG_STATE_HOME="$TMP/state"
+
 fresh() {
     cat > "$CONF" <<'EOF'
 launcher = SHIFT + TAB
