@@ -3,7 +3,12 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Rebinding: capturing a combo from the keyboard and writing it through bin/kbm.
+// Rebinding: writing a combo picked on KeyPicker's drawn keyboard through bin/kbm.
+//
+// The combo arrives already chosen. Capturing it from a key press lived here once
+// and was replaced (392974d) because it needed keyboard focus to be exactly where
+// it was listened for at the right moment, and silently did nothing when it
+// wasn't.
 //
 // Two things can move, through two different files. A contract action is one
 // combo everywhere, rebound in contract.conf. A rig's own key is edited through
@@ -16,8 +21,6 @@ Singleton {
 
     readonly property string bin: Quickshell.env("HOME") + "/.config/hypr-shared/bin/"
 
-    // The action whose combo we're waiting for. Empty — no capture in progress.
-    property string capturing: ""
     property string status: ""
     property bool busy: false
     // What "apply" means depends on what was written. A contract combo is applied
@@ -25,80 +28,13 @@ Singleton {
     // only way to apply it is to read the config again.
     property bool applyByReload: false
 
-    // Keys that aren't a combo by themselves: waiting for them is pointless,
-    // otherwise the very first Shift press would end the capture.
-    readonly property var modifierKeys: [
-        Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta,
-        Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_AltGr, Qt.Key_CapsLock
-    ]
-
-    function start(action) {
-        root.capturing = action;
-        root.status = "";
-    }
-
-    // Remove one of a rig's keys entirely. No capture: there's no combo to wait
-    // for.
+    // Remove one of a rig's keys entirely. No pick: there's no combo to choose.
     function dropRig(rig, keys) {
         root.busy = true;
         root.status = keys + " → removed in " + rig;
         root.applyByReload = true;
         setProc.command = [root.bin + "kbm", "remap", rig, keys, "-"];
         setProc.running = true;
-    }
-
-    function cancel() {
-        root.capturing = "";
-    }
-
-    // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
-    // SHIFT. If it drifted, the same combo would land in two table rows.
-    function comboFrom(event) {
-        const parts = [];
-        if (event.modifiers & Qt.MetaModifier)    parts.push("SUPER");
-        if (event.modifiers & Qt.ControlModifier) parts.push("CTRL");
-        if (event.modifiers & Qt.AltModifier)     parts.push("ALT");
-        if (event.modifiers & Qt.ShiftModifier)   parts.push("SHIFT");
-
-        let key = event.text;
-        // event.text gives the character with modifiers applied: SHIFT+3 arrives as
-        // "№" on a Cyrillic layout. For letters and digits we take the key code,
-        // which doesn't depend on the layout.
-        if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
-            key = String.fromCharCode(event.key);
-        else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9)
-            key = String.fromCharCode(event.key);
-        else if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F12)
-            key = "F" + (event.key - Qt.Key_F1 + 1);
-        else if (event.key === Qt.Key_Space)  key = "space";
-        else if (event.key === Qt.Key_Return) key = "RETURN";
-        else if (event.key === Qt.Key_Tab)    key = "TAB";
-        else if (event.key === Qt.Key_QuoteLeft) key = "grave";
-        else if (key === "" ) return "";
-
-        parts.push(key);
-        return parts.join(" + ");
-    }
-
-    // The capture. Returns true if the event was consumed.
-    function handleKey(event) {
-        if (root.capturing === "")
-            return false;
-
-        if (event.key === Qt.Key_Escape) {
-            root.cancel();
-            return true;
-        }
-        for (const m of root.modifierKeys)
-            if (event.key === m) return true;
-
-        const combo = root.comboFrom(event);
-        if (combo === "")
-            return true;
-
-        root.apply(root.capturing, combo);
-        root.capturing = "";
-        return true;
     }
 
     function apply(action, combo) {
