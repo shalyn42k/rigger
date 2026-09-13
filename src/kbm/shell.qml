@@ -21,6 +21,10 @@ ShellRoot {
     property int selected: 0
     // Empty — the list; otherwise we're rebinding this action from the keyboard.
     property string picking: ""
+    // Same idea, for a rig's own key: empty, or the combo being moved. The two
+    // never hold a value at the same time — a row is either a contract action
+    // or a rig's own bind, never both.
+    property string pickingKeys: ""
 
     // Taken combos for the keyboard picture: normalized combo -> row.
     readonly property var takenByCombo: {
@@ -230,17 +234,10 @@ ShellRoot {
                         // Combo capture intercepts EVERYTHING, Esc and arrows
                         // included: otherwise you couldn't rebind onto them.
                         Keys.onPressed: event => {
-                            // A rig-key capture is in progress: it owns every key
-                            // press until a combo lands or Escape cancels it. The
-                            // contract path doesn't reach here — it's the drawn
-                            // keyboard below, not a physical capture.
-                            if (Rebind.handleKey(event)) {
-                                event.accepted = true;
-                                return;
-                            }
-
-                            if (root.picking !== "" && event.key === Qt.Key_Escape) {
+                            if ((root.picking !== "" || root.pickingKeys !== "")
+                                    && event.key === Qt.Key_Escape) {
                                 root.picking = "";
+                                root.pickingKeys = "";
                                 event.accepted = true;
                                 return;
                             }
@@ -279,7 +276,7 @@ ShellRoot {
                                 if (row && row.rebindable) {
                                     root.picking = row.action;
                                 } else if (row && row.remappable) {
-                                    Rebind.startRig(Binds.target, row.keys);
+                                    root.pickingKeys = row.keys;
                                 }
                                 event.accepted = true;
                             }
@@ -323,19 +320,32 @@ ShellRoot {
                 KeyPicker {
                     width: parent.width
                     height: parent.height - 106
-                    visible: root.picking !== ""
-                    action: root.picking === "" ? "" : root.picking
+                    visible: root.picking !== "" || root.pickingKeys !== ""
+                    // A contract action is labelled by its name; a rig's own
+                    // key has none, so it's labelled by the combo and the rig
+                    // it belongs to instead — still honest about what's moving.
+                    action: root.picking !== "" ? root.picking
+                          : root.pickingKeys !== "" ? root.pickingKeys + " in " + Binds.target
+                          : ""
+                    // The combo being moved isn't "taken" by the bind it's
+                    // currently sitting on — see occupantOf's comment.
+                    exempt: root.pickingKeys
                     taken: root.takenByCombo
-                    onCancelled: root.picking = ""
+                    onCancelled: { root.picking = ""; root.pickingKeys = ""; }
                     onChosen: combo => {
-                        Rebind.apply(root.picking, combo);
-                        root.picking = "";
+                        if (root.pickingKeys !== "") {
+                            Rebind.applyRig(Binds.target, root.pickingKeys, combo);
+                            root.pickingKeys = "";
+                        } else {
+                            Rebind.apply(root.picking, combo);
+                            root.picking = "";
+                        }
                     }
                 }
 
                 ListView {
                     id: list
-                    visible: root.picking === ""
+                    visible: root.picking === "" && root.pickingKeys === ""
                     width: parent.width
                     height: parent.height - 106
                     clip: true

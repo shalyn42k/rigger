@@ -18,10 +18,6 @@ Singleton {
 
     // The action whose combo we're waiting for. Empty — no capture in progress.
     property string capturing: ""
-    // A rig's own key being moved, rather than a contract action being rebound.
-    // Empty means the capture in progress is a contract one.
-    property string capturingRig: ""
-    property string capturingKeys: ""
     property string status: ""
     property bool busy: false
     // What "apply" means depends on what was written. A contract combo is applied
@@ -41,16 +37,6 @@ Singleton {
         root.status = "";
     }
 
-    // Move one of a rig's own keys. Unlike a contract action this names a RIG:
-    // the same combo means different things in different rigs, and the edit
-    // belongs to one of them.
-    function startRig(rig, keys) {
-        root.capturing = "";
-        root.capturingRig = rig;
-        root.capturingKeys = keys;
-        root.status = "";
-    }
-
     // Remove one of a rig's keys entirely. No capture: there's no combo to wait
     // for.
     function dropRig(rig, keys) {
@@ -63,8 +49,6 @@ Singleton {
 
     function cancel() {
         root.capturing = "";
-        root.capturingRig = "";
-        root.capturingKeys = "";
     }
 
     // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
@@ -98,7 +82,7 @@ Singleton {
 
     // The capture. Returns true if the event was consumed.
     function handleKey(event) {
-        if (root.capturing === "" && root.capturingRig === "")
+        if (root.capturing === "")
             return false;
 
         if (event.key === Qt.Key_Escape) {
@@ -112,14 +96,8 @@ Singleton {
         if (combo === "")
             return true;
 
-        if (root.capturingRig !== "") {
-            root.applyRig(root.capturingRig, root.capturingKeys, combo);
-            root.capturingRig = "";
-            root.capturingKeys = "";
-        } else {
-            root.apply(root.capturing, combo);
-            root.capturing = "";
-        }
+        root.apply(root.capturing, combo);
+        root.capturing = "";
         return true;
     }
 
