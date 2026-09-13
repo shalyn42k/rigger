@@ -234,10 +234,20 @@ ShellRoot {
                         // Combo capture intercepts EVERYTHING, Esc and arrows
                         // included: otherwise you couldn't rebind onto them.
                         Keys.onPressed: event => {
-                            if ((root.picking !== "" || root.pickingKeys !== "")
-                                    && event.key === Qt.Key_Escape) {
-                                root.picking = "";
-                                root.pickingKeys = "";
+                            // The picker owns the keyboard while a pick is open: the
+                            // list underneath is only hidden, not gone, and its
+                            // TextInput keeps focus — without this guard, navigating
+                            // or pressing Enter/Delete on it still fires, right under
+                            // a picker that's showing a DIFFERENT row entirely. This
+                            // is also what makes "picking and pickingKeys never hold
+                            // a value at the same time" (see their declaration above)
+                            // actually true rather than just asserted: nothing below
+                            // this point can set either while one is already set.
+                            if (root.picking !== "" || root.pickingKeys !== "") {
+                                if (event.key === Qt.Key_Escape) {
+                                    root.picking = "";
+                                    root.pickingKeys = "";
+                                }
                                 event.accepted = true;
                                 return;
                             }
@@ -303,6 +313,7 @@ ShellRoot {
                 // the person asked for isn't there — the one failure mode that
                 // looks exactly like success, so it gets its own line.
                 Text {
+                    id: orphanBanner
                     readonly property var orphans: Binds.orphansFor(Binds.target)
                     visible: orphans.length > 0
                     width: parent.width
@@ -319,7 +330,11 @@ ShellRoot {
                 // ── list ─────────────────────────────────────────────────
                 KeyPicker {
                     width: parent.width
+                    // The orphan banner above takes its height out of this
+                    // budget too, plus the Column's spacing gap it adds — 106
+                    // already the (search box + margins) it was tuned against.
                     height: parent.height - 106
+                        - (orphanBanner.visible ? orphanBanner.height + 14 : 0)
                     visible: root.picking !== "" || root.pickingKeys !== ""
                     // A contract action is labelled by its name; a rig's own
                     // key has none, so it's labelled by the combo and the rig
@@ -347,7 +362,11 @@ ShellRoot {
                     id: list
                     visible: root.picking === "" && root.pickingKeys === ""
                     width: parent.width
+                    // The orphan banner above takes its height out of this
+                    // budget too, plus the Column's spacing gap it adds — 106
+                    // already the (search box + margins) it was tuned against.
                     height: parent.height - 106
+                        - (orphanBanner.visible ? orphanBanner.height + 14 : 0)
                     clip: true
                     spacing: 6
                     model: Binds.rows.filter(root.matches)
