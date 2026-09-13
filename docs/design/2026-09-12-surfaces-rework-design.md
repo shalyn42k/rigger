@@ -1,7 +1,8 @@
 # Design: the two surfaces — the switcher and the settings
 
 Date: 2026-09-12
-Status: brief for a separate work stream; nothing implemented yet
+Status: Binds/remap implemented;
+the frozen frame and the Rigs/Health sections are still briefs.
 
 Rigger has two quickshell surfaces. This is what they are today, what they are
 meant to become, and the decisions already made about how — so the work can start
@@ -78,8 +79,11 @@ wrong:
   remap table read there can substitute the combo before the real bind happens —
   no rig file is touched, the change survives `rig-update`, and it works for
   binds written in any shape.
-- **Where it lives.** `~/.config/rigger/binds/<rig>.conf`, one line per change:
-  `SUPER + F = SUPER + SHIFT + F`, and `SUPER + F = -` to drop the bind entirely.
+- **Where it lives.** `~/.config/rigger/rigs/<rig>/binds`, next to `exclude`, one
+  line per change: `SUPER + F = SUPER + SHIFT + F`, and `SUPER + F = -` to drop
+  the bind entirely. Next to `exclude` rather than in a store of its own, because
+  everything rigger knows about a rig lives in one directory — which is also what
+  makes a rename a single move.
 - **When it applies.** At config load, so a switch (which is a reload) applies it.
   No relogin.
 - **What can go wrong, and must be visible.** A remap keyed on a combo the rig no

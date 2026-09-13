@@ -93,6 +93,39 @@ exist.
 
 ---
 
+## A rig's own keys
+
+A rig's binds are not edited where they are written. A vendored shell keeps its
+defaults in a submodule that `rig-update` overwrites with `checkout --force`,
+combos are often computed, and the rig usually belongs to somebody else. The
+combo is substituted at bind time instead, by the prelude that already wraps
+`hl.bind` for every rig.
+
+The table is `~/.config/rigger/rigs/<rig>/binds`, one rule per line:
+
+    SUPER + F = SUPER + SHIFT + F     move the bind
+    SUPER + T = -                     remove it entirely
+
+It applies at config load, so a switch applies it; `kbm reload` applies it
+without switching. Nothing in the rig is touched, and the change survives
+`rig-update`.
+
+A rule whose combo the rig no longer binds is **orphaned** — upstream moved its
+default. `kbm remap <rig>` marks those, and so does the settings surface: the
+table saying a key moved while the key never did is the one failure that looks
+like success.
+
+**The final key's case is significant.** `normalize` deliberately preserves the
+case of the last key in a combo so that `grave`, `Print` and `XF86AudioRaiseVolume`
+survive intact. Only the modifiers are case-insensitive and get canonicalised.
+So a rule written `super+f` normalizes to `SUPER + f`, which will never match a
+rig binding `SUPER + F` — it silently does nothing, and shows up as **orphaned**
+in `kbm remap <rig>` and in the settings surface. This is the designed feedback
+path working, not a bug — but a reader who doesn't know the rule will lose ten
+minutes to it.
+
+---
+
 ## 3. Same in both rigs
 
 These combos are bound in both rigs to the same action. Muscle memory carries
