@@ -19,6 +19,12 @@ Singleton {
     property var contract: []
     property string error: ""
 
+    // Which rig an edit applies to. A contract action is one combo everywhere, but
+    // a rig's own key belongs to that rig alone — the same combo means different
+    // things in three rigs, so an edit needs a target and has to name it.
+    property string target: ""
+    property string active: ""
+
     // Table rows: a combo and what it does in each rig.
     //
     // The mark is computed HERE rather than in the markup: it's the answer to the
@@ -57,6 +63,13 @@ Singleton {
                 if (b && b.source === "contract" && b.action) { row.action = b.action; break; }
             }
             row.rebindable = row.action !== null;
+
+            // A rig's own bind is editable too now — but only in ONE rig at a
+            // time: the same combo means different things in different rigs, so
+            // the edit needs a target, not just a row.
+            const own = row.per[root.target];
+            row.remappable = !!own && own.owner !== "shared";
+            row.remapped = root.remapFor(root.target, keys);
             out.push(row);
         }
         return out;
@@ -68,12 +81,49 @@ Singleton {
         return n;
     }
 
+    // The rule that moved this combo in this rig, or null. The combo is the one
+    // the RIG writes, which is what the rule is keyed on.
+    function remapFor(rigName, keys) {
+        for (const rig of root.rigs) {
+            if (rig.name !== rigName) continue;
+            for (const r of rig.remaps)
+                if (r.from === keys) return r;
+        }
+        return null;
+    }
+
+    // Rules that matched no bind at all. Upstream moved its default, and the key
+    // the person asked for silently isn't there — the one failure mode that looks
+    // exactly like success.
+    function orphansFor(rigName) {
+        for (const rig of root.rigs) {
+            if (rig.name !== rigName) continue;
+            return rig.remaps.filter(r => !r.applied);
+        }
+        return [];
+    }
+
     function reload() {
         root.rigs = [];
+        activeProc.running = true;
         rigListProc.running = true;
     }
 
     Component.onCompleted: root.reload()
+
+    // The active rig: the default target for an edit. Asked for rather than
+    // guessed — the surface doesn't know where rigs live or which one is on.
+    Process {
+        id: activeProc
+        command: [root.bin + "rig-active"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.active = this.text.trim();
+                if (root.target === "")
+                    root.target = root.active;
+            }
+        }
+    }
 
     // The rig list comes from the registry, as names. The surface doesn't know
     // where they live.
@@ -106,7 +156,7 @@ Singleton {
                     try {
                         const data = JSON.parse(this.text);
                         const next = root.rigs.slice();
-                        next.push({ name: data.rig, binds: data.binds });
+                        next.push({ name: data.rig, binds: data.binds, remaps: data.remaps || [] });
                         // The rig order is kept stable: otherwise the columns jump
                         // between reloads at the scheduler's whim.
                         next.sort((a, b) => a.name.localeCompare(b.name));
