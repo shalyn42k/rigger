@@ -12,6 +12,13 @@
 -- checks ran on a live desktop. This file is an attempt to move everything that can
 -- be moved onto the desk.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
+-- own()/begin() now read $XDG_CONFIG_HOME/rigger/rigs/<owner>/binds (bind-time
+-- remap) on every call. This file dofiles the DEPLOYED prelude, via $HOME, not
+-- this checkout's — so once this branch is installed, a bare run here would read
+-- whatever remap table happens to exist on the machine it's running on.
+-- XDG_CONFIG_HOME is the only thing sandboxed; rigs.conf is carried in so rigs
+-- still resolve by name the way they do outside the sandbox.
+require("sandbox_xdg").ensure(true)
 local hl_stub = require("hl_stub")
 -- The rig's path comes from the registry: rigs live outside the project, and
 -- REPO .. "profiles/" would look for them inside it.
