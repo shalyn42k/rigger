@@ -31,18 +31,11 @@ source "$RIGGER/lib/rigs.sh"
 # The contract path can be overridden for tests: they must never touch the real file.
 CONTRACT="${KBM_CONTRACT:-$RIGGER/.config/hypr-shared/contract.conf}"
 
-# The remap table can be overridden for tests, the same way the contract is: they
-# must never write into the real ~/.config/rigger.
-REMAP_TABLE="${KBM_REMAP_TABLE:-}"
-
 lua_run() {
-    env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" KBM_REMAP_TABLE="$REMAP_TABLE" \
+    env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" \
         KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" KBM_ARG3="${4:-}" lua -e "
         local home = os.getenv('RIGGER_ROOT') .. '/'
         package.path = home .. 'lib/?.lua;' .. home .. '.config/hypr-shared/?.lua;' .. package.path
-        -- An empty override means \"use the rig's real table\": nil, not \"\".
-        local TABLE = os.getenv('KBM_REMAP_TABLE')
-        if TABLE == '' then TABLE = nil end
         $3
     "
 }
@@ -234,9 +227,9 @@ cmd_remap() {
         local rigremap = require("rigremap")
         local rig, from, to = os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"), os.getenv("KBM_ARG3")
 
-        local ok, err = pcall(rigremap.set, rig, from, to, TABLE)
+        local ok, result = pcall(rigremap.set, rig, from, to)
         if not ok then
-            io.stderr:write("kbm: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
+            io.stderr:write("kbm: " .. tostring(result):gsub("^.-:%d+: ", "") .. "\n")
             os.exit(1)
         end
 
@@ -265,7 +258,7 @@ cmd_unremap() {
 
     lua_run "$rig" "$from" '
         local rigremap = require("rigremap")
-        local ok, err = pcall(rigremap.clear, os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"), TABLE)
+        local ok, err = pcall(rigremap.clear, os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"))
         if not ok then
             io.stderr:write("kbm: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
             os.exit(1)

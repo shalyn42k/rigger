@@ -4,8 +4,12 @@
 # The surface talks to rigger through commands, so this is the contract the UI is
 # written against: what it prints, what it refuses, what it exits with.
 #
-# KBM_REMAP_TABLE points the commands at a sandbox file. Nothing here may write to
-# the real ~/.config/rigger.
+# There is no test-only override for the table's path: `rigremap.set`/`clear`
+# default to the rig's real, resolved location, and `rigremap.list` has no path
+# parameter at all — it always loads the rig and reads from there. So isolation
+# comes entirely from the shadow below (XDG_CONFIG_HOME points into a sandbox,
+# never at the real ~/.config/rigger); TABLE is just where that resolves to, kept
+# here so the test can inspect and reset it between cases.
 #
 # Spec: docs/design/2026-09-12-surfaces-rework-design.md
 set -uo pipefail
@@ -36,19 +40,29 @@ if [[ -z "$rig" ]]; then
     exit 0
 fi
 
-# `rigremap.list` takes no path argument — it always LOADS the rig and reads
-# whatever table sits at its real, resolved location. So the override has to BE
-# that location (under the shadowed XDG_CONFIG_HOME, never the real one), or a
-# rule written through KBM_REMAP_TABLE would land somewhere the listing never
-# looks. Asked from the library itself rather than reassembled here, so this
-# can't drift from what remap.lua actually resolves.
+# Where `set`/`clear`/`list` all resolve to for this rig under the shadow — asked
+# from the library itself rather than reassembled here, so it can't drift from
+# what remap.lua actually computes.
 TABLE="$(lua -e "package.path='$REPO/lib/?.lua;$REPO/.config/hypr-shared/?.lua;'..package.path
                  print(require('rigremap').path('$rig'))")"
 
 fresh() { rm -f "$TABLE"; }
 
+# A rig nobody has ever remapped is the common case, not an edge one: every rig
+# starts out this way. The listing has to say "nothing to show", not fail.
 fresh
-if KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1; then
+if out="$("$KBM" remap "$rig" 2>&1)"; then
+    if [[ -z "$out" ]]; then
+        ok "a rig with no remap table lists nothing"
+    else
+        bad "expected an empty listing, got: $out"
+    fi
+else
+    bad "listing a rig with no table exited non-zero"
+fi
+
+fresh
+if "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1; then
     if grep -qx 'SUPER + F = SUPER + SHIFT + F' "$TABLE"; then
         ok "remap writes the rule"
     else
@@ -59,17 +73,17 @@ else
 fi
 
 fresh
-KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1
-out="$(KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" 2>&1)"
+"$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1
+out="$("$KBM" remap "$rig" 2>&1)"
 if [[ "$out" == *"SUPER + F"*"SUPER + SHIFT + F"* ]]; then
-    ok "remap with no rule prints the table"
+    ok "the listing shows a rule that was just written"
 else
     bad "the listing printed: $out"
 fi
 
 fresh
-KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + NOSUCHKEY" "SUPER + F12" >/dev/null 2>&1
-out="$(KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" 2>&1)"
+"$KBM" remap "$rig" "SUPER + NOSUCHKEY" "SUPER + F12" >/dev/null 2>&1
+out="$("$KBM" remap "$rig" 2>&1)"
 if [[ "$out" == *"orphan"* ]]; then
     ok "a rule that matched no bind is listed as orphaned"
 else
@@ -77,8 +91,8 @@ else
 fi
 
 fresh
-KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1
-if KBM_REMAP_TABLE="$TABLE" "$KBM" unremap "$rig" "SUPER + F" >/dev/null 2>&1; then
+"$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + F" >/dev/null 2>&1
+if "$KBM" unremap "$rig" "SUPER + F" >/dev/null 2>&1; then
     if ! grep -q 'SUPER + F' "$TABLE"; then
         ok "unremap forgets the rule"
     else
@@ -89,14 +103,14 @@ else
 fi
 
 fresh
-if KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + D" >/dev/null 2>&1; then
+if "$KBM" remap "$rig" "SUPER + F" "SUPER + SHIFT + D" >/dev/null 2>&1; then
     bad "taking the switcher combo must fail"
 else
     ok "taking the switcher combo fails with a non-zero code"
 fi
 
 fresh
-if KBM_REMAP_TABLE="$TABLE" "$KBM" remap "no-such-rig" "SUPER + F" "SUPER + G" >/dev/null 2>&1; then
+if "$KBM" remap "no-such-rig" "SUPER + F" "SUPER + G" >/dev/null 2>&1; then
     bad "an undeclared rig must fail"
 else
     ok "an undeclared rig fails with a non-zero code"
@@ -109,7 +123,7 @@ fresh
 taken="$("$REPO/bin/rigbinds-dump" "$rig" 2>/dev/null \
     | grep -o '"keys":"[^"]*"' | head -1 | sed 's/"keys":"//; s/"$//')"
 if [[ -n "$taken" ]]; then
-    err="$(KBM_REMAP_TABLE="$TABLE" "$KBM" remap "$rig" "SUPER + NOSUCHKEY" "$taken" 2>&1 >/dev/null)"
+    err="$("$KBM" remap "$rig" "SUPER + NOSUCHKEY" "$taken" 2>&1 >/dev/null)"
     if [[ "$err" == *"warning"* ]]; then
         ok "remapping onto a taken combo warns"
     else
@@ -117,6 +131,25 @@ if [[ -n "$taken" ]]; then
     fi
 else
     bad "couldn't read a combo out of the dump to test the conflict with"
+fi
+
+# `kbm reload` re-reads the config through hyprctl. Nothing here can drive a real
+# compositor, but the one branch that doesn't need one — hyprctl missing — has to
+# fail loudly rather than claim success. A PATH with no hyprctl in it is enough to
+# force that branch, so long as `bin/kbm` itself can still run: give it just the
+# handful of tools its own startup needs (bash as the interpreter, dirname and
+# readlink to locate the repo), and leave hyprctl out.
+BINDIR="$TMP/bin"
+mkdir -p "$BINDIR"
+for tool in bash dirname readlink; do
+    ln -sf "$(command -v "$tool")" "$BINDIR/$tool"
+done
+if err="$(PATH="$BINDIR" "$KBM" reload 2>&1)"; then
+    bad "reload without hyprctl must fail"
+elif [[ "$err" == *"hyprctl"* ]]; then
+    ok "reload without hyprctl fails and says so"
+else
+    bad "reload failed for the wrong reason: $err"
 fi
 
 exit $failed
