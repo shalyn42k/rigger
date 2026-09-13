@@ -6,6 +6,10 @@
 #   kbm diff                        — where rigs disagree
 #   kbm set <action> <combo>        — change a contract combo
 #   kbm apply                       — apply the contract to the live session
+#   kbm remap <rig>                 — this rig's own rebinds, and which are orphaned
+#   kbm remap <rig> <from> <to>     — move one of the rig's keys ("-" removes it)
+#   kbm unremap <rig> <from>        — forget a rule
+#   kbm reload                      — re-read the config, applying the remap tables
 #   kbm ui                          — open the surface (SUPER + SHIFT + B)
 #
 # Changes ONLY the contract — a file that belongs to the switcher. It never writes
@@ -27,10 +31,18 @@ source "$RIGGER/lib/rigs.sh"
 # The contract path can be overridden for tests: they must never touch the real file.
 CONTRACT="${KBM_CONTRACT:-$RIGGER/.config/hypr-shared/contract.conf}"
 
+# The remap table can be overridden for tests, the same way the contract is: they
+# must never write into the real ~/.config/rigger.
+REMAP_TABLE="${KBM_REMAP_TABLE:-}"
+
 lua_run() {
-    env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" lua -e "
+    env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" KBM_REMAP_TABLE="$REMAP_TABLE" \
+        KBM_ARG1="${1:-}" KBM_ARG2="${2:-}" KBM_ARG3="${4:-}" lua -e "
         local home = os.getenv('RIGGER_ROOT') .. '/'
         package.path = home .. 'lib/?.lua;' .. home .. '.config/hypr-shared/?.lua;' .. package.path
+        -- An empty override means \"use the rig's real table\": nil, not \"\".
+        local TABLE = os.getenv('KBM_REMAP_TABLE')
+        if TABLE == '' then TABLE = nil end
         $3
     "
 }
@@ -187,6 +199,91 @@ cmd_apply() {
     echo "contract applied to the current session"
 }
 
+# A rig's own keys, moved without touching the rig.
+#
+# Unlike the contract, this can't be applied to a live session with a targeted
+# eval: the substitution happens while the config is being READ, so applying it
+# means re-reading the config. A switch already is one; `kbm reload` is the way to
+# do it without switching.
+cmd_remap() {
+    local rig="${1:-}" from="${2:-}" to="${3:-}"
+    [[ -n "$rig" ]] || { echo "usage: kbm remap <rig> [<from> <to>]" >&2; exit 1; }
+
+    if [[ -z "$from" ]]; then
+        lua_run "$rig" "" '
+            local rigremap = require("rigremap")
+            local ok, entries = pcall(rigremap.list, os.getenv("KBM_ARG1"))
+            if not ok then
+                io.stderr:write("kbm: " .. tostring(entries):gsub("^.-:%d+: ", "") .. "\n")
+                os.exit(1)
+            end
+            for _, e in ipairs(entries) do
+                -- An orphaned rule is the one failure mode that looks like success:
+                -- the file says the key moved, and the key never did.
+                print(("%-24s -> %-24s%s"):format(
+                    e.from, e.drop and "-" or e.to,
+                    e.applied and "" or "   (orphaned — the rig has no such bind)"))
+            end
+        '
+        return
+    fi
+
+    [[ -n "$to" ]] || { echo "usage: kbm remap <rig> <from> <to>   (\"-\" removes the bind)" >&2; exit 1; }
+
+    lua_run "$rig" "$from" '
+        local rigremap = require("rigremap")
+        local rig, from, to = os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"), os.getenv("KBM_ARG3")
+
+        local ok, err = pcall(rigremap.set, rig, from, to, TABLE)
+        if not ok then
+            io.stderr:write("kbm: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
+            os.exit(1)
+        end
+
+        -- Who already holds the target. Not a refusal: hl.bind stacks, so both
+        -- would fire, and which one you notice is luck — that has to be said out
+        -- loud rather than decided for the user.
+        if to ~= "-" then
+            -- In pcall, and AFTER the write: a conflict is worth saying out loud,
+            -- but a rig that fails to load here must not turn a written rule into
+            -- a non-zero exit the surface would report as "the edit failed".
+            local ok, hits = pcall(rigremap.conflicts, rig, to)
+            for _, h in ipairs(ok and hits or {}) do
+                io.stderr:write(("warning: %s already holds this combo: %s\n")
+                    :format(h.owner == "shared" and "the contract" or ("rig " .. rig),
+                            h.dispatcher))
+            end
+        end
+    ' "$to"
+
+    echo "done. To apply to the live session: kbm reload"
+}
+
+cmd_unremap() {
+    local rig="${1:-}" from="${2:-}"
+    [[ -n "$rig" && -n "$from" ]] || { echo "usage: kbm unremap <rig> <from>" >&2; exit 1; }
+
+    lua_run "$rig" "$from" '
+        local rigremap = require("rigremap")
+        local ok, err = pcall(rigremap.clear, os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"), TABLE)
+        if not ok then
+            io.stderr:write("kbm: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
+            os.exit(1)
+        end
+    '
+
+    echo "done. To apply to the live session: kbm reload"
+}
+
+# Re-read the config. The remap table is applied while the config is being read,
+# so unlike the contract there is nothing narrower to re-run: a reload is what a
+# switch does anyway.
+cmd_reload() {
+    command -v hyprctl >/dev/null || { echo "kbm: hyprctl not found" >&2; exit 1; }
+    hyprctl reload >/dev/null
+    echo "config re-read"
+}
+
 
 # The surface: the same logic/visual boundary as the switcher — QML consumes
 # ready-made JSON from rigbinds-dump and knows nothing about lua.
@@ -204,8 +301,12 @@ case "${1:-}" in
     diff)     cmd_diff ;;
     set)      cmd_set "${2:-}" "${3:-}" ;;
     apply)    cmd_apply ;;
+    remap)    cmd_remap "${2:-}" "${3:-}" "${4:-}" ;;
+    unremap)  cmd_unremap "${2:-}" "${3:-}" ;;
+    reload)   cmd_reload ;;
     ui)       cmd_ui ;;
     *)
-        echo "usage: kbm contract | list [<rig>] | diff | set <action> <combo> | apply | ui" >&2
+        echo "usage: kbm contract | list [<rig>] | diff | set <action> <combo> | apply" >&2
+        echo "       kbm remap <rig> [<from> <to>] | unremap <rig> <from> | reload | ui" >&2
         exit 1 ;;
 esac
