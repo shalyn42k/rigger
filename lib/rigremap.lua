@@ -65,7 +65,14 @@ function M.set(rig, from, to, path)
     end
 
     local drop = (to == "-")
-    local target = drop and nil or remap.normalize(to or "")
+    -- Spelled out rather than `drop and nil or ...`: in lua that idiom collapses
+    -- to the right-hand side whatever `drop` is, because `drop and nil` is nil
+    -- either way. The entry would then carry to = "-" for a drop and quietly
+    -- break the invariant remap.read sets — `to` is nil exactly when `drop` is.
+    local target
+    if not drop then
+        target = remap.normalize(to or "")
+    end
     if not drop then
         if target == "" then
             error("the combo to remap onto is empty", 0)

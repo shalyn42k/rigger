@@ -104,9 +104,28 @@ fi
 fresh
 out="$(run 'rigremap.set("alpha", "", "SUPER + G", TABLE)')"
 if [[ -n "$out" ]]; then
-    ok "an empty combo is refused"
+    ok "an empty combo to move is refused"
 else
-    bad "an empty combo was accepted"
+    bad "an empty combo to move was accepted"
+fi
+
+fresh
+out="$(run 'rigremap.set("alpha", "SUPER + F", "", TABLE)')"
+if [[ -n "$out" && ! -f "$TABLE" ]]; then
+    ok "an empty combo to move onto is refused, and nothing is written"
+else
+    bad "an empty target was accepted: $out"
+fi
+
+# A drop has to leave the entry's target genuinely absent, not the string "-":
+# everything downstream is entitled to read `to == nil` as "this bind goes away".
+fresh
+out="$(run 'local _, to = rigremap.set("alpha", "SUPER + T", "-", TABLE)
+            print(to == nil and "nil" or tostring(to))')"
+if [[ "$out" == "nil" ]]; then
+    ok "a drop leaves no target on the entry"
+else
+    bad "a drop left target = $out"
 fi
 
 # The registry is the only thing that knows a rig exists, and an undeclared rig is
