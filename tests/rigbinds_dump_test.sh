@@ -115,6 +115,23 @@ if [[ "$out" == *'"from":"SUPER + NOSUCHKEY"'* && "$out" == *'"applied":false'* 
 else
     bad "an orphaned rule isn't reported: $(grep -o '"remaps":\[[^]]*\]' <<<"$out")"
 fi
+
+if [[ "$out" == *'"remapError":null'* ]]; then
+    ok "a table that reads fine reports no error"
+else
+    bad "a readable table reported one: $(grep -o '"remapError":[^,]*' <<<"$out")"
+fi
+
+# A table the prelude had to refuse. It reverts EVERY rule in the file at once and
+# says nothing — nothing in the prelude may cost a bind — so an empty "remaps" has
+# to be able to say which of the two it is.
+printf 'this is not a rule\n' > "$XDG_CONFIG_HOME/rigger/rigs/caelestia/binds"
+out="$("$DUMP" caelestia 2>/dev/null)"
+if [[ "$out" == *'"remapError":"'* && "$out" == *'"remaps":[]'* ]]; then
+    ok "a table that doesn't parse reports why it moved nothing"
+else
+    bad "a broken table is indistinguishable from no rules: $(grep -o '"remapError":[^,]*' <<<"$out")"
+fi
 rm -f "$XDG_CONFIG_HOME/rigger/rigs/caelestia/binds"
 
 exit $failed

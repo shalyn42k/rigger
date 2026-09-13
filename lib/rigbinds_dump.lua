@@ -30,7 +30,7 @@ end
 function M.build(rig)
     local CONTRACT = contract_actions()
     local declared = twins.read(rigs.path(rig) .. "/twins")
-    local binds, partial, remaps = rigload.load(rig)
+    local binds, partial, remaps, remap_error = rigload.load(rig)
 
     local out = {}
     for _, b in ipairs(binds) do
@@ -65,12 +65,17 @@ function M.build(rig)
         }
     end
 
-    -- partial, action and a dropped bind's target go out as an explicit null
-    -- rather than a missing key: the consumer has to tell "loaded completely"
-    -- apart from "someone forgot the field".
+    -- partial, remapError, action and a dropped bind's target go out as an
+    -- explicit null rather than a missing key: the consumer has to tell "loaded
+    -- completely" apart from "someone forgot the field".
+    --
+    -- remapError is why `remaps` is empty when it is. The prelude refuses a table
+    -- that doesn't parse WHOLE and in silence — nothing there may cost a bind —
+    -- so without this a single typo looks exactly like a rig nobody has remapped.
     return json.encode({
         rig = rig, partial = partial or json.null,
-        remaps = moved, binds = out,
+        remaps = moved, remapError = remap_error or json.null,
+        binds = out,
     })
 end
 

@@ -205,18 +205,55 @@ cmd_remap() {
     if [[ -z "$from" ]]; then
         lua_run "$rig" "" '
             local rigremap = require("rigremap")
-            local ok, entries = pcall(rigremap.list, os.getenv("KBM_ARG1"))
+            local remap    = require("remap")
+            local rig      = os.getenv("KBM_ARG1")
+
+            -- Read the table DIRECTLY first, before anything goes through the
+            -- prelude. The prelude refuses a table that does not parse WHOLE and
+            -- says nothing about it — nothing there may cost a bind — so a
+            -- listing built on top of it prints an empty table for a file whose
+            -- every rule has silently reverted. This is the edge that says so.
+            local readable, from_file = pcall(remap.read, remap.path(rig))
+            if not readable then
+                -- NOT run through the "^.-:%d+: " trim the other branches use.
+                -- remap.read raises with a position of its own — the file and the
+                -- LINE of the offending rule — and called straight from pcall
+                -- there is no lua prefix in front of it for the trim to eat
+                -- instead. Which line it is, is the whole answer here.
+                io.stderr:write("kbm: " .. tostring(from_file) .. "\n")
+                io.stderr:write(("kbm: none of %s'"'"'s rebinds are in effect until that line is fixed.\n")
+                    :format(rig))
+                os.exit(1)
+            end
+
+            local ok, entries, load_err = pcall(rigremap.list, rig)
             if not ok then
                 io.stderr:write("kbm: " .. tostring(entries):gsub("^.-:%d+: ", "") .. "\n")
                 os.exit(1)
             end
+
+            -- A rig that died halfway matched nothing, so every rule would be
+            -- marked orphaned — a false report, and the one this listing exists
+            -- to make. Fall back to the file: the rules are still the rules, it
+            -- is only whether each found a bind that cannot be known.
+            if load_err then
+                io.stderr:write(("kbm: rig %s failed to load, so which rules matched a bind is unknown: %s\n")
+                    :format(rig, load_err))
+                entries = from_file
+            end
+
             for _, e in ipairs(entries) do
                 -- An orphaned rule is the one failure mode that looks like success:
                 -- the file says the key moved, and the key never did.
                 print(("%-24s -> %-24s%s"):format(
                     e.from, e.drop and "-" or e.to,
-                    e.applied and "" or "   (orphaned — the rig has no such bind)"))
+                    (load_err or e.applied) and "" or "   (orphaned — the rig has no such bind)"))
             end
+
+            -- Non-zero on a rig that would not load: the orphan column is the
+            -- whole point of this listing, and printing it with nothing behind it
+            -- and exiting 0 is the same silent success the column is against.
+            if load_err then os.exit(1) end
         '
         return
     fi

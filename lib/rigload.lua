@@ -82,10 +82,19 @@ function M.load(rig, config)
         end
     end
 
+    -- A table the prelude had to refuse. It reverts every rule in the file at
+    -- once and says nothing — nothing in the prelude may cost a bind — so an
+    -- empty `remaps` above can mean "no rules" or "one typo". Same guard as
+    -- above, for the same reason: the installed prelude can be older than this.
+    local remap_error
+    if registry and registry.remap_error then
+        remap_error = registry.remap_error(rig)
+    end
+
     -- A load that dies halfway gives FEWER binds than there are, and silently looks
     -- like "the rig doesn't have this combo" — i.e. like a false difference. The
     -- caller has to see the error.
-    return binds, (not ok) and tostring(err) or nil, remaps
+    return binds, (not ok) and tostring(err) or nil, remaps, remap_error
 end
 
 return M

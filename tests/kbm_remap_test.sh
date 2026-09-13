@@ -133,6 +133,36 @@ else
     bad "couldn't read a combo out of the dump to test the conflict with"
 fi
 
+# A table that doesn't parse is refused by the prelude WHOLE and in silence —
+# nothing there may cost a bind. Swallowed at this edge too, one typo would list
+# nothing at all for a file whose every rule has silently reverted, and the only
+# way to find out would be to attempt an edit.
+fresh
+mkdir -p "$(dirname "$TABLE")"
+printf 'this is not a rule\n' > "$TABLE"
+if out="$("$KBM" remap "$rig" 2>&1)"; then
+    bad "a table that doesn't parse listed cleanly: $out"
+elif [[ "$out" == *"not a rule"* && "$out" == *"in effect"* ]]; then
+    ok "a table that doesn't parse is named, and so is what it costs"
+else
+    bad "the parse error isn't reported: $out"
+fi
+
+# A rig that failed to load gives no rules and no orphan marks — which reads
+# exactly like "this rig has none".
+fresh
+mkdir -p "$TMP/rigs/broken/hypr"
+printf 'error("keybinds.lua: attempt to index a nil value")\n' \
+    > "$TMP/rigs/broken/hypr/hyprland.lua"
+printf 'broken = %s/rigs/broken\n' "$TMP" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+if out="$("$KBM" remap broken 2>&1)"; then
+    bad "a rig that failed to load listed as though it were fine: $out"
+elif [[ "$out" == *"failed to load"* ]]; then
+    ok "a rig that failed to load is reported, not read as 'no rules'"
+else
+    bad "the load failure isn't reported: $out"
+fi
+
 # `kbm reload` re-reads the config through hyprctl. Nothing here can drive a real
 # compositor, but the one branch that doesn't need one — hyprctl missing — has to
 # fail loudly rather than claim success. A PATH with no hyprctl in it is enough to

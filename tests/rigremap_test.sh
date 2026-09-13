@@ -139,6 +139,21 @@ else
     bad "an undeclared rig was accepted: $out"
 fi
 
+# The rules a load saw, and whether the load happened at all. A rig that died
+# halfway reports no rules and no orphan marks, which is indistinguishable from a
+# rig that simply has none — so the error has to come back with them.
+mkdir -p "$TMP/rigs/broken/hypr"
+printf 'error("keybinds.lua: attempt to index a nil value")\n' \
+    > "$TMP/rigs/broken/hypr/hyprland.lua"
+printf 'broken = %s/rigs/broken\n' "$TMP" >> "$TMP/xdg/rigger/rigs.conf"
+out="$(run 'local entries, err = rigremap.list("broken")
+            print((err and "err" or "no-err") .. " " .. #entries)')"
+if [[ "$out" == "err 0" ]]; then
+    ok "list hands back the load error next to the rules"
+else
+    bad "list swallowed the load error: $out"
+fi
+
 # A broken table must not be made worse by an edit on top of it.
 printf 'nonsense\n' > "$TABLE"
 out="$(run 'rigremap.set("alpha", "SUPER + F", "SUPER + G", TABLE)')"

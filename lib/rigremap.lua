@@ -25,9 +25,14 @@ M.path = remap.path
 
 -- The rules as the last load saw them, each carrying whether it matched a bind.
 -- An entry with applied = false is orphaned: upstream moved its default.
+--
+-- The load error comes back as a SECOND value rather than being dropped. A rig
+-- that died halfway reports no rules and no orphan marks, which reads exactly like
+-- a rig that simply has none — and "orphaned" is the whole point of this listing,
+-- so a caller that can't trust the marks has to be told.
 function M.list(rig)
-    local _, _, entries = rigload.load(rig)
-    return entries
+    local _, err, entries = rigload.load(rig)
+    return entries, err
 end
 
 -- Who already holds this combo in this rig, with the table currently on disk
