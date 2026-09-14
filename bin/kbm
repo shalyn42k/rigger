@@ -264,25 +264,36 @@ cmd_remap() {
         local rigremap = require("rigremap")
         local rig, from, to = os.getenv("KBM_ARG1"), os.getenv("KBM_ARG2"), os.getenv("KBM_ARG3")
 
+        -- Who already holds the target, asked BEFORE the rule is written.
+        --
+        -- Afterwards the table on disk is already in effect, so the bind being
+        -- moved is itself sitting on the target: every ordinary move reported a
+        -- conflict, naming the dispatcher of the very bind that had just moved. A
+        -- warning that fires on every successful move is one the user learns to
+        -- ignore — and it is the only signal that a combo is genuinely doubled.
+        --
+        -- In pcall: a rig that fails to load must not turn a written rule into a
+        -- non-zero exit the surface would report as "the edit failed".
+        local hits = {}
+        if to ~= "-" then
+            local looked, found = pcall(rigremap.conflicts, rig, to)
+            if looked then hits = found end
+        end
+
         local ok, result = pcall(rigremap.set, rig, from, to)
         if not ok then
             io.stderr:write("kbm: " .. tostring(result):gsub("^.-:%d+: ", "") .. "\n")
             os.exit(1)
         end
 
-        -- Who already holds the target. Not a refusal: hl.bind stacks, so both
-        -- would fire, and which one you notice is luck — that has to be said out
-        -- loud rather than decided for the user.
-        if to ~= "-" then
-            -- In pcall, and AFTER the write: a conflict is worth saying out loud,
-            -- but a rig that fails to load here must not turn a written rule into
-            -- a non-zero exit the surface would report as "the edit failed".
-            local ok, hits = pcall(rigremap.conflicts, rig, to)
-            for _, h in ipairs(ok and hits or {}) do
-                io.stderr:write(("warning: %s already holds this combo: %s\n")
-                    :format(h.owner == "shared" and "the contract" or ("rig " .. rig),
-                            h.dispatcher))
-            end
+        -- Said only once the write went through: a refused edit collides with
+        -- nothing. Not a refusal either — hl.bind stacks, so both binds would
+        -- fire and which one you notice is luck, and that is the user'"'"'s call to
+        -- make rather than ours.
+        for _, h in ipairs(hits) do
+            io.stderr:write(("warning: %s already holds this combo: %s\n")
+                :format(h.owner == "shared" and "the contract" or ("rig " .. rig),
+                        h.dispatcher))
         end
     ' "$to"
 

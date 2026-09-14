@@ -38,6 +38,12 @@ end
 -- Who already holds this combo in this rig, with the table currently on disk
 -- already applied.
 --
+-- "Currently on disk" is the whole contract: ask BEFORE writing a rule that moves
+-- a bind onto `to`, never after. Afterwards the new rule is in effect too, so the
+-- bind being moved is itself found sitting on the target and every ordinary move
+-- answers with a conflict against itself — naming the dispatcher of the very bind
+-- that just moved.
+--
 -- Not a ban but a warning: hl.bind stacks (measured on a live session, 99 -> 187),
 -- so a combo bound twice fires both and which one you notice is luck. An owner of
 -- "shared" means the contract holds it.

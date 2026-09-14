@@ -48,6 +48,41 @@ TABLE="$(lua -e "package.path='$REPO/lib/?.lua;$REPO/.config/hypr-shared/?.lua;'
 
 fresh() { rm -f "$TABLE"; }
 
+# Three combos for the conflict cases, read out of the rig rather than written
+# down here: which combos a rig has is the rig's business and changes with it.
+#
+#   own1, own2 — two binds the rig itself makes, so a move really moves something
+#                and a target really is held by something else
+#   free       — a combo nothing in the rig holds
+#
+# An empty field means the rig couldn't supply one; the case below says so rather
+# than asserting against nothing.
+IFS='|' read -r own1 own2 free <<<"$(lua -e "
+package.path = '$REPO/lib/?.lua;$REPO/.config/hypr-shared/?.lua;' .. package.path
+local rigload, combo = require('rigload'), require('combo')
+local rig = '$rig'
+local held, own = {}, {}
+for _, b in ipairs(rigload.load(rig)) do
+    local k = combo.normalize(b.keys)
+    if not held[k] then
+        held[k] = true
+        -- The rig's OWN binds only: 'shared' is the contract, which the prelude
+        -- refuses to remap, so a rule keyed on one would never apply.
+        if b.owner == rig then own[#own + 1] = k end
+    end
+end
+-- Tried in order rather than assumed free: a rig is allowed to bind anything.
+local free
+for _, k in ipairs({
+    'SUPER + CTRL + ALT + SHIFT + F13',
+    'SUPER + CTRL + ALT + SHIFT + F14',
+    'SUPER + CTRL + ALT + SHIFT + F15',
+}) do
+    if not held[combo.normalize(k)] then free = k; break end
+end
+print(table.concat({ own[1] or '', own[2] or '', free or '' }, '|'))
+")"
+
 # A rig nobody has ever remapped is the common case, not an edge one: every rig
 # starts out this way. The listing has to say "nothing to show", not fail.
 fresh
@@ -131,6 +166,37 @@ if [[ -n "$taken" ]]; then
     fi
 else
     bad "couldn't read a combo out of the dump to test the conflict with"
+fi
+
+# Every ordinary move used to report a conflict with itself. The conflict was
+# measured AFTER the rule had been written, so the table on disk was already in
+# effect and the just-moved bind was found sitting on its own target — the warning
+# named the dispatcher of the very bind being moved. A signal that fires on every
+# successful move is a signal the user learns to ignore.
+fresh
+if [[ -n "$own1" && -n "$free" ]]; then
+    err="$("$KBM" remap "$rig" "$own1" "$free" 2>&1 >/dev/null)"
+    if [[ "$err" != *"warning"* ]]; then
+        ok "moving onto a free combo warns about nothing"
+    else
+        bad "a move onto a free combo reported a conflict with itself: $err"
+    fi
+else
+    bad "couldn't find one of the rig's own binds and a free combo to move it onto"
+fi
+
+# ...and the warning still has to fire when something ELSE really holds the
+# target. That is the whole point of it: hl.bind stacks, so both binds would fire.
+fresh
+if [[ -n "$own1" && -n "$own2" ]]; then
+    err="$("$KBM" remap "$rig" "$own1" "$own2" 2>&1 >/dev/null)"
+    if [[ "$err" == *"warning"* ]]; then
+        ok "moving onto a combo the rig really holds still warns"
+    else
+        bad "no warning for a combo another of the rig's binds holds: $err"
+    fi
+else
+    bad "the rig has fewer than two binds of its own to test the conflict with"
 fi
 
 # A table that doesn't parse is refused by the prelude WHOLE and in silence —
