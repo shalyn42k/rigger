@@ -20,6 +20,13 @@ fi
 # The real config, read BEFORE the shadow moves HOME out from under us.
 REAL_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 
+# The real active rig, read BEFORE the shadow moves HOME and state out from under us.
+# The shadow deliberately starts with empty XDG_STATE_HOME, so rigger_active() would
+# fall back to the legacy rigs_active() symlink, which nothing maintains any more —
+# a rig moved after the switch would yield the wrong set's binds. The active rig lives
+# in rigger's state, not a stale symlink.
+REAL_ACTIVE="$("$REPO/bin/rig-active")"
+
 # The shadow, for the same two reasons the other rig-loading tests have one: the
 # prelude read has to be THIS checkout's rather than the installed one, and
 # loading a rig writes contract-applied, which without a sandboxed XDG_STATE_HOME
@@ -43,7 +50,7 @@ if [[ -d "$REAL_CONFIG/rigger/rigs" ]]; then
     cp -r "$REAL_CONFIG/rigger/rigs" "$XDG_CONFIG_HOME/rigger/"
 fi
 
-active="$("$REPO/bin/rig-active")"
+active="$REAL_ACTIVE"
 failed=0
 
 # There's nothing to compare an inactive rig with: hyprctl shows the active rig's set.
