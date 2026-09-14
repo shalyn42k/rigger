@@ -88,6 +88,13 @@ cat > "$TMP/bin/gsettings" <<'EOF'
 #!/usr/bin/env bash
 echo "gsettings $*" >> "$STUB_LOG"
 [[ "$1" == get ]] && echo "'Adwaita-dark'"
+# An interruption inside the exact window where the theme name is empty — the one
+# moment that can leave the setting permanently blank. Armed by a marker file so
+# it only happens for the case that asks for it. $4 is the value, and it is empty
+# for exactly one call: the one that clears the name.
+if [[ -f "${STUB_LOG%/*}/kill-on-clear" && "$1" == set && -z "${4:-}" ]]; then
+    kill -TERM "$PPID"
+fi
 exit 0
 EOF
 
@@ -219,6 +226,32 @@ grep -q "^active: alpha$" <<<"$out" \
     && ok "theme: and the switch still finishes" \
     || bad "theme: a failing theme step took the switch down: $(tr '\n' '|' <<<"$out")"
 rm -rf "$CFG/rigger/rigs/alpha/theme"
+
+# GTK has no "reload the cascade" call, so the name is set away and back — and for
+# that moment the setting is EMPTY, i.e. a desktop with no GTK theme at all.
+# Nothing put it back if the switch was interrupted right there, and a Ctrl+C on a
+# switch that looked like it was taking a moment left the theme name blank for
+# good. `rigger login` is the narrowest command that reaches the refresh.
+: > "$TMP/log"
+: > "$TMP/kill-on-clear"
+run login >/dev/null 2>&1
+rc=$?
+rm -f "$TMP/kill-on-clear"
+
+# 128 + SIGTERM. A trap that restored and then simply returned would swallow the
+# signal and carry on switching, which is not what the person pressing Ctrl+C
+# asked for — so the re-raise is part of the fix, not a detail of it.
+[[ $rc -eq 143 ]] \
+    && ok "theme: the interruption still stops the command" \
+    || bad "theme: the signal was swallowed (exit $rc)"
+
+nudges="$(grep '^gsettings set org\.gnome\.desktop\.interface gtk-theme' "$TMP/log")"
+[[ "$(head -1 <<<"$nudges")" == "gsettings set org.gnome.desktop.interface gtk-theme " ]] \
+    && ok "theme: the interruption landed in the window where the name is empty" \
+    || bad "theme: the kill never reached the empty window: $(tr '\n' '|' <<<"$nudges")"
+[[ "$(tail -1 <<<"$nudges")" == "gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark" ]] \
+    && ok "theme: an interrupted refresh still puts the GTK theme name back" \
+    || bad "theme: the theme name was left empty: $(tr '\n' '|' <<<"$nudges")"
 
 # ── preflight refuses, and nothing changes ─────────────────────────────────
 rm -rf "$CFG/fish" "$CFG/fish.pre-rig"

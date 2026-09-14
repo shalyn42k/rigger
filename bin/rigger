@@ -124,6 +124,21 @@ apply_theme() {
     return $rc
 }
 
+# The theme name owed back to the GTK setting, or empty when nothing is owed.
+#
+# gsettings has no "re-read the cascade" call, so the name is set AWAY and back,
+# and for that moment the setting is empty — a desktop with no GTK theme at all.
+SAVED_GTK_THEME=""
+
+# Put it back, once. The trap and the ordinary path both call this, and whichever
+# gets there first is the one that restores: the second finds nothing owed.
+restore_gtk_theme() {
+    [[ -n "$SAVED_GTK_THEME" ]] || return 0
+    local name="$SAVED_GTK_THEME"
+    SAVED_GTK_THEME=""
+    gsettings set org.gnome.desktop.interface gtk-theme "$name" 2>/dev/null || true
+}
+
 # What swapping config files doesn't reach: programs that read their config once,
 # at startup, and otherwise keep the previous rig's look until they're restarted.
 #
@@ -136,8 +151,25 @@ refresh_running_apps() {
         local theme
         theme="$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null | tr -d "'")"
         if [[ -n "$theme" ]]; then
+            # Interrupting a switch is an ordinary thing to do, and between these
+            # two calls the cost of it is a permanently themeless desktop — the
+            # name is gone from the setting and nothing on the way out knows what
+            # it was. The trap carries it across any exit from that window.
+            #
+            # INT/TERM/HUP restore and then RE-RAISE with the handler cleared:
+            # a trap that merely returned would swallow the Ctrl+C and carry on
+            # switching, which is not what the person pressing it asked for.
+            #
+            # Cleared outright afterwards — this is the only trap bin/rigger sets,
+            # so there is nothing else for `trap -` to take with it.
+            SAVED_GTK_THEME="$theme"
+            trap 'restore_gtk_theme' EXIT
+            trap 'restore_gtk_theme; trap - INT;  kill -INT  $$' INT
+            trap 'restore_gtk_theme; trap - TERM; kill -TERM $$' TERM
+            trap 'restore_gtk_theme; trap - HUP;  kill -HUP  $$' HUP
             gsettings set org.gnome.desktop.interface gtk-theme "" 2>/dev/null || true
-            gsettings set org.gnome.desktop.interface gtk-theme "$theme" 2>/dev/null || true
+            restore_gtk_theme
+            trap - EXIT INT TERM HUP
         fi
     fi
     # kitty re-reads its config on SIGUSR1.
