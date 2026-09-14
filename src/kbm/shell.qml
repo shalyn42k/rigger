@@ -62,6 +62,7 @@ ShellRoot {
     readonly property int bannerSpace: {
         let n = 0;
         if (remapErrorBanner.visible) n += remapErrorBanner.height + 14;
+        if (loadErrorBanner.visible)  n += loadErrorBanner.height + 14;
         if (orphanBanner.visible)     n += orphanBanner.height + 14;
         if (dropBanner.visible)       n += dropBanner.height + 14;
         return n;
@@ -400,8 +401,9 @@ ShellRoot {
                 // A remap table the prelude had to refuse. It reverts EVERY rule in
                 // the file at once and says nothing on its own — nothing at config
                 // load may cost a bind — so without this line an empty table and a
-                // broken one look exactly alike. First of the three, because while
-                // it shows, the other two have nothing to report.
+                // broken one look exactly alike. First of the four, because while
+                // it shows, no rule in the file is in effect for the rest to report
+                // on.
                 Text {
                     id: remapErrorBanner
                     readonly property string why: Binds.remapErrorFor(Binds.target)
@@ -414,6 +416,24 @@ ShellRoot {
                     font.pixelSize: 11
                     text: Binds.target + "'s rebinds can't be read, so none of them "
                           + "are in effect: " + why
+                }
+
+                // A rig whose config load died halfway. Everything measured about
+                // it is a partial set, and in particular NOTHING was applied — so
+                // without this the orphan line below would report every rule the
+                // rig has as stale, when the rules are fine and the rig is not.
+                // orphansFor stands down for the same reason; this is what says so
+                // instead, the way `kbm remap <rig>` already does on the CLI.
+                Text {
+                    id: loadErrorBanner
+                    readonly property string why: Binds.loadErrorFor(Binds.target)
+                    visible: why !== ""
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Tokens.c.onErrorContainer
+                    font.pixelSize: 11
+                    text: Binds.target + " failed to load, so which of its rebinds "
+                          + "matched a bind is unknown: " + why
                 }
 
                 // Rules that moved nothing. Upstream moved its default and the key

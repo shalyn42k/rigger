@@ -15,7 +15,7 @@ Singleton {
     readonly property string bin: home + "/.config/hypr-shared/bin/"
 
     // rigs[i] = { name, binds: [{ keys, dispatcher, action, source, owner }],
-    //             remaps: [{ from, to, drop, applied }], remapError }
+    //             remaps: [{ from, to, drop, applied }], remapError, partial }
     property var rigs: []
     property var contract: []
     property string error: ""
@@ -126,9 +126,24 @@ Singleton {
     // Rules that matched no bind at all. Upstream moved its default, and the key
     // the person asked for silently isn't there — the one failure mode that looks
     // exactly like success.
+    //
+    // A rig that died mid-load applied NOTHING, so filtering on !applied alone
+    // hands back every rule it has — telling the person their rules are stale when
+    // the real problem is that the rig didn't load. Which rules matched is UNKNOWN
+    // then, not "none", and loadErrorFor is what says so instead. bin/kbm guards
+    // exactly this case the same way on its own listing.
     function orphansFor(rigName) {
         const rig = root.rigNamed(rigName);
-        return rig ? rig.remaps.filter(r => !r.applied) : [];
+        if (!rig || rig.partial !== "") return [];
+        return rig.remaps.filter(r => !r.applied);
+    }
+
+    // Why a rig's set is incomplete, when it is: the error that stopped its config
+    // load halfway. Everything else about that rig is a partial measurement, so
+    // whatever reads the orphan marks has to see this first.
+    function loadErrorFor(rigName) {
+        const rig = root.rigNamed(rigName);
+        return (rig && rig.partial) || "";
     }
 
     // Rules that took a bind away. A drop creates no bind, so it produces no row —
@@ -205,7 +220,12 @@ Singleton {
                             name: data.rig,
                             binds: data.binds,
                             remaps: data.remaps || [],
-                            remapError: data.remapError || ""
+                            remapError: data.remapError || "",
+                            // The load error, kept rather than dropped. Without it
+                            // a rig that failed to load is indistinguishable from
+                            // one that loaded fine and simply matched no rules —
+                            // and that reads as "all your rebinds are stale".
+                            partial: data.partial || ""
                         });
                         // The rig order is kept stable: otherwise the columns jump
                         // between reloads at the scheduler's whim.
