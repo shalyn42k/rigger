@@ -122,6 +122,43 @@ else
     bad "a readable table reported one: $(grep -o '"remapError":[^,]*' <<<"$out")"
 fi
 
+# The two combos a moved key has, and that the dump keeps them apart.
+#
+# The prelude substitutes keys = rule.to BEFORE recording the bind, so a row's
+# "keys" is where the bind ENDED UP, while the rule stays keyed on the combo the
+# RIG writes. A consumer needs both: the destination to show it and to exempt it
+# on the drawn keyboard, the source to address an edit to. Keying an edit on the
+# destination writes a second rule the rig never triggers, and the key never moves
+# again.
+source_combo="$("$DUMP" caelestia 2>/dev/null \
+    | grep -o '"keys":"[^"]*","owner":"caelestia"' | head -1 \
+    | sed 's/"keys":"//; s/","owner.*//')"
+if [[ -z "$source_combo" ]]; then
+    bad "couldn't find a rig-owned combo to move"
+else
+    printf '%s = SUPER + CTRL + F12\n' "$source_combo" \
+        > "$XDG_CONFIG_HOME/rigger/rigs/caelestia/binds"
+    out="$("$DUMP" caelestia 2>/dev/null)"
+
+    if [[ "$out" == *'"keys":"SUPER + CTRL + F12","owner":"caelestia"'* ]]; then
+        ok "a moved bind is reported on the combo the rule moved it TO"
+    else
+        bad "the moved bind isn't on its destination"
+    fi
+
+    if [[ "$out" == *"\"from\":\"$source_combo\",\"to\":\"SUPER + CTRL + F12\""* ]]; then
+        ok "the rule is reported under the combo the rig writes"
+    else
+        bad "the rule isn't keyed on the source: $(grep -o '"remaps":\[[^]]*\]' <<<"$out")"
+    fi
+
+    if [[ "$out" != *"\"keys\":\"$source_combo\",\"owner\":\"caelestia\""* ]]; then
+        ok "and nothing is left on the combo it moved from"
+    else
+        bad "the bind is on both combos at once"
+    fi
+fi
+
 # A table the prelude had to refuse. It reverts EVERY rule in the file at once and
 # says nothing — nothing in the prelude may cost a bind — so an empty "remaps" has
 # to be able to say which of the two it is.

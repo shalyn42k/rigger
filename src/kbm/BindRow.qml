@@ -124,12 +124,16 @@ Rectangle {
             }
         }
 
-        // A key this rig moved. Worth the pixels because the table and the
-        // keyboard disagree otherwise: the combo shown is not the one written in
-        // the rig.
+        // A key this rig moved, and where the rig actually writes it. Worth the
+        // pixels because the table and the rig disagree otherwise: the combo in
+        // the header is where the bind ENDED UP, not what the rig's own config
+        // says, and the source is what an edit or an undo is keyed on.
+        //
+        // Only a move gets a line here. A removed key creates no bind and so no
+        // row at all — those are listed above the table instead.
         Text {
             visible: !!row.remapped
-            text: row.remapped && row.remapped.drop ? "removed here" : "moved here"
+            text: row.remapped ? "moved here from " + row.remapped.from : ""
             color: Tokens.c.primary
             font.pixelSize: 11
         }
