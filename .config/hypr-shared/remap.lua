@@ -65,9 +65,31 @@ end
 -- silently and the bind would survive.
 function M.read(path)
     local entries, index = {}, {}
-    local f = io.open(path, "r")
-    -- No file means the rig is unchanged. A normal state, not an error.
-    if not f then return entries, index end
+    local f, why, code = io.open(path, "r")
+    if not f then
+        -- No file means the rig is unchanged. A normal state, not an error: no
+        -- rig has a table until somebody remaps it.
+        --
+        -- Anything ELSE is a file that is there and could not be read — no
+        -- permission, an I/O error, a directory in the way. Read as "no file" that
+        -- reverts every rule in the table with nothing to show for it: no
+        -- remap_error, no notification, and a table that looks empty in the
+        -- surface. Raised instead, so it takes the same path a parse error does.
+        -- The rules still revert either way, because nothing at config load may
+        -- cost a bind — they just revert loudly.
+        --
+        -- Told apart by the ERRNO, which io.open hands back as its third result —
+        -- luaL_fileresult, so 5.1 through 5.5 and LuaJIT all do. 2 is ENOENT; the
+        -- message beside it is a localized strerror, and the file is missing from
+        -- where we stand either way.
+        --
+        -- No errno at all is read as "absent". An interpreter that handed back
+        -- none would otherwise land every rig that simply has no table on the
+        -- branch below, and a red "your rebinds can't be read" on every rig is a
+        -- worse failure than the one that branch is for.
+        if code == nil or code == 2 then return entries, index end
+        error(("binds %s"):format(tostring(why)), 2)
+    end
 
     local n = 0
     for line in f:lines() do

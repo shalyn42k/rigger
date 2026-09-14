@@ -53,6 +53,33 @@ it("a missing file is not an error and gives no entries", function()
     assert_eq(next(index), nil, "index is empty")
 end)
 
+-- "not there" and "there but unreadable" are two different states, and only the
+-- first one is normal: no rig has a table until somebody remaps it. A file that
+-- exists and can't be read reverts EVERY rule in it, and read as "no file" it does
+-- so with no remap_error, no notification and an empty-looking table in the
+-- surface — precisely the silent failure the error plumbing exists to prevent.
+--
+-- The safety property is unchanged: the rules still revert, because nothing at
+-- config load may cost a bind. They just revert loudly.
+local unreadable = write("SUPER + F = SUPER + G\n")
+os.execute("chmod 000 '" .. unreadable .. "'")
+local probe = io.open(unreadable, "r")
+if probe then
+    -- root reads anything, so there is no permission here to be denied and
+    -- nothing to assert. Said out loud rather than passed quietly.
+    probe:close()
+    print("  skip  an unreadable table is refused (nothing can be made unreadable here)")
+else
+    it("a table that exists but cannot be read is refused, not read as empty", function()
+        local ok, err = pcall(remap.read, unreadable)
+        assert_eq(ok, false, "read refused")
+        if not tostring(err):find(unreadable, 1, true) then
+            error("the error doesn't name the file: " .. tostring(err), 2)
+        end
+    end)
+end
+os.execute("chmod 644 '" .. unreadable .. "'")
+
 it("both sides of a rule are normalized", function()
     local entries, index = remap.read(write("mod+F = SHIFT + SUPER + F\n"))
     assert_eq(#entries, 1, "entry count")
