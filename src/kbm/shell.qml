@@ -252,6 +252,16 @@ ShellRoot {
                         // old number would mean selecting a random row.
                         onTextChanged: { root.query = text; root.selected = 0; }
 
+                        // The edit actions belong to the LIST, not to a field
+                        // somebody is typing in. Delete and Ctrl+Z both already
+                        // mean something inside a text field — forward-delete a
+                        // character, undo the last keystroke — and an empty query
+                        // is the only thing that says the keyboard is the list's
+                        // rather than the field's. The hint has always been gated
+                        // this way; the handler was not, so a Delete mid-query
+                        // destroyed a bind the user never chose.
+                        readonly property bool listOwnsKeys: search.text === ""
+
                         // A contract action is one combo in every rig and is rebound
                         // through contract.conf. A rig's own key is moved in ONE rig,
                         // through its remap table — the hint has to say which, because
@@ -298,7 +308,8 @@ ShellRoot {
                             // key that has already been moved by where it landed
                             // writes a second rule instead of replacing the first,
                             // and the key stays exactly where it was.
-                            if (event.key === Qt.Key_Delete && root.currentRow && root.currentRow.remappable) {
+                            if (event.key === Qt.Key_Delete && search.listOwnsKeys
+                                    && root.currentRow && root.currentRow.remappable) {
                                 Rebind.dropRig(Binds.target, root.currentRow.remapSource);
                                 event.accepted = true;
                                 return;
@@ -310,6 +321,7 @@ ShellRoot {
                             // to the search field's own undo, which is what Ctrl+Z
                             // means everywhere else.
                             if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)
+                                    && search.listOwnsKeys
                                     && root.currentRow && root.currentRow.remapped) {
                                 Rebind.unremapRig(Binds.target, root.currentRow.remapSource);
                                 event.accepted = true;
