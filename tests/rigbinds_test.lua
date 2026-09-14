@@ -1,6 +1,12 @@
 -- Tests for the bind ownership registry (.config/hypr-shared/rigbinds.lua).
 -- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 package.path = "../lib/?.lua;./?.lua;" .. package.path
+-- own()/begin() now read $XDG_CONFIG_HOME/rigger/rigs/<owner>/binds (bind-time
+-- remap). This file's owners are made up, but "caelestia" happens to also be a
+-- real rig name — sandboxed so this stays pure in-memory bookkeeping regardless
+-- of what remap table exists on the machine it runs on. No rig is resolved by
+-- name here, so no rigs.conf needs to survive into the sandbox.
+require("sandbox_xdg").ensure(false)
 local hl_stub = require("hl_stub")
 
 local passed, failed = 0, 0

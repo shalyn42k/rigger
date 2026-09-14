@@ -15,6 +15,10 @@ Item {
 
     required property string action    // the action being rebound
     required property var taken        // normalized combo -> reference row
+    // A combo that isn't "taken" no matter what row holds it: set when the row
+    // being moved is a rig's own bind rather than an action, so there's no
+    // action name to exempt by. Empty leaves the contract path unchanged.
+    property string exempt: ""
     signal chosen(string combo)
     signal cancelled()
 
@@ -36,7 +40,12 @@ Item {
     }
 
     function occupantOf(key) {
-        const row = picker.taken[picker.comboWith(key)];
+        const combo = picker.comboWith(key);
+        // The combo being moved isn't taken by itself either — same reasoning
+        // as the action exemption below, just keyed on the combo because a
+        // rig's own bind has no action name to compare.
+        if (picker.exempt !== "" && combo === picker.exempt) return "";
+        const row = picker.taken[combo];
         if (!row) return "";
         // Our own action doesn't count as taken: rebinding an action onto its
         // current combo isn't a conflict, it's a no-op.

@@ -107,6 +107,12 @@ if not load_shared("rigbinds.lua") then
         reset_modules = function() end,
         count = function() return 0 end,
         owner_of = function() end,
+        -- The stand-in is the CONTRACT for "there is no registry", so it carries
+        -- every function a consumer calls, not just the ones in use today: a
+        -- missing one is a nil call at config load, which is the one failure this
+        -- whole fallback exists to prevent.
+        remaps = function() return {} end,
+        remap_error = function() end,
     }
 end
 
@@ -200,6 +206,22 @@ if active then
     }, ";")
 
     __rig.begin(active.name)
+
+    -- A remap table that doesn't parse is refused by the prelude on purpose —
+    -- nothing there may cost a bind — and the refusal is deliberately silent. Say
+    -- it out loud here: one typo reverts every rule in the file at once, and
+    -- without this the only way to find out is to attempt an edit. Guarded because
+    -- the installed prelude can be older than this file.
+    if __rig.remap_error then
+        local broken = __rig.remap_error(active.name)
+        if broken then
+            record("last-error", active.name .. "'s remap table is broken, so none"
+                .. " of its rebinds are in effect: " .. tostring(broken))
+            notify("rigger: " .. active.name .. "'s remap table is broken",
+                tostring(broken))
+        end
+    end
+
     local ok, err = pcall(dofile, active.hypr .. "/hyprland.lua")
     __rig.begin(nil)
 

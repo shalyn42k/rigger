@@ -65,10 +65,36 @@ function M.load(rig, config)
         binds[#binds + 1] = { keys = b.keys, render = b.render, owner = owner }
     end
 
+    -- What the rig's remap table did. Copied out rather than handed over: these
+    -- are the prelude's live entries, and the next load would mutate them under
+    -- whoever is still holding the list.
+    --
+    -- The check for the function is for the installed prelude being older than
+    -- this file: the rig dofiles ~/.config/hypr-shared/rigbinds.lua, not the copy
+    -- in the repo, and the two can be out of step between an edit and an install.
+    local remaps = {}
+    if registry and registry.remaps then
+        for _, e in ipairs(registry.remaps(rig)) do
+            remaps[#remaps + 1] = {
+                from = e.from, to = e.to,
+                drop = e.drop or false, applied = e.applied or false,
+            }
+        end
+    end
+
+    -- A table the prelude had to refuse. It reverts every rule in the file at
+    -- once and says nothing — nothing in the prelude may cost a bind — so an
+    -- empty `remaps` above can mean "no rules" or "one typo". Same guard as
+    -- above, for the same reason: the installed prelude can be older than this.
+    local remap_error
+    if registry and registry.remap_error then
+        remap_error = registry.remap_error(rig)
+    end
+
     -- A load that dies halfway gives FEWER binds than there are, and silently looks
     -- like "the rig doesn't have this combo" — i.e. like a false difference. The
     -- caller has to see the error.
-    return binds, (not ok) and tostring(err) or nil
+    return binds, (not ok) and tostring(err) or nil, remaps, remap_error
 end
 
 return M

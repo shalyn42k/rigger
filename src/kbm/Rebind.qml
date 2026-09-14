@@ -3,121 +3,140 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Rebinding: capturing a combo from the keyboard and writing it through bin/kbm.
+// Rebinding: writing a combo picked on KeyPicker's drawn keyboard through bin/kbm.
 //
-// ONLY contract actions change. A rig's bind can't be edited from here, and
-// that's not laziness: a vendored shell keeps its defaults in a submodule that
-// rig-update overwrites with `checkout --force` — an edit would last until the
-// rig's first update. A row that can't be edited says so honestly.
+// The combo arrives already chosen. Capturing it from a key press lived here once
+// and was replaced (392974d) because it needed keyboard focus to be exactly where
+// it was listened for at the right moment, and silently did nothing when it
+// wasn't.
+//
+// Two things can move, through two different files. A contract action is one
+// combo everywhere, rebound in contract.conf. A rig's own key is edited through
+// its remap table instead of its vendored config: a vendored shell keeps its
+// defaults in a submodule that rig-update overwrites with `checkout --force`,
+// so an edit written into the rig itself would last until the rig's first
+// update. The remap table survives that because it isn't part of the rig.
 Singleton {
     id: root
 
     readonly property string bin: Quickshell.env("HOME") + "/.config/hypr-shared/bin/"
 
-    // The action whose combo we're waiting for. Empty — no capture in progress.
-    property string capturing: ""
     property string status: ""
+    // A warning is not a status. `kbm` writes "... already holds this combo" to
+    // stderr on the SUCCESS path, deliberately — hl.bind stacks, so both binds
+    // fire and which one you notice is luck, and that is the user's call to make
+    // rather than ours. Kept apart because the apply that follows a successful
+    // write overwrites status with "done", and used to take the warning with it.
+    property string warning: ""
     property bool busy: false
+    // What "apply" means depends on what was written. A contract combo is applied
+    // with a targeted eval; a remap happens while the config is being READ, so the
+    // only way to apply it is to read the config again.
+    property bool applyByReload: false
 
-    // Keys that aren't a combo by themselves: waiting for them is pointless,
-    // otherwise the very first Shift press would end the capture.
-    readonly property var modifierKeys: [
-        Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta,
-        Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_AltGr, Qt.Key_CapsLock
-    ]
-
-    function start(action) {
-        root.capturing = action;
-        root.status = "";
+    // What every edit resets before it runs. Without this the previous edit's
+    // warning and the previous run's collected stderr would be read as this one's.
+    function begin(line, byReload) {
+        root.busy = true;
+        root.status = line;
+        root.warning = "";
+        root.applyByReload = byReload;
+        setProc.said = "";
+        setProc.code = -1;
+        setProc.applied = false;
     }
 
-    function cancel() {
-        root.capturing = "";
-    }
-
-    // The modifier order is the same as in lib/combo.lua: SUPER, CTRL, ALT,
-    // SHIFT. If it drifted, the same combo would land in two table rows.
-    function comboFrom(event) {
-        const parts = [];
-        if (event.modifiers & Qt.MetaModifier)    parts.push("SUPER");
-        if (event.modifiers & Qt.ControlModifier) parts.push("CTRL");
-        if (event.modifiers & Qt.AltModifier)     parts.push("ALT");
-        if (event.modifiers & Qt.ShiftModifier)   parts.push("SHIFT");
-
-        let key = event.text;
-        // event.text gives the character with modifiers applied: SHIFT+3 arrives as
-        // "№" on a Cyrillic layout. For letters and digits we take the key code,
-        // which doesn't depend on the layout.
-        if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
-            key = String.fromCharCode(event.key);
-        else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9)
-            key = String.fromCharCode(event.key);
-        else if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F12)
-            key = "F" + (event.key - Qt.Key_F1 + 1);
-        else if (event.key === Qt.Key_Space)  key = "space";
-        else if (event.key === Qt.Key_Return) key = "RETURN";
-        else if (event.key === Qt.Key_Tab)    key = "TAB";
-        else if (event.key === Qt.Key_QuoteLeft) key = "grave";
-        else if (key === "" ) return "";
-
-        parts.push(key);
-        return parts.join(" + ");
-    }
-
-    // The capture. Returns true if the event was consumed.
-    function handleKey(event) {
-        if (root.capturing === "")
-            return false;
-
-        if (event.key === Qt.Key_Escape) {
-            root.cancel();
-            return true;
-        }
-        for (const m of root.modifierKeys)
-            if (event.key === m) return true;
-
-        const combo = root.comboFrom(event);
-        if (combo === "")
-            return true;
-
-        root.apply(root.capturing, combo);
-        root.capturing = "";
-        return true;
+    // Remove one of a rig's keys entirely. No pick: there's no combo to choose.
+    //
+    // `from` is the combo the RIG writes, not the one the key currently sits on:
+    // a rule is keyed on the source, so removing an already-moved key by where it
+    // landed would write a second rule instead of replacing the first.
+    function dropRig(rig, from) {
+        root.begin(from + " → removed in " + rig, true);
+        setProc.command = [root.bin + "kbm", "remap", rig, from, "-"];
+        setProc.running = true;
     }
 
     function apply(action, combo) {
-        root.busy = true;
-        root.status = action + " → " + combo;
+        root.begin(action + " → " + combo, false);
         setProc.command = [root.bin + "kbm", "set", action, combo];
+        setProc.running = true;
+    }
+
+    // Same as dropRig: `from` is the rig's own combo, which is what the rule is
+    // keyed on — the destination would only ever add a rule nothing triggers.
+    function applyRig(rig, from, to) {
+        root.begin(from + " → " + to + " in " + rig, true);
+        setProc.command = [root.bin + "kbm", "remap", rig, from, to];
+        setProc.running = true;
+    }
+
+    // Forget a rule: the key goes back to wherever the rig puts it. The way back
+    // from a move that landed somewhere you didn't want — without it a rig key
+    // moved from this surface could only be restored by hand-editing the table.
+    function unremapRig(rig, from) {
+        root.begin(from + " → back where the rig puts it in " + rig, true);
+        setProc.command = [root.bin + "kbm", "unremap", rig, from];
         setProc.running = true;
     }
 
     Process {
         id: setProc
-        // A refusal arrives as text on stderr: the combo is taken, there's no such
-        // action, the file would become unreadable. We show it as it is — it's
-        // written for a human.
+        // stderr carries two different things and only the exit code tells them
+        // apart: a REFUSAL (the combo is taken, there's no such action, the file
+        // would become unreadable) and, on the success path, a WARNING that
+        // something else already holds the combo. Either is shown as it is — both
+        // are written for a human — but they belong in different places, so the
+        // text waits here until the exit code is known.
+        property string said: ""
+        // -1 until it exits. The collector and onExited have no guaranteed order
+        // between them, so whichever arrives second is the one that decides.
+        property int code: -1
+        // settle() runs up to twice per edit, once from each of those, and both
+        // take the success path. The apply must happen exactly once whichever
+        // order they come in — checking applyProc.running instead would start a
+        // second one if the collector ever arrived after the apply had finished.
+        property bool applied: false
+
+        function settle() {
+            if (setProc.code < 0)
+                return;
+
+            if (setProc.code !== 0) {
+                root.busy = false;
+                root.status = setProc.said !== "" ? setProc.said : "failed";
+                return;
+            }
+
+            // The write happened, so whatever stderr said is a warning about what
+            // it will MEAN, not a refusal. Its own property: applyProc overwrites
+            // status with "done" a moment later, which is where it used to be lost.
+            root.warning = setProc.said;
+            // Apply to the live session right away: an edit you have to "remember
+            // to apply" ends up unapplied every other time.
+            if (!setProc.applied) {
+                setProc.applied = true;
+                applyProc.running = true;
+            }
+        }
+
         stderr: StdioCollector {
             onStreamFinished: {
-                const text = this.text.trim();
-                if (text !== "") root.status = text;
+                setProc.said = this.text.trim();
+                setProc.settle();
             }
         }
         onExited: exitCode => {
-            if (exitCode !== 0) {
-                root.busy = false;
-                if (root.status.endsWith("…")) root.status = "failed";
-                return;
-            }
-            // Apply to the live session right away: an edit you have to "remember to
-            // apply" ends up unapplied every other time.
-            applyProc.running = true;
+            setProc.code = exitCode;
+            setProc.settle();
         }
     }
 
     Process {
         id: applyProc
-        command: [root.bin + "kbm", "apply"]
+        command: root.applyByReload
+            ? [root.bin + "kbm", "reload"]
+            : [root.bin + "kbm", "apply"]
         onExited: exitCode => {
             root.busy = false;
             root.status = exitCode === 0 ? "done" : "written, not applied";

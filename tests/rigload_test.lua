@@ -8,6 +8,12 @@
 -- This reads ANY rig, the inactive one included: `hyprctl binds` only shows the
 -- one you're sitting in.
 package.path = "../lib/?.lua;./?.lua;" .. package.path
+-- own()/begin() now read $XDG_CONFIG_HOME/rigger/rigs/<owner>/binds (bind-time
+-- remap) on every call. This file loads the REAL profiles, so rigs.conf has to
+-- keep resolving them the same way it does outside the sandbox — only
+-- rigger/rigs/<owner>/ itself is isolated, so a remap table on the machine this
+-- runs on can't change the bind counts these tests check.
+require("sandbox_xdg").ensure(true)
 local rigload = require("rigload")
 
 local passed, failed = 0, 0
