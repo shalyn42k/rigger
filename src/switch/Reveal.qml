@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 
 // The transition: the desktop you are leaving, swept away to show the one you are
 // going to.
@@ -26,15 +25,27 @@ Item {
     property bool relogin: false
     property bool failed: false
 
+    readonly property int total: reveal.stageOrder.length || 1
+
+    // The first stage (in order) that reported "fail", or -1 if none has. A
+    // failure stops the boundary where it stands: nothing that arrives after
+    // it — however it arrives — is allowed to push the sweep further, or a
+    // failure on the last stage would look identical to a clean finish.
+    readonly property int firstFail: reveal.stageOrder.findIndex(k => reveal.stageState[k] === "fail")
+    readonly property int reported: reveal.stageOrder.filter(k => reveal.stageState[k] !== "pending").length
+
     // How much of the old desktop has been swept away, 0..1.
     //
     // A relogin gets exactly one step and stops: a cross-engine transition is cut
     // off at the first symlink, so there will be almost no stages, and a boundary
-    // that swept the screen would claim a switch that did not happen.
-    readonly property int landed: reveal.stageOrder.filter(k => reveal.stageState[k] !== "pending").length
-    readonly property int total: reveal.stageOrder.length || 1
+    // that swept the screen would claim a switch that did not happen. With no
+    // stages at all to take that one step out of, it takes none — dividing into
+    // a full sweep would be exactly the lie this guard exists to prevent.
+    readonly property int landed: reveal.firstFail === -1
+        ? reveal.reported
+        : Math.min(reveal.reported, reveal.firstFail + 1)
     readonly property real progress: reveal.relogin
-        ? 1 / reveal.total
+        ? (reveal.stageOrder.length > 0 ? 1 / reveal.total : 0)
         : reveal.landed / reveal.total
 
     Behavior on progress {
@@ -61,7 +72,10 @@ Item {
     // ── over: where you are leaving ───────────────────────────────────────
     Item {
         id: leaving
-        anchors.fill: parent
+        // Geometry is fully explicit below (x, y, width, height) rather than an
+        // anchors.fill mixed with overrides — the previous version left `y` as
+        // the only anchor-driven dimension, which read as unintentional.
+        y: 0
         clip: true
 
         Frame {
@@ -89,17 +103,28 @@ Item {
     // gets the soft edge too for now — a wave needs a shader, and the spec's point
     // is that the three rigs feel different, which direction plus edge already
     // delivers.
+    //
+    // Stays visible at progress === 1 while failed: a failure on the very last
+    // stage still has to mark the seam, even though the sweep already reached
+    // the end — the old chip layout kept a fail-coloured border regardless of
+    // overall completion, and this is that guarantee's replacement.
     Rectangle {
-        visible: reveal.progress > 0 && reveal.progress < 1
+        id: edge
+        visible: reveal.progress > 0 && (reveal.progress < 1 || reveal.failed)
         width: reveal.style === "grid" ? 2 : 64
         height: reveal.height
         x: reveal.direction > 0
             ? reveal.width * reveal.progress - width
             : reveal.width * (1 - reveal.progress)
+        readonly property color tint: reveal.failed ? Tokens.c.onErrorContainer : reveal.accent
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: reveal.failed ? Tokens.c.onErrorContainer : reveal.accent }
+            // The solid end must land ON the seam, not off it — and which end
+            // that is flips with direction exactly like the clip window above.
+            // Without the flip, a B -> A switch bleeds the colour into the
+            // already-revealed wallpaper instead of marking the boundary.
+            GradientStop { position: 0.0; color: reveal.direction > 0 ? "transparent" : edge.tint }
+            GradientStop { position: 1.0; color: reveal.direction > 0 ? edge.tint : "transparent" }
         }
         opacity: reveal.style === "grid" ? 0.9 : 0.35
     }
