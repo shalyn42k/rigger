@@ -181,8 +181,19 @@ ShellRoot {
     function fadeOutAndQuit() {
         if (quitting) return;
         quitting = true;
-        quitAnim.start();
+        quitTimer.start();
     }
+
+    // Fires Qt.quit() once every window's fade (bound to root.quitting on each
+    // window's `surface`, below) has had time to finish. This has to be a plain
+    // Timer owned by root rather than an animation root starts by id: Variants
+    // turns each window into its own Component delegate, so a window's ids —
+    // `quitAnim` included, before this became a Timer — live in a child
+    // QQmlContext root can't see. A bare `quitAnim.start()` from here would be
+    // an unqualified reference into that invisible scope, and throw instead of
+    // running — which used to make Escape (and the watchdog, and everything
+    // else funnelled through fadeOutAndQuit) unable to ever actually quit.
+    Timer { id: quitTimer; interval: 300; onTriggered: Qt.quit() }
 
     // Selection state lives on root, not on any one window: with a window per
     // output (below), each PanelWindow would otherwise keep its own idea of
@@ -221,20 +232,18 @@ ShellRoot {
                 anchors.fill: parent
                 // a translucent scrim — the desktop blur comes from a hyprland layer_rule
                 color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
+                // Fades this window out in step with every other output when root
+                // asks all of them to quit (root.quitTimer then fires Qt.quit() once,
+                // after the fade). Driven by the shared flag rather than an animation
+                // started by id from root: this window's own ids aren't reachable from
+                // outside its Variants delegate.
+                opacity: root.quitting ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 300 } }
                 focus: true
                 Keys.onEscapePressed: root.requestDismiss()
                 Keys.onUpPressed: if (root.phase === "picker") root.currentIndex = Math.max(0, root.currentIndex - 1)
                 Keys.onDownPressed: if (root.phase === "picker") root.currentIndex = Math.min(Rigs.list.length - 1, root.currentIndex + 1)
                 Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[root.currentIndex].name)
-
-                NumberAnimation {
-                    id: quitAnim
-                    target: surface
-                    property: "opacity"
-                    to: 0
-                    duration: 300
-                    onFinished: Qt.quit()
-                }
 
                 // ── Phase 1: the framed-panel picker ──
                 Rectangle {
