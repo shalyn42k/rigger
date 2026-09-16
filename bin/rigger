@@ -307,7 +307,15 @@ surface() {
     fi
     # Anything that has to happen while OUR window is not yet on screen goes here,
     # after the toggle check so that closing the surface doesn't pay for it.
-    [[ -n "$before" ]] && "$before"
+    #
+    # Spelled out rather than `[[ -n "$before" ]] && "$before"`: under `set -e` the
+    # command after a final && is NOT exempt, so a hook that has lost its
+    # executable bit would abort this function before `exec qs` and take the menu
+    # with it. A missing hook costs the transition its frame; it may not cost the
+    # way out.
+    if [[ -x "$before" ]]; then
+        "$before" || true
+    fi
     exec /usr/bin/qs -p "$dir"
 }
 

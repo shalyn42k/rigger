@@ -14,14 +14,16 @@ command -v grim >/dev/null || exit 0
 command -v hyprctl >/dev/null || exit 0
 
 dir="${XDG_RUNTIME_DIR:-/tmp}/rigger"
-mkdir -p "$dir" || exit 0
+mkdir -p "$dir" 2>/dev/null || exit 0
 
 # -l 0 skips PNG compression: 19 ms against 55 ms on a 1920x1080 output, for a
 # file that lives seconds in tmpfs. Compressing it would trade RAM we are not
 # short of for latency we are.
-hyprctl monitors -j 2>/dev/null \
-    | grep -o '"name": *"[^"]*"' \
-    | sed 's/.*: *"//; s/"$//' \
+# The plain text form, not -j: the monitor object nests activeWorkspace and
+# specialWorkspace, each with a "name" of its own, and an unanchored grep for
+# "name" picks those up too. This repo also has no JSON decoder on purpose
+# (lib/json.lua says so), and one probe is not a reason to acquire one.
+hyprctl monitors 2>/dev/null | awk '/^Monitor /{print $2}' \
     | while read -r out; do
         [[ -n "$out" ]] || continue
         grim -l 0 -o "$out" "$dir/frame-$out.png" 2>/dev/null || true
