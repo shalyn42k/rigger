@@ -37,7 +37,8 @@ twin_hint() {
     ' "$dir/twins"
 }
 
-# tests/rigdo_hint_test.sh loads the functions above with source; below is work
+# The functions above are loadable with source, so they can be exercised
+# without dispatching; below is work
 # that must not run in a test.
 if [[ -n "${RIGDO_SOURCE_ONLY:-}" ]]; then
     return 0

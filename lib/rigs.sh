@@ -5,7 +5,8 @@
 # every contract combo press, and starting an interpreter for a single config line
 # is a noticeable delay on a path that has to be instant.
 #
-# tests/rigs_parity_test.sh catches any drift between the two.
+# The two are kept deliberately in step; drift between them shows up as a rig
+# that one half can see and the other cannot.
 
 # Path to the config: the user's one wins, the project's example is the fallback.
 rigs_config() {

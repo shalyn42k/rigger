@@ -111,8 +111,7 @@ Qt applications don't re-read their theme while running; those change on restart
 
 ## Where it is
 
-Working, on its author's machine, with two rigs. The pieces below are done and
-covered by tests (`./tests/run.sh`):
+Working, on its author's machine, with two rigs. The pieces below are done:
 
 - the registry and rig discovery, wherever the config lives inside a folder;
 - linking into `~/.config` with backups, a manifest and a refusal to overwrite;
