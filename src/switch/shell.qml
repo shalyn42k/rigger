@@ -184,203 +184,217 @@ ShellRoot {
         quitAnim.start();
     }
 
-    PanelWindow {
-        id: win
-        anchors { top: true; bottom: true; left: true; right: true }
-        exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "rigswitch"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-        color: "#00000000"
+    // Selection state lives on root, not on any one window: with a window per
+    // output (below), each PanelWindow would otherwise keep its own idea of
+    // which rig is selected, and the keyboard handlers on one output would
+    // move only that output's copy.
+    property int currentIndex: 0
 
-        property int currentIndex: 0
-
-        Connections {
-            target: Rigs
-            function onListChanged() {
-                const i = Rigs.list.findIndex(r => r.active);
-                if (i >= 0) win.currentIndex = i;
-            }
+    Connections {
+        target: Rigs
+        function onListChanged() {
+            const i = Rigs.list.findIndex(r => r.active);
+            if (i >= 0) root.currentIndex = i;
         }
+    }
 
-        Rectangle {
-            id: surface
-            anchors.fill: parent
-            // a translucent scrim — the desktop blur comes from a hyprland layer_rule
-            color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
-            focus: true
-            Keys.onEscapePressed: root.requestDismiss()
-            Keys.onUpPressed: if (root.phase === "picker") win.currentIndex = Math.max(0, win.currentIndex - 1)
-            Keys.onDownPressed: if (root.phase === "picker") win.currentIndex = Math.min(Rigs.list.length - 1, win.currentIndex + 1)
-            Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[win.currentIndex].name)
+    Variants {
+        model: Quickshell.screens
 
-            NumberAnimation {
-                id: quitAnim
-                target: surface
-                property: "opacity"
-                to: 0
-                duration: 300
-                onFinished: Qt.quit()
-            }
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: win.modelData
+            // The name is what bin/rigframe used for the file, and the two
+            // enumerations have no reason to agree on order — match by name.
+            readonly property string outputName: win.modelData.name
 
-            // ── Phase 1: the framed-panel picker ──
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "rigswitch"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            color: "#00000000"
+
             Rectangle {
-                id: panel
-                anchors.centerIn: parent
-                visible: opacity > 0
-                opacity: root.phase === "picker" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
-                width: pickerCol.width + 40
-                height: pickerCol.height + 40
-                radius: Tokens.radPanel
-                color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
-                               Qt.color(Tokens.c.surfaceContainerLow).g,
-                               Qt.color(Tokens.c.surfaceContainerLow).b, 0.85)
-                border.width: 1.5
-                border.color: Tokens.c.outline
+                id: surface
+                anchors.fill: parent
+                // a translucent scrim — the desktop blur comes from a hyprland layer_rule
+                color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
+                focus: true
+                Keys.onEscapePressed: root.requestDismiss()
+                Keys.onUpPressed: if (root.phase === "picker") root.currentIndex = Math.max(0, root.currentIndex - 1)
+                Keys.onDownPressed: if (root.phase === "picker") root.currentIndex = Math.min(Rigs.list.length - 1, root.currentIndex + 1)
+                Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[root.currentIndex].name)
 
-                Column {
-                    id: pickerCol
+                NumberAnimation {
+                    id: quitAnim
+                    target: surface
+                    property: "opacity"
+                    to: 0
+                    duration: 300
+                    onFinished: Qt.quit()
+                }
+
+                // ── Phase 1: the framed-panel picker ──
+                Rectangle {
+                    id: panel
                     anchors.centerIn: parent
-                    spacing: 9
+                    visible: opacity > 0
+                    opacity: root.phase === "picker" ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
+                    width: pickerCol.width + 40
+                    height: pickerCol.height + 40
+                    radius: Tokens.radPanel
+                    color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
+                                   Qt.color(Tokens.c.surfaceContainerLow).g,
+                                   Qt.color(Tokens.c.surfaceContainerLow).b, 0.85)
+                    border.width: 1.5
+                    border.color: Tokens.c.outline
 
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "RIGGER"
-                        color: Tokens.c.primary
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        font.letterSpacing: 2
-                        bottomPadding: 5
-                    }
+                    Column {
+                        id: pickerCol
+                        anchors.centerIn: parent
+                        spacing: 9
 
-                    Repeater {
-                        model: Rigs.list
-                        RigCard {
-                            id: card
-                            required property int index
-                            required property var modelData
-                            rig: modelData
-                            current: index === win.currentIndex
-                            onHovered: win.currentIndex = index
-                            onActivated: { win.currentIndex = index; root.select(rig.name); }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "RIGGER"
+                            color: Tokens.c.primary
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            font.letterSpacing: 2
+                            bottomPadding: 5
+                        }
 
-                            // staggered entrance: from below + fade, delayed by index
-                            opacity: 0
-                            transform: Translate { id: tr; y: 12 }
-                            Component.onCompleted: entrance.start()
-                            ParallelAnimation {
-                                id: entrance
-                                PauseAnimation { duration: card.index * 40 }
-                                NumberAnimation { target: card; property: "opacity"; to: 1; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
-                                NumberAnimation { target: tr; property: "y"; to: 0; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                        Repeater {
+                            model: Rigs.list
+                            RigCard {
+                                id: card
+                                required property int index
+                                required property var modelData
+                                rig: modelData
+                                current: index === root.currentIndex
+                                onHovered: root.currentIndex = index
+                                onActivated: { root.currentIndex = index; root.select(rig.name); }
+
+                                // staggered entrance: from below + fade, delayed by index
+                                opacity: 0
+                                transform: Translate { id: tr; y: 12 }
+                                Component.onCompleted: entrance.start()
+                                ParallelAnimation {
+                                    id: entrance
+                                    PauseAnimation { duration: card.index * 40 }
+                                    NumberAnimation { target: card; property: "opacity"; to: 1; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                                    NumberAnimation { target: tr; property: "y"; to: 0; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // ── Phase 2: the target rig assembling itself, stage by stage ──
-            Item {
-                id: splash
-                anchors.fill: parent
-                visible: opacity > 0
-                opacity: root.phase === "transition" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
+                // ── Phase 2: the target rig assembling itself, stage by stage ──
+                Item {
+                    id: splash
+                    anchors.fill: parent
+                    visible: opacity > 0
+                    opacity: root.phase === "transition" ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 20
-                    scale: root.phase === "transition" ? 1 : 0.9
-                    Behavior on scale { NumberAnimation { duration: Tokens.durSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.springCurve } }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 20
+                        scale: root.phase === "transition" ? 1 : 0.9
+                        Behavior on scale { NumberAnimation { duration: Tokens.durSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.springCurve } }
 
-                    // the rig's logo on a dark plate; the border is recolored live
-                    // by the fraction of stages that actually arrived — from the
-                    // source rig's accent to the target's, not instantly (honest progress)
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 88; height: 88; radius: Tokens.radPanel
-                        color: Tokens.c.surfaceContainerLow
-                        border.width: 1.5
-                        border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
-                                                      root.stageOrder.length ? assembly.landedCount / root.stageOrder.length : 0)
-                        Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
-
-                        Image {
-                            id: splashLogo
-                            anchors.centerIn: parent
-                            width: 52; height: 52
-                            // The logo comes from the rig itself through Rigs, not from
-                            // a file name in the switcher's directory.
-                            source: {
-                                for (const r of Rigs.list)
-                                    if (r.name === root.target && r.logo)
-                                        return "file://" + r.logo;
-                                return "";
-                            }
-                            visible: status === Image.Ready
-                            fillMode: Image.PreserveAspectFit
-                            sourceSize.height: 104
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            visible: splashLogo.status !== Image.Ready
-                            text: root.target.charAt(0).toUpperCase()
-                            color: Tokens.c.onSurface
-                            font.pixelSize: 40; font.bold: true
-                        }
-                    }
-                    // The rig's name only. The role ("work"/"third") and a worded
-                    // status were removed on purpose: the transition should read as
-                    // a picture, not as captions to one.
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.target
-                        color: Tokens.c.onSurface
-                        font.pixelSize: 34; font.weight: Font.Bold
-                    }
-
-                    // the assembly itself — one chip per real stage
-                    Assembly {
-                        id: assembly
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        stageState: root.stageState
-                        stageOrder: root.stageOrder
-                        style: root.toIdentity.style
-                        accent: root.toIdentity.accent
-                        direction: root.direction
-                        relogin: root.targetRelogin
-                    }
-
-                    // Status without words: the bar fills as stages arrive and turns
-                    // red on failure. A relogin pulses, because there will be no
-                    // stages there and nothing to fill with.
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 220; height: 3; radius: 2
-                        color: Qt.rgba(Tokens.c.outlineVariant.r, Tokens.c.outlineVariant.g,
-                                       Tokens.c.outlineVariant.b, 0.5)
-
+                        // the rig's logo on a dark plate; the border is recolored live
+                        // by the fraction of stages that actually arrived — from the
+                        // source rig's accent to the target's, not instantly (honest progress)
                         Rectangle {
-                            height: parent.height; radius: parent.radius
-                            width: parent.width * (root.stageOrder.length
-                                ? root.stageOrder.filter(k => root.stageState[k] !== undefined
-                                    && root.stageState[k] !== "pending").length / root.stageOrder.length
-                                : 0)
-                            color: root.anyFailed ? Tokens.c.errorContainer : root.toIdentity.accent
-                            Behavior on width {
-                                NumberAnimation { duration: Tokens.durSpring
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Tokens.springCurve }
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 88; height: 88; radius: Tokens.radPanel
+                            color: Tokens.c.surfaceContainerLow
+                            border.width: 1.5
+                            border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
+                                                          root.stageOrder.length ? assembly.landedCount / root.stageOrder.length : 0)
+                            Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
+
+                            Image {
+                                id: splashLogo
+                                anchors.centerIn: parent
+                                width: 52; height: 52
+                                // The logo comes from the rig itself through Rigs, not from
+                                // a file name in the switcher's directory.
+                                source: {
+                                    for (const r of Rigs.list)
+                                        if (r.name === root.target && r.logo)
+                                            return "file://" + r.logo;
+                                    return "";
+                                }
+                                visible: status === Image.Ready
+                                fillMode: Image.PreserveAspectFit
+                                sourceSize.height: 104
                             }
-                            Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: splashLogo.status !== Image.Ready
+                                text: root.target.charAt(0).toUpperCase()
+                                color: Tokens.c.onSurface
+                                font.pixelSize: 40; font.bold: true
+                            }
+                        }
+                        // The rig's name only. The role ("work"/"third") and a worded
+                        // status were removed on purpose: the transition should read as
+                        // a picture, not as captions to one.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.target
+                            color: Tokens.c.onSurface
+                            font.pixelSize: 34; font.weight: Font.Bold
                         }
 
-                        SequentialAnimation on opacity {
-                            running: root.targetRelogin
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.35; duration: 620 }
-                            NumberAnimation { to: 1.0;  duration: 620 }
+                        // the assembly itself — one chip per real stage
+                        Assembly {
+                            id: assembly
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            stageState: root.stageState
+                            stageOrder: root.stageOrder
+                            style: root.toIdentity.style
+                            accent: root.toIdentity.accent
+                            direction: root.direction
+                            relogin: root.targetRelogin
+                        }
+
+                        // Status without words: the bar fills as stages arrive and turns
+                        // red on failure. A relogin pulses, because there will be no
+                        // stages there and nothing to fill with.
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 220; height: 3; radius: 2
+                            color: Qt.rgba(Tokens.c.outlineVariant.r, Tokens.c.outlineVariant.g,
+                                           Tokens.c.outlineVariant.b, 0.5)
+
+                            Rectangle {
+                                height: parent.height; radius: parent.radius
+                                width: parent.width * (root.stageOrder.length
+                                    ? root.stageOrder.filter(k => root.stageState[k] !== undefined
+                                        && root.stageState[k] !== "pending").length / root.stageOrder.length
+                                    : 0)
+                                color: root.anyFailed ? Tokens.c.errorContainer : root.toIdentity.accent
+                                Behavior on width {
+                                    NumberAnimation { duration: Tokens.durSpring
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Tokens.springCurve }
+                                }
+                                Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
+                            }
+
+                            SequentialAnimation on opacity {
+                                running: root.targetRelogin
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.35; duration: 620 }
+                                NumberAnimation { to: 1.0;  duration: 620 }
+                            }
                         }
                     }
                 }
