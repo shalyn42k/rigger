@@ -299,16 +299,19 @@ cmd_scan() {
 # Started by path, not by a name in ~/.config/quickshell: that directory belongs
 # to the rigs, and rigger has no business taking a name inside it.
 surface() {
-    local dir="$1" pattern="$2"
+    local dir="$1" pattern="$2" before="${3:-}"
     [[ -x /usr/bin/qs ]] || { echo "rigger: quickshell (qs) not found" >&2; exit 1; }
     if pgrep -f "$pattern" >/dev/null; then
         pkill -f "$pattern"
         exit 0
     fi
+    # Anything that has to happen while OUR window is not yet on screen goes here,
+    # after the toggle check so that closing the surface doesn't pay for it.
+    [[ -n "$before" ]] && "$before"
     exec /usr/bin/qs -p "$dir"
 }
 
-cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch"; }
+cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe"; }
 cmd_settings() { surface "$RIGGER/src/kbm"    "qs -p $RIGGER/src/kbm"; }
 
 # ── status and doctor ──────────────────────────────────────────────────────

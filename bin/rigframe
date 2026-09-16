@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# rigframe — photograph every output, so the switcher has something to sweep away.
+#
+# Run BEFORE quickshell starts. The switcher is itself a layer-shell window on the
+# Overlay layer, so a capture taken once it is up photographs the picker.
+#
+# Never fails the caller and never prints on success: a missing screenshot costs
+# the transition its frame and must cost the switch nothing at all.
+#
+# Spec: docs/design/2026-09-17-switcher-transition-design.md
+set -uo pipefail
+
+command -v grim >/dev/null || exit 0
+command -v hyprctl >/dev/null || exit 0
+
+dir="${XDG_RUNTIME_DIR:-/tmp}/rigger"
+mkdir -p "$dir" || exit 0
+
+# -l 0 skips PNG compression: 19 ms against 55 ms on a 1920x1080 output, for a
+# file that lives seconds in tmpfs. Compressing it would trade RAM we are not
+# short of for latency we are.
+hyprctl monitors -j 2>/dev/null \
+    | grep -o '"name": *"[^"]*"' \
+    | sed 's/.*: *"//; s/"$//' \
+    | while read -r out; do
+        [[ -n "$out" ]] || continue
+        grim -l 0 -o "$out" "$dir/frame-$out.png" 2>/dev/null || true
+    done
+
+exit 0
