@@ -227,11 +227,32 @@ ShellRoot {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
             color: "#00000000"
 
+            // Behind the scrim and everything else: the transition itself.
+            Reveal {
+                anchors.fill: parent
+                visible: root.phase === "transition"
+                output: win.outputName
+                wallpaper: {
+                    const r = Rigs.byName(root.target);
+                    return r ? r.wallpaper : "";
+                }
+                stageState: root.stageState
+                stageOrder: root.stageOrder
+                style: root.toIdentity.style
+                direction: root.direction
+                accent: root.toIdentity.accent
+                relogin: root.targetRelogin
+                failed: root.anyFailed
+            }
+
             Rectangle {
                 id: surface
                 anchors.fill: parent
                 // a translucent scrim — the desktop blur comes from a hyprland layer_rule
-                color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
+                // 0.55 over the desktop while you are choosing; thinner during the
+                // transition, where the point is to see the desktop being replaced.
+                color: Qt.rgba(0.03, 0.06, 0.06, root.phase === "transition" ? 0.25 : 0.55)
+                Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
                 // Fades this window out in step with every other output when root
                 // asks all of them to quit (root.quitTimer then fires Qt.quit() once,
                 // after the fade). Driven by the shared flag rather than an animation
@@ -325,7 +346,9 @@ ShellRoot {
                             color: Tokens.c.surfaceContainerLow
                             border.width: 1.5
                             border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
-                                                          root.stageOrder.length ? assembly.landedCount / root.stageOrder.length : 0)
+                                                          root.stageOrder.length
+                                                              ? root.stageOrder.filter(k => root.stageState[k] !== "pending").length / root.stageOrder.length
+                                                              : 0)
                             Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
 
                             Image {
@@ -360,50 +383,6 @@ ShellRoot {
                             text: root.target
                             color: Tokens.c.onSurface
                             font.pixelSize: 34; font.weight: Font.Bold
-                        }
-
-                        // the assembly itself — one chip per real stage
-                        Assembly {
-                            id: assembly
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            stageState: root.stageState
-                            stageOrder: root.stageOrder
-                            style: root.toIdentity.style
-                            accent: root.toIdentity.accent
-                            direction: root.direction
-                            relogin: root.targetRelogin
-                        }
-
-                        // Status without words: the bar fills as stages arrive and turns
-                        // red on failure. A relogin pulses, because there will be no
-                        // stages there and nothing to fill with.
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 220; height: 3; radius: 2
-                            color: Qt.rgba(Tokens.c.outlineVariant.r, Tokens.c.outlineVariant.g,
-                                           Tokens.c.outlineVariant.b, 0.5)
-
-                            Rectangle {
-                                height: parent.height; radius: parent.radius
-                                width: parent.width * (root.stageOrder.length
-                                    ? root.stageOrder.filter(k => root.stageState[k] !== undefined
-                                        && root.stageState[k] !== "pending").length / root.stageOrder.length
-                                    : 0)
-                                color: root.anyFailed ? Tokens.c.errorContainer : root.toIdentity.accent
-                                Behavior on width {
-                                    NumberAnimation { duration: Tokens.durSpring
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: Tokens.springCurve }
-                                }
-                                Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
-                            }
-
-                            SequentialAnimation on opacity {
-                                running: root.targetRelogin
-                                loops: Animation.Infinite
-                                NumberAnimation { to: 0.35; duration: 620 }
-                                NumberAnimation { to: 1.0;  duration: 620 }
-                            }
                         }
                     }
                 }
