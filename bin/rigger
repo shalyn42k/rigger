@@ -7,7 +7,7 @@
 #   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
 #   rigger settings             the keybinds reference (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
-#   rigger doctor               what rigger sees in each rig, and what's wrong
+#   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
@@ -347,15 +347,36 @@ cmd_status() {
     done < "$(links_manifest)"
 }
 
-cmd_doctor() {
-    local rc=0 name path hypr problems
-    echo "config: $(rigs_config)"
+# Every fact `doctor` knows, one tab-separated record per line.
+#
+# Split out from the printing because the Health pane needs the same walk as
+# JSON, and a second walk is how a surface and a terminal start disagreeing
+# about whether something is wrong. The renderers below are the only things that
+# know about layout; this function is the only thing that knows about facts.
+#
+# Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
+doctor__gather() {
+    local name path hypr problems link stray
 
-    # Problems from the registry itself: a declared folder that isn't a rig.
+    printf 'config\t%s\n' "$(rigs_config)"
+
+    # A declared folder that isn't a rig, or a syntax error in rigs.conf itself.
+    # rigs_entries writes these to stderr and the rig table to stdout, so the
+    # table is discarded here. Only the first kind carries a "problem: " prefix
+    # (see rigs_entries and rigs__field's callers) — a syntax error's own message
+    # never did, and the old code's `sed 's/^problem: /  /'` left an unprefixed
+    # line exactly as rigs_entries wrote it, unindented. That distinction has to
+    # survive into the record, or the text renderer indents a line that never was.
     problems="$(rigs_entries 2>&1 >/dev/null || true)"
     if [[ -n "$problems" ]]; then
-        printf '%s\n' "$problems" | sed 's/^problem: /  /'
-        rc=1
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            if [[ "$line" == "problem: "* ]]; then
+                printf 'problem\t1\t%s\n' "${line#problem: }"
+            else
+                printf 'problem\t0\t%s\n' "$line"
+            fi
+        done <<< "$problems"
     fi
 
     local found=0
@@ -363,37 +384,200 @@ cmd_doctor() {
         found=1
         path="$(rigs_path "$name")"
         hypr="$(rigs_hypr "$name")"
-        printf '%-16s %s\n' "$name" "$path"
-        printf '%-16s   config: %s\n' "" "$hypr"
-        printf '%-16s   links:  %s\n' "" "$(rigs_links "$name" | tr '\n' ' ')"
-        rig_file "$name" actions >/dev/null || printf '%-16s   no actions/ — contract combos will have nothing to run\n' ""
+        printf 'rig\t%s\t%s\t%s\n' "$name" "$path" "$hypr"
+        while IFS= read -r link; do
+            [[ -n "$link" ]] || continue
+            printf 'riglink\t%s\t%s\n' "$name" "$link"
+        done < <(rigs_links "$name")
+        rig_file "$name" actions >/dev/null \
+            || printf 'rigwarn\t%s\t%s\n' "$name" "no actions/ — contract combos will have nothing to run"
         if ! rig_file "$name" theme/apply >/dev/null && [[ -d "$path/matugen" ]]; then
-            printf '%-16s   ships matugen but has no theme/apply — its colors are never re-rendered on a switch\n' ""
+            printf 'rigwarn\t%s\t%s\n' "$name" "ships matugen but has no theme/apply — its colors are never re-rendered on a switch"
         fi
     done < <(rigs_names)
 
-    if (( ! found )); then
-        echo "no rigs declared — add one to $(rigs_config)"
-        rc=1
-    fi
+    (( found )) || printf 'norigs\t%s\n' "$(rigs_config)"
 
-    echo
     if links__hypr_is_ours; then
-        echo "~/.config/hypr: rigger's entry point is in place"
+        printf 'hypr\tours\n'
     else
-        echo "~/.config/hypr: NOT rigger's — run rigger install"
-        rc=1
+        printf 'hypr\ttheirs\n'
     fi
 
     # Files a rig created at the top of ~/.config/hypr: they land on rigger's side
     # rather than in the rig, so they'd be invisible after a switch.
-    local stray
-    stray="$(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)"
-    if [[ -n "$stray" ]]; then
-        echo "files in ~/.config/hypr that belong to no rig:"
-        printf '  %s\n' $stray
-    fi
+    #
+    # Deliberately not what the pre-refactor code did: it printed these with
+    # `printf '  %s\n' $stray`, an unquoted expansion of a find(1) result, so a
+    # filename with a space in it was word-split across several garbled lines.
+    # Reading one path per line here, and printing one `stray` record per path,
+    # fixes that — the golden file never exercised it because this machine has
+    # no such file, so the diff stayed silent about the difference.
+    while IFS= read -r stray; do
+        [[ -n "$stray" ]] || continue
+        printf 'stray\t%s\n' "$stray"
+    done < <(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)
+}
 
+# Today's output, unchanged. The column widths, the blank line before the
+# ~/.config/hypr verdict and the trailing space after the last link are all
+# what a person reading a terminal is used to.
+doctor__text() {
+    local kind rest tail a b c
+    local links="" in_rig=0 strays=""
+
+    # Only `kind` is split off by `read`; everything after its tab lands in
+    # `rest` exactly as written, tabs included. A value (a stray filename, a
+    # rig path) can itself contain a tab, and splitting eagerly into fixed
+    # fields — the way this used to work — silently drops everything after the
+    # first embedded one. Each case below peels off only as many leading fields
+    # as it has, by hand, and lets the last one keep whatever tabs remain.
+    while IFS=$'\t' read -r kind rest; do
+        # A rig's links arrive as one record each but print as a single line,
+        # between the config line and the warnings — so they are held until the
+        # next record that is not a link.
+        if [[ "$kind" != riglink ]] && (( in_rig )); then
+            printf '%-16s   links:  %s\n' "" "$links"
+            links=""; in_rig=0
+        fi
+
+        case "$kind" in
+            config)  printf 'config: %s\n' "$rest" ;;
+            # `a` is "1" when rigs_entries prefixed this with "problem: " (a
+            # declared folder that isn't a rig) and "0" when it didn't (a syntax
+            # error in rigs.conf itself) — the old `sed 's/^problem: /  /'` only
+            # indented the former, and left the latter flush against the margin.
+            problem) a="${rest%%$'\t'*}"; b="${rest#*$'\t'}"
+                     if [[ "$a" == 1 ]]; then
+                         printf '  %s\n' "$b"
+                     else
+                         printf '%s\n' "$b"
+                     fi ;;
+            norigs)  printf 'no rigs declared — add one to %s\n' "$rest" ;;
+            rig)     a="${rest%%$'\t'*}"; tail="${rest#*$'\t'}"
+                     b="${tail%%$'\t'*}"; c="${tail#*$'\t'}"
+                     printf '%-16s %s\n' "$a" "$b"
+                     printf '%-16s   config: %s\n' "" "$c"
+                     in_rig=1 ;;
+            # The trailing space is deliberate: the line this replaces was built
+            # with `tr '\n' ' '`, which left one, and the golden file has it.
+            riglink) b="${rest#*$'\t'}"; links+="$b " ;;
+            rigwarn) b="${rest#*$'\t'}"; printf '%-16s   %s\n' "" "$b" ;;
+            hypr)    echo
+                     if [[ "$rest" == ours ]]; then
+                         echo "~/.config/hypr: rigger's entry point is in place"
+                     else
+                         echo "~/.config/hypr: NOT rigger's — run rigger install"
+                     fi ;;
+            # A single field, so nothing to split — `rest` is the whole path,
+            # tabs and all.
+            stray)   strays+="  $rest"$'\n' ;;
+        esac
+    done
+
+    # Unreachable today: doctor__gather always emits `hypr` right after a rig's
+    # links (and its warnings, if any), and that record's arrival already runs
+    # the flush above before the stream ends. Kept as a guard in case the
+    # gatherer is ever changed to stop doing that.
+    (( in_rig )) && printf '%-16s   links:  %s\n' "" "$links"
+
+    if [[ -n "$strays" ]]; then
+        echo "files in ~/.config/hypr that belong to no rig:"
+        printf '%s' "$strays"
+    fi
+}
+
+# The same records as the text, encoded. lib/json.lua does the escaping: a rig
+# path or a lua traceback can contain quotes, newlines and control characters,
+# and hand-rolled JSON in bash is how those become a parse error in the surface.
+doctor__json() {
+    env RIGGER_ROOT="$RIGGER" DOCTOR_LAST_ERROR="$(doctor__last_error)" lua -e '
+        local home = os.getenv("RIGGER_ROOT") .. "/"
+        package.path = home .. "lib/?.lua;" .. package.path
+        local json = require("json")
+
+        local out = { problems = {}, rigs = {}, stray = {} }
+        local by_name = {}
+
+        -- Split off one field and leave the rest untouched, tabs included. A
+        -- value (a stray filename, a rig path) can itself contain a tab, and
+        -- the fixed four-capture match this replaced split eagerly into every
+        -- field up front — so a value with an embedded tab silently lost
+        -- everything after it. Each record kind below calls this only as many
+        -- times as it has leading fields, so the last one keeps whatever
+        -- tabs remain.
+        local function split1(s)
+            return s:match("^([^\t]*)\t(.*)$")
+        end
+
+        for line in io.lines() do
+            local kind, rest = split1(line)
+            if kind == "config" then
+                out.config = rest
+            elseif kind == "problem" then
+                -- The leading "1"/"0" (was this "problem: "-prefixed?) is only
+                -- for the text renderer to decide indentation; only the
+                -- message itself goes in the array here.
+                local _, text = split1(rest)
+                out.problems[#out.problems + 1] = text
+            elseif kind == "norigs" then
+                out.norigs = rest
+            elseif kind == "rig" then
+                local name, tail = split1(rest)
+                local path, hypr = split1(tail)
+                local rig = { name = name, path = path, hypr = hypr, links = {}, warnings = {} }
+                by_name[name] = rig
+                out.rigs[#out.rigs + 1] = rig
+            elseif kind == "riglink" then
+                local name, dir = split1(rest)
+                local rig = by_name[name]
+                if rig then rig.links[#rig.links + 1] = dir end
+            elseif kind == "rigwarn" then
+                local name, text = split1(rest)
+                local rig = by_name[name]
+                if rig then rig.warnings[#rig.warnings + 1] = text end
+            elseif kind == "hypr" then
+                out.hyprIsOurs = (rest == "ours")
+            elseif kind == "stray" then
+                out.stray[#out.stray + 1] = rest
+            end
+        end
+
+        local err = os.getenv("DOCTOR_LAST_ERROR") or ""
+        out.lastError = (err ~= "") and err or json.null
+
+        print(json.encode(out))
+    '
+}
+
+# The last thing that went wrong at config load, or empty. Kept as its own
+# function rather than folded into doctor__gather: it's JSON-only — the text
+# output never showed it and Task 1's golden file forbids that changing — so
+# there's no reason for the shared walk to pay for reading it.
+doctor__last_error() {
+    local f
+    f="$(rigger_state_dir)/last-error"
+    [[ -s "$f" ]] && cat "$f" || true
+}
+
+cmd_doctor() {
+    local json=0
+    [[ "${1:-}" == "--json" ]] && json=1
+
+    local facts rc=0
+    facts="$(doctor__gather)"
+
+    # One rule for the status, read off the facts rather than set while printing,
+    # so `doctor` and `doctor --json` can never disagree about it.
+    grep -q $'^problem\t' <<< "$facts" && rc=1
+    grep -q $'^norigs\t'  <<< "$facts" && rc=1
+    grep -qx $'hypr\ttheirs' <<< "$facts" && rc=1
+
+    if (( json )); then
+        doctor__json <<< "$facts"
+    else
+        doctor__text <<< "$facts"
+    fi
     return $rc
 }
 
@@ -478,7 +662,7 @@ case "${1:-}" in
     menu)      cmd_menu ;;
     settings)  cmd_settings ;;
     status)    cmd_status ;;
-    doctor)    cmd_doctor ;;
+    doctor)    shift; cmd_doctor "$@" ;;
     login)     cmd_login ;;
     daemons)   cmd_daemons ;;
     scan)      cmd_scan ;;
