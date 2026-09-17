@@ -229,6 +229,7 @@ ShellRoot {
 
             // Behind the scrim and everything else: the transition itself.
             Reveal {
+                id: reveal
                 anchors.fill: parent
                 visible: root.phase === "transition"
                 output: win.outputName
@@ -243,6 +244,12 @@ ShellRoot {
                 accent: root.toIdentity.accent
                 relogin: root.targetRelogin
                 failed: root.anyFailed
+                // A sibling of `surface`, so its opacity is not carried along by
+                // surface's own fade (opacity does not propagate across siblings) —
+                // it needs the exact same fade-out or the boundary is the last
+                // thing left on screen, bare and unscrimmed, for the final 300ms.
+                opacity: root.quitting ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 300 } }
             }
 
             Rectangle {
@@ -345,10 +352,14 @@ ShellRoot {
                             width: 88; height: 88; radius: Tokens.radPanel
                             color: Tokens.c.surfaceContainerLow
                             border.width: 1.5
+                            // Reads the boundary's own landed/total rather than recomputing from
+                            // stageState: reveal.landed is capped at the first failed stage, so a
+                            // second count that just tallied non-pending stages would keep climbing
+                            // past a failure while the boundary stopped — the same disagreement
+                            // between two indicators of one thing that the 220x3 bar used to have
+                            // against the chips, before it was deleted.
                             border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
-                                                          root.stageOrder.length
-                                                              ? root.stageOrder.filter(k => root.stageState[k] !== "pending").length / root.stageOrder.length
-                                                              : 0)
+                                                          reveal.landed / reveal.total)
                             Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
 
                             Image {
