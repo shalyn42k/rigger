@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# riglayers — the layer surfaces per output, as a line the overlay can compare.
+#
+# The switcher uses it to tell when the new rig's shell has finished arriving: the
+# set stops changing. Our own overlay is excluded, or the answer would depend on
+# the question.
+#
+# Spec: docs/design/2026-09-17-switcher-transition-design.md
+set -uo pipefail
+
+command -v hyprctl >/dev/null || exit 0
+
+# The plain-text form, not -j: this repo has no JSON decoder on purpose
+# (lib/json.lua says so in as many words), and adding python3 for one probe
+# would make the switcher depend on an interpreter nothing else here needs.
+#
+# Pairs first, then sort, then collapse. Sorting matters: hyprctl prints in
+# layer order, and we are comparing SETS between samples — an unsorted line
+# would read as "changed" every time a layer moved between levels.
+hyprctl layers 2>/dev/null | awk '
+    /^Monitor /   { out = $2; sub(/:$/, "", out); next }
+    /namespace: / { ns = $0; sub(/.*namespace: /, "", ns); sub(/,.*/, "", ns)
+                    if (ns != "rigswitch" && out != "") print out, ns }
+' | sort | awk '
+    { if ($1 != cur) { if (cur != "") printf "\n"; printf "%s", $1; cur = $1 }
+      printf " %s", $2 }
+    END { if (cur != "") printf "\n" }
+'
+
+exit 0

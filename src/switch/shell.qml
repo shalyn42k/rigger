@@ -140,7 +140,17 @@ ShellRoot {
             return;   // `active:` is guaranteed to be a single line, but better safe than sorry
         root.switchDone = true;
         tailProc.running = false;   // this is our disposable tail, not the switch itself — stopping it breaks nothing
-        resultHold.start();
+
+        // A failure is held on screen for a moment and then dismissed: there is no
+        // new shell coming, so there is nothing to wait for settling.
+        if (root.anyFailed) {
+            resultHold.start();
+            return;
+        }
+        root.layersStable = 0;
+        root.layersSeen = "";
+        layersPoll.start();
+        settleCeiling.start();
     }
 
     Process {
@@ -155,6 +165,49 @@ ShellRoot {
         interval: root.anyFailed ? 1800 : 700
         onTriggered: root.fadeOutAndQuit()
     }
+
+    // When the new shell is up. NOT a progress timer: the reveal is already
+    // finished by the time this matters — this only decides when the overlay
+    // stops standing in front of a desktop that has finished arriving.
+    property string layersSeen: ""
+    property int layersStable: 0
+
+    Process {
+        id: layersProc
+        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const now = this.text.trim();
+                if (now === root.layersSeen && now !== "")
+                    root.layersStable += 1;
+                else
+                    root.layersStable = 0;
+                root.layersSeen = now;
+                // Two consecutive equal samples 250 ms apart is the ~500 ms of
+                // quiet the spec asks for.
+                if (root.layersStable >= 2)
+                    root.fadeOutAndQuit();
+            }
+        }
+    }
+
+    Timer {
+        id: layersPoll
+        interval: 250
+        repeat: true
+        // Guarded: a probe that has not come back yet must not be started again.
+        // hyprctl under load can take longer than the interval, and stacking runs
+        // would both waste work and feed the comparison samples out of order.
+        onTriggered: if (!layersProc.running) layersProc.running = true
+    }
+
+    // The ceiling. A rig whose shell raises no layers at all must not leave the
+    // overlay waiting forever.
+    //
+    // The spec measures it from the `daemons` stage; this starts it at `active:`,
+    // which is the line after every stage has reported. Later by a fraction of a
+    // second, and it needs no second clock.
+    Timer { id: settleCeiling; interval: 5000; onTriggered: root.fadeOutAndQuit() }
 
     // A relogin cuts the hot switch off at the first stage — the session will go
     // away by itself, and this is a short backstop in case systemctl/hyprctl exit
