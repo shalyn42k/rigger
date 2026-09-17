@@ -7,7 +7,7 @@
 #   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
 #   rigger settings             the keybinds reference (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
-#   rigger doctor               what rigger sees in each rig, and what's wrong
+#   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
@@ -450,7 +450,62 @@ doctor__text() {
     fi
 }
 
+# The same records as the text, encoded. lib/json.lua does the escaping: a rig
+# path or a lua traceback can contain quotes, newlines and control characters,
+# and hand-rolled JSON in bash is how those become a parse error in the surface.
+doctor__json() {
+    env RIGGER_ROOT="$RIGGER" DOCTOR_LAST_ERROR="$(doctor__last_error)" lua -e '
+        local home = os.getenv("RIGGER_ROOT") .. "/"
+        package.path = home .. "lib/?.lua;" .. package.path
+        local json = require("json")
+
+        local out = { problems = {}, rigs = {}, stray = {} }
+        local by_name = {}
+
+        for line in io.lines() do
+            local kind, a, b, c = line:match("^([^\t]*)\t?([^\t]*)\t?([^\t]*)\t?(.*)$")
+            if kind == "config" then
+                out.config = a
+            elseif kind == "problem" then
+                out.problems[#out.problems + 1] = a
+            elseif kind == "norigs" then
+                out.norigs = a
+            elseif kind == "rig" then
+                local rig = { name = a, path = b, hypr = c, links = {}, warnings = {} }
+                by_name[a] = rig
+                out.rigs[#out.rigs + 1] = rig
+            elseif kind == "riglink" then
+                local rig = by_name[a]
+                if rig then rig.links[#rig.links + 1] = b end
+            elseif kind == "rigwarn" then
+                local rig = by_name[a]
+                if rig then rig.warnings[#rig.warnings + 1] = b end
+            elseif kind == "hypr" then
+                out.hyprIsOurs = (a == "ours")
+            elseif kind == "stray" then
+                out.stray[#out.stray + 1] = a
+            end
+        end
+
+        local err = os.getenv("DOCTOR_LAST_ERROR") or ""
+        out.lastError = (err ~= "") and err or json.null
+
+        print(json.encode(out))
+    '
+}
+
+# The last thing that went wrong at config load, or empty. Read here rather than
+# in the encoder so the gatherer stays the only thing that touches the filesystem.
+doctor__last_error() {
+    local f
+    f="$(rigger_state_dir)/last-error"
+    [[ -s "$f" ]] && cat "$f" || true
+}
+
 cmd_doctor() {
+    local json=0
+    [[ "${1:-}" == "--json" ]] && json=1
+
     local facts rc=0
     facts="$(doctor__gather)"
 
@@ -460,7 +515,11 @@ cmd_doctor() {
     grep -q $'^norigs\t'  <<< "$facts" && rc=1
     grep -qx $'hypr\ttheirs' <<< "$facts" && rc=1
 
-    doctor__text <<< "$facts"
+    if (( json )); then
+        doctor__json <<< "$facts"
+    else
+        doctor__text <<< "$facts"
+    fi
     return $rc
 }
 
@@ -545,7 +604,7 @@ case "${1:-}" in
     menu)      cmd_menu ;;
     settings)  cmd_settings ;;
     status)    cmd_status ;;
-    doctor)    cmd_doctor ;;
+    doctor)    shift; cmd_doctor "$@" ;;
     login)     cmd_login ;;
     daemons)   cmd_daemons ;;
     scan)      cmd_scan ;;
