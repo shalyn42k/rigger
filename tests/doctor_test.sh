@@ -50,6 +50,21 @@ conf "Broken = $TMP/notarig"
 [[ "$(runjson)" == *'"problems"'*'notarig'* ]] && ok "a non-rig is reported as a problem" || bad "non-rig: $(runjson)"
 [[ "$(status)" == 1 ]] && ok "a non-rig exits 1" || bad "non-rig exit: $(status)"
 
+# ── a malformed line in rigs.conf ────────────────────────────────────────────
+# rigs_entries never prefixes THIS message with "problem: " — it's a syntax
+# error in the registry itself, not a declared folder that isn't a rig — so the
+# old code's `sed 's/^problem: /  /'` never matched it and left it flush against
+# the margin. Checked directly against the pre-refactor binary on this exact
+# fixture: same line, same lack of indent, same exit code.
+conf "this has no equals"
+expected_line="rigs $XDG_CONFIG_HOME/rigger/rigs.conf:1: expected \"<name> = <path>\", got \"this has no equals\""
+[[ $'\n'"$(run)"$'\n' == *$'\n'"$expected_line"$'\n'* ]] \
+    && ok "a malformed rigs.conf line is reported unindented, like the old code did" \
+    || bad "malformed line: $(run)"
+[[ "$(runjson)" == *'expected'*'no equals'* ]] \
+    && ok "a malformed rigs.conf line is reported in json too" \
+    || bad "malformed line json: $(runjson)"
+
 # ── a rig with no actions/ ─────────────────────────────────────────────────
 mkrig alpha no-actions
 conf "rigs = $TMP/rigs"
@@ -67,7 +82,8 @@ rm -rf "$XDG_CONFIG_HOME/hypr"
 # ── matugen without theme/apply ────────────────────────────────────────────
 mkrig beta
 mkdir -p "$TMP/rigs/beta/matugen"
-[[ "$(runjson)" == *"ships matugen"* ]] && ok "matugen without theme/apply warns" || bad "matugen: $(runjson)"
+[[ "$(run)" == *"ships matugen"* ]] && ok "matugen without theme/apply warns in text" || bad "matugen text: $(run)"
+[[ "$(runjson)" == *"ships matugen"* ]] && ok "matugen without theme/apply warns in json" || bad "matugen json: $(runjson)"
 
 # ── ~/.config/hypr is not ours ─────────────────────────────────────────────
 mkdir -p "$XDG_CONFIG_HOME/hypr"
@@ -77,7 +93,21 @@ mkdir -p "$XDG_CONFIG_HOME/hypr"
 [[ "$(status)" == 1 ]] && ok "a foreign ~/.config/hypr exits 1" || bad "foreign hypr exit: $(status)"
 
 # ── a stray file ───────────────────────────────────────────────────────────
-[[ "$(runjson)" == *'"stray"'*'hyprland.conf'* ]] && ok "a stray file is listed" || bad "stray: $(runjson)"
+[[ "$(run)" == *"hyprland.conf"* ]] && ok "a stray file is listed in text" || bad "stray text: $(run)"
+[[ "$(runjson)" == *'"stray"'*'hyprland.conf'* ]] && ok "a stray file is listed in json" || bad "stray json: $(runjson)"
+
+# ── a stray filename with an embedded tab ───────────────────────────────────
+# The record format's delimiter is a tab, and nothing escapes one that turns up
+# inside a value. A stray filename is the field most likely to have arrived
+# from outside rigger's control, so it's the one this checks directly: the
+# whole name has to survive, not just the part before the first tab.
+printf '' > "$XDG_CONFIG_HOME/hypr/strayfile"$'\t'"tail"
+[[ "$(run)" == *"strayfile"$'\t'"tail"* ]] \
+    && ok "a stray filename with an embedded tab survives whole in text" \
+    || bad "stray tab text: $(run)"
+[[ "$(runjson)" == *'strayfile\ttail'* ]] \
+    && ok "a stray filename with an embedded tab survives whole in json" \
+    || bad "stray tab json: $(runjson)"
 
 # ── last-error ─────────────────────────────────────────────────────────────
 printf 'caelestia: something exploded\n' > "$XDG_STATE_HOME/rigger/last-error"
