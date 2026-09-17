@@ -25,6 +25,11 @@ Item {
     property bool relogin: false
     property bool failed: false
 
+    // Whether this output actually got a photograph. Everything below is composed
+    // around there being one; shell.qml reads it too, to keep the scrim at full
+    // picker strength when there is nothing to sweep away.
+    readonly property bool framePresent: frame.present
+
     readonly property int total: reveal.stageOrder.length || 1
 
     // The first stage (in order) that reported "fail", or -1 if none has. A
@@ -44,7 +49,12 @@ Item {
     readonly property int landed: reveal.firstFail === -1
         ? reveal.reported
         : Math.min(reveal.reported, reveal.firstFail + 1)
-    readonly property real progress: reveal.relogin
+    // Not `readonly`, although nothing outside this file writes it: the Behavior
+    // below is a value interceptor, and attaching one to a read-only property is
+    // a hard load error ("Invalid property assignment: progress is a read-only
+    // property") that takes this component — and with it the whole overlay — down
+    // at creation time. qmllint does not see it.
+    property real progress: reveal.relogin
         ? (reveal.stageOrder.length > 0 ? 1 / reveal.total : 0)
         : reveal.landed / reveal.total
 
@@ -57,6 +67,14 @@ Item {
     }
 
     // ── under: where you are going ────────────────────────────────────────
+    //
+    // Only drawn when there is a photograph on top of it to sweep away. Without a
+    // frame — no grim on the system, or a capture that failed on this output —
+    // this would otherwise be the target rig's wallpaper full-screen, opaque and
+    // unclipped from progress 0, which says the new rig has arrived before any of
+    // it has. The spec's fallback is today's translucent look: the real, live
+    // desktop through the scrim, not a wallpaper standing in for a screenshot
+    // nobody took.
     Image {
         anchors.fill: parent
         source: reveal.wallpaper
@@ -66,7 +84,7 @@ Item {
         // memory for nothing.
         sourceSize.width: reveal.width
         sourceSize.height: reveal.height
-        visible: reveal.wallpaper !== ""
+        visible: reveal.wallpaper !== "" && reveal.framePresent
     }
 
     // ── over: where you are leaving ───────────────────────────────────────

@@ -1,3 +1,19 @@
+// Here for what it lets the linter see. Without it, every reference from inside
+// a Variants or Repeater delegate to an id declared outside it — root, win,
+// reveal — is an unqualified access qmllint cannot resolve, and it says so
+// thirty-five times over this file. With it they resolve, and a name that
+// resolves to nothing at all is the only warning left: measured 35 -> 0 on the
+// clean tree, and exactly 1, on the offending line, with a root-owned timer
+// started by id from inside a delegate. That is the bug that once left this
+// overlay unclosable, and it is the one the linter could not point at before,
+// because it looked exactly like the thirty-five that were fine.
+//
+// It is a real change to how delegates resolve names, not only a linter
+// setting. What it asks is that a delegate declare its `required` properties,
+// which both delegates here already do — the PanelWindow's modelData, the
+// RigCard's index and modelData.
+pragma ComponentBehavior: Bound
+
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -311,7 +327,13 @@ ShellRoot {
                 // a translucent scrim — the desktop blur comes from a hyprland layer_rule
                 // 0.55 over the desktop while you are choosing; thinner during the
                 // transition, where the point is to see the desktop being replaced.
-                color: Qt.rgba(0.03, 0.06, 0.06, root.phase === "transition" ? 0.25 : 0.55)
+                // Thinner only when there IS a photograph being swept away, though:
+                // with no frame the reveal draws nothing, so the scrim stays at its
+                // full strength and the transition is today's translucent look over
+                // the live desktop, which is what the spec promises for a machine
+                // without grim.
+                color: Qt.rgba(0.03, 0.06, 0.06,
+                               root.phase === "transition" && reveal.framePresent ? 0.25 : 0.55)
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
                 // Fades this window out in step with every other output when root
                 // asks all of them to quit (root.quitTimer then fires Qt.quit() once,
@@ -405,14 +427,18 @@ ShellRoot {
                             width: 88; height: 88; radius: Tokens.radPanel
                             color: Tokens.c.surfaceContainerLow
                             border.width: 1.5
-                            // Reads the boundary's own landed/total rather than recomputing from
-                            // stageState: reveal.landed is capped at the first failed stage, so a
+                            // Reads the boundary's own progress rather than recomputing from
+                            // stageState: reveal.progress is capped at the first failed stage, so a
                             // second count that just tallied non-pending stages would keep climbing
                             // past a failure while the boundary stopped — the same disagreement
                             // between two indicators of one thing that the 220x3 bar used to have
                             // against the chips, before it was deleted.
+                            // It is progress and not landed/total because those two part company
+                            // on a relogin: the boundary takes its one fixed step while `landed`
+                            // goes on counting whatever reported, and the plate would then race
+                            // ahead of the seam it is supposed to agree with.
                             border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
-                                                          reveal.landed / reveal.total)
+                                                          reveal.progress)
                             Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
 
                             Image {

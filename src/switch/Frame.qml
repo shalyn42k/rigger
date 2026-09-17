@@ -19,7 +19,16 @@ Image {
 
     readonly property bool present: frame.status === Image.Ready
 
-    anchors.fill: parent
+    // No anchors here, and none may be added back. The one call site sets x, width
+    // and height itself, so that the photograph stays put while the window onto it
+    // shrinks; an anchors.fill in THIS file silently wins over that geometry in the
+    // other one, and Qt warns about it no more than qmllint does. With the anchor
+    // in place the frame tracked the shrinking clip instead — a 1:1 image
+    // centre-cropped into an ever narrower box, so the old desktop panned across
+    // the screen and lost its outer edges as the boundary advanced. That is the
+    // "dragged off the screen" artefact the call site's comment says it prevents.
+    // The same class of bug was fixed on the clip item and missed here, because the
+    // anchor and the geometry live in different files.
     fillMode: Image.PreserveAspectCrop
     cache: false          // it changes every time the menu opens
     asynchronous: false   // it is already on disk and we want it in the first frame
