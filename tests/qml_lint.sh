@@ -21,7 +21,11 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIRS=("shared" "switch" "kbm")
-QMLLINT=/usr/lib/qt6/bin/qmllint
+# PATH first, the Qt6 location as the fallback. Hard-coding the path made the
+# repository's only automated check fail OPEN on any machine that puts qmllint
+# somewhere else: it printed a skip line and exited 0, and a skip nobody reads is
+# indistinguishable from a pass.
+QMLLINT="$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)"
 
 if [[ ! -x "$QMLLINT" ]]; then
     echo "  skip  qmllint not found ($QMLLINT) — this is NOT a pass"
@@ -62,9 +66,12 @@ for dir in "${DIRS[@]}"; do
 
     for f in "$module_dir"/*.qml; do
         name="$(basename "$f")"
-        # Only real breakage in how components fit together: a reference to a property
-        # the type doesn't have. The other categories are the same background noise for
-        # every file.
+        # A WHITELIST, not a noise filter — worth being honest about, because the
+        # difference decides what this check can ever catch. Only `missing-property`
+        # and hard `Error` lines survive it; everything else qmllint says is dropped
+        # unread, including `incompatible-type`, `unresolved-type` and every
+        # deprecation. What it does catch is the failure this file exists for: a
+        # reference to a property the type doesn't have.
         out="$("$QMLLINT" -I "$tmpdir" "$f" 2>&1 | grep -E "missing-property|^Error")"
         if [[ -n "$out" ]]; then
             echo "  FAIL $dir/$name"

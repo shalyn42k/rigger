@@ -10,11 +10,19 @@
 # Spec: docs/design/2026-09-17-switcher-transition-design.md
 set -uo pipefail
 
-command -v grim >/dev/null || exit 0
-command -v hyprctl >/dev/null || exit 0
-
 dir="${XDG_RUNTIME_DIR:-/tmp}/rigger"
 mkdir -p "$dir" 2>/dev/null || exit 0
+
+# Last run's photographs go, and they go BEFORE the guards below, so that "no
+# grim, no frame" is literally true. Nothing else removes them, and the switcher
+# loads whatever is at the path: without this, a machine with no grim — or an
+# output whose capture failed — sweeps away a photograph of an EARLIER session's
+# desktop and presents it as the current one. The spec's "that output gets no
+# frame" is worth more than a stale frame that looks convincing.
+rm -f "$dir"/frame-*.png 2>/dev/null
+
+command -v grim >/dev/null || exit 0
+command -v hyprctl >/dev/null || exit 0
 
 # -l 0 skips PNG compression: 19 ms against 55 ms on a 1920x1080 output, for a
 # file that lives seconds in tmpfs. Compressing it would trade RAM we are not
@@ -23,10 +31,22 @@ mkdir -p "$dir" 2>/dev/null || exit 0
 # specialWorkspace, each with a "name" of its own, and an unanchored grep for
 # "name" picks those up too. This repo also has no JSON decoder on purpose
 # (lib/json.lua says so), and one probe is not a reason to acquire one.
-hyprctl monitors 2>/dev/null | awk '/^Monitor /{print $2}' \
+#
+# Both probes are bounded, because `|| true` cannot catch a hang and this runs
+# SYNCHRONOUSLY on the path that opens the menu. grim waits on a wlr-screencopy
+# frame callback, so an output that is DPMS-off or otherwise not producing
+# frames never returns it; hyprctl can block on a busy IPC socket. Either one
+# would mean the menu never opens — and pressing the bind again would not
+# recover, because the toggle matches a running `qs` that was never reached, so
+# the second press starts a second stuck capture instead. 2 s is a hundred times
+# the measured capture; anything slower than that is not a slow capture.
+# A capture killed by the timeout can leave a truncated PNG behind, so the frame
+# goes with it — the same reason the removal above exists.
+timeout 2 hyprctl monitors 2>/dev/null | awk '/^Monitor /{print $2}' \
     | while read -r out; do
         [[ -n "$out" ]] || continue
-        grim -l 0 -o "$out" "$dir/frame-$out.png" 2>/dev/null || true
+        timeout 2 grim -l 0 -o "$out" "$dir/frame-$out.png" 2>/dev/null \
+            || rm -f "$dir/frame-$out.png" 2>/dev/null
     done
 
 exit 0

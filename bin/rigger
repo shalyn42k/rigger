@@ -221,6 +221,14 @@ cmd_switch() {
     if ! links_preflight "$name"; then
         echo "stage preflight fail"
         echo "rigger: nothing was changed" >&2
+        # The overlay ends its transition on `active:` and on nothing else. Without
+        # this line the two most likely real failures — this one and the links one
+        # below — would leave it sitting on its 20 s watchdog with the boundary
+        # frozen at the stage that failed. It is not a consolation line for the
+        # overlay's benefit: nothing moved, so the rig named here really is the one
+        # this session is still on, which is what a person in a terminal wants to
+        # read after "nothing was changed" too.
+        echo "active: ${old:-<none>}"
         exit 1
     fi
     echo "stage preflight ok"
@@ -228,6 +236,7 @@ cmd_switch() {
     stage links links_and_state "$name"
     if (( SWITCH_FAILED )); then
         echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
+        echo "active: ${old:-<none>}"   # same reason as the preflight exit above
         exit 1
     fi
 
