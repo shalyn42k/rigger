@@ -1,3 +1,19 @@
+// Here for what it lets the linter see. Without it, every reference from inside
+// a Variants or Repeater delegate to an id declared outside it — root, win,
+// reveal — is an unqualified access qmllint cannot resolve, and it says so
+// thirty-five times over this file. With it they resolve, and a name that
+// resolves to nothing at all is the only warning left: measured 35 -> 0 on the
+// clean tree, and exactly 1, on the offending line, with a root-owned timer
+// started by id from inside a delegate. That is the bug that once left this
+// overlay unclosable, and it is the one the linter could not point at before,
+// because it looked exactly like the thirty-five that were fine.
+//
+// It is a real change to how delegates resolve names, not only a linter
+// setting. What it asks is that a delegate declare its `required` properties,
+// which both delegates here already do — the PanelWindow's modelData, the
+// RigCard's index and modelData.
+pragma ComponentBehavior: Bound
+
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -140,7 +156,17 @@ ShellRoot {
             return;   // `active:` is guaranteed to be a single line, but better safe than sorry
         root.switchDone = true;
         tailProc.running = false;   // this is our disposable tail, not the switch itself — stopping it breaks nothing
-        resultHold.start();
+
+        // A failure is held on screen for a moment and then dismissed: there is no
+        // new shell coming, so there is nothing to wait for settling.
+        if (root.anyFailed) {
+            resultHold.start();
+            return;
+        }
+        root.layersStable = 0;
+        root.layersSeen = "";
+        layersPoll.start();
+        settleCeiling.start();
     }
 
     Process {
@@ -155,6 +181,49 @@ ShellRoot {
         interval: root.anyFailed ? 1800 : 700
         onTriggered: root.fadeOutAndQuit()
     }
+
+    // When the new shell is up. NOT a progress timer: the reveal is already
+    // finished by the time this matters — this only decides when the overlay
+    // stops standing in front of a desktop that has finished arriving.
+    property string layersSeen: ""
+    property int layersStable: 0
+
+    Process {
+        id: layersProc
+        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const now = this.text.trim();
+                if (now === root.layersSeen && now !== "")
+                    root.layersStable += 1;
+                else
+                    root.layersStable = 0;
+                root.layersSeen = now;
+                // Two consecutive equal samples 250 ms apart is the ~500 ms of
+                // quiet the spec asks for.
+                if (root.layersStable >= 2)
+                    root.fadeOutAndQuit();
+            }
+        }
+    }
+
+    Timer {
+        id: layersPoll
+        interval: 250
+        repeat: true
+        // Guarded: a probe that has not come back yet must not be started again.
+        // hyprctl under load can take longer than the interval, and stacking runs
+        // would both waste work and feed the comparison samples out of order.
+        onTriggered: if (!layersProc.running) layersProc.running = true
+    }
+
+    // The ceiling. A rig whose shell raises no layers at all must not leave the
+    // overlay waiting forever.
+    //
+    // The spec measures it from the `daemons` stage; this starts it at `active:`,
+    // which is the line after every stage has reported. Later by a fraction of a
+    // second, and it needs no second clock.
+    Timer { id: settleCeiling; interval: 5000; onTriggered: root.fadeOutAndQuit() }
 
     // A relogin cuts the hot switch off at the first stage — the session will go
     // away by itself, and this is a short backstop in case systemctl/hyprctl exit
@@ -181,206 +250,229 @@ ShellRoot {
     function fadeOutAndQuit() {
         if (quitting) return;
         quitting = true;
-        quitAnim.start();
+        quitTimer.start();
     }
 
-    PanelWindow {
-        id: win
-        anchors { top: true; bottom: true; left: true; right: true }
-        exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "rigswitch"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-        color: "#00000000"
+    // Fires Qt.quit() once every window's fade (bound to root.quitting on each
+    // window's `surface`, below) has had time to finish. This has to be a plain
+    // Timer owned by root rather than an animation root starts by id: Variants
+    // turns each window into its own Component delegate, so a window's ids —
+    // `quitAnim` included, before this became a Timer — live in a child
+    // QQmlContext root can't see. A bare `quitAnim.start()` from here would be
+    // an unqualified reference into that invisible scope, and throw instead of
+    // running — which used to make Escape (and the watchdog, and everything
+    // else funnelled through fadeOutAndQuit) unable to ever actually quit.
+    Timer { id: quitTimer; interval: 300; onTriggered: Qt.quit() }
 
-        property int currentIndex: 0
+    // Selection state lives on root, not on any one window: with a window per
+    // output (below), each PanelWindow would otherwise keep its own idea of
+    // which rig is selected, and the keyboard handlers on one output would
+    // move only that output's copy.
+    property int currentIndex: 0
 
-        Connections {
-            target: Rigs
-            function onListChanged() {
-                const i = Rigs.list.findIndex(r => r.active);
-                if (i >= 0) win.currentIndex = i;
-            }
+    Connections {
+        target: Rigs
+        function onListChanged() {
+            const i = Rigs.list.findIndex(r => r.active);
+            if (i >= 0) root.currentIndex = i;
         }
+    }
 
-        Rectangle {
-            id: surface
-            anchors.fill: parent
-            // a translucent scrim — the desktop blur comes from a hyprland layer_rule
-            color: Qt.rgba(0.03, 0.06, 0.06, 0.55)
-            focus: true
-            Keys.onEscapePressed: root.requestDismiss()
-            Keys.onUpPressed: if (root.phase === "picker") win.currentIndex = Math.max(0, win.currentIndex - 1)
-            Keys.onDownPressed: if (root.phase === "picker") win.currentIndex = Math.min(Rigs.list.length - 1, win.currentIndex + 1)
-            Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[win.currentIndex].name)
+    Variants {
+        model: Quickshell.screens
 
-            NumberAnimation {
-                id: quitAnim
-                target: surface
-                property: "opacity"
-                to: 0
-                duration: 300
-                onFinished: Qt.quit()
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: win.modelData
+            // The name is what bin/rigframe used for the file, and the two
+            // enumerations have no reason to agree on order — match by name.
+            readonly property string outputName: win.modelData.name
+
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "rigswitch"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            color: "#00000000"
+
+            // Behind the scrim and everything else: the transition itself.
+            Reveal {
+                id: reveal
+                anchors.fill: parent
+                visible: root.phase === "transition"
+                output: win.outputName
+                wallpaper: {
+                    const r = Rigs.byName(root.target);
+                    return r ? r.wallpaper : "";
+                }
+                stageState: root.stageState
+                stageOrder: root.stageOrder
+                style: root.toIdentity.style
+                direction: root.direction
+                accent: root.toIdentity.accent
+                relogin: root.targetRelogin
+                failed: root.anyFailed
+                // A sibling of `surface`, so its opacity is not carried along by
+                // surface's own fade (opacity does not propagate across siblings) —
+                // it needs the exact same fade-out or the boundary is the last
+                // thing left on screen, bare and unscrimmed, for the final 300ms.
+                opacity: root.quitting ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 300 } }
             }
 
-            // ── Phase 1: the framed-panel picker ──
             Rectangle {
-                id: panel
-                anchors.centerIn: parent
-                visible: opacity > 0
-                opacity: root.phase === "picker" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
-                width: pickerCol.width + 40
-                height: pickerCol.height + 40
-                radius: Tokens.radPanel
-                color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
-                               Qt.color(Tokens.c.surfaceContainerLow).g,
-                               Qt.color(Tokens.c.surfaceContainerLow).b, 0.85)
-                border.width: 1.5
-                border.color: Tokens.c.outline
+                id: surface
+                anchors.fill: parent
+                // a translucent scrim — the desktop blur comes from a hyprland layer_rule
+                // 0.55 over the desktop while you are choosing; thinner during the
+                // transition, where the point is to see the desktop being replaced.
+                // Thinner only when there IS a photograph being swept away, though:
+                // with no frame the reveal draws nothing, so the scrim stays at its
+                // full strength and the transition is today's translucent look over
+                // the live desktop, which is what the spec promises for a machine
+                // without grim.
+                color: Qt.rgba(0.03, 0.06, 0.06,
+                               root.phase === "transition" && reveal.framePresent ? 0.25 : 0.55)
+                Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
+                // Fades this window out in step with every other output when root
+                // asks all of them to quit (root.quitTimer then fires Qt.quit() once,
+                // after the fade). Driven by the shared flag rather than an animation
+                // started by id from root: this window's own ids aren't reachable from
+                // outside its Variants delegate.
+                opacity: root.quitting ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 300 } }
+                focus: true
+                Keys.onEscapePressed: root.requestDismiss()
+                Keys.onUpPressed: if (root.phase === "picker") root.currentIndex = Math.max(0, root.currentIndex - 1)
+                Keys.onDownPressed: if (root.phase === "picker") root.currentIndex = Math.min(Rigs.list.length - 1, root.currentIndex + 1)
+                Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[root.currentIndex].name)
 
-                Column {
-                    id: pickerCol
+                // ── Phase 1: the framed-panel picker ──
+                Rectangle {
+                    id: panel
                     anchors.centerIn: parent
-                    spacing: 9
+                    visible: opacity > 0
+                    opacity: root.phase === "picker" ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
+                    width: pickerCol.width + 40
+                    height: pickerCol.height + 40
+                    radius: Tokens.radPanel
+                    color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
+                                   Qt.color(Tokens.c.surfaceContainerLow).g,
+                                   Qt.color(Tokens.c.surfaceContainerLow).b, 0.85)
+                    border.width: 1.5
+                    border.color: Tokens.c.outline
 
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "RIGGER"
-                        color: Tokens.c.primary
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        font.letterSpacing: 2
-                        bottomPadding: 5
-                    }
+                    Column {
+                        id: pickerCol
+                        anchors.centerIn: parent
+                        spacing: 9
 
-                    Repeater {
-                        model: Rigs.list
-                        RigCard {
-                            id: card
-                            required property int index
-                            required property var modelData
-                            rig: modelData
-                            current: index === win.currentIndex
-                            onHovered: win.currentIndex = index
-                            onActivated: { win.currentIndex = index; root.select(rig.name); }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "RIGGER"
+                            color: Tokens.c.primary
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            font.letterSpacing: 2
+                            bottomPadding: 5
+                        }
 
-                            // staggered entrance: from below + fade, delayed by index
-                            opacity: 0
-                            transform: Translate { id: tr; y: 12 }
-                            Component.onCompleted: entrance.start()
-                            ParallelAnimation {
-                                id: entrance
-                                PauseAnimation { duration: card.index * 40 }
-                                NumberAnimation { target: card; property: "opacity"; to: 1; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
-                                NumberAnimation { target: tr; property: "y"; to: 0; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                        Repeater {
+                            model: Rigs.list
+                            RigCard {
+                                id: card
+                                required property int index
+                                required property var modelData
+                                rig: modelData
+                                current: index === root.currentIndex
+                                onHovered: root.currentIndex = index
+                                onActivated: { root.currentIndex = index; root.select(rig.name); }
+
+                                // staggered entrance: from below + fade, delayed by index
+                                opacity: 0
+                                transform: Translate { id: tr; y: 12 }
+                                Component.onCompleted: entrance.start()
+                                ParallelAnimation {
+                                    id: entrance
+                                    PauseAnimation { duration: card.index * 40 }
+                                    NumberAnimation { target: card; property: "opacity"; to: 1; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                                    NumberAnimation { target: tr; property: "y"; to: 0; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // ── Phase 2: the target rig assembling itself, stage by stage ──
-            Item {
-                id: splash
-                anchors.fill: parent
-                visible: opacity > 0
-                opacity: root.phase === "transition" ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
+                // ── Phase 2: the target rig assembling itself, stage by stage ──
+                Item {
+                    id: splash
+                    anchors.fill: parent
+                    visible: opacity > 0
+                    opacity: root.phase === "transition" ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 20
-                    scale: root.phase === "transition" ? 1 : 0.9
-                    Behavior on scale { NumberAnimation { duration: Tokens.durSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.springCurve } }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 20
+                        scale: root.phase === "transition" ? 1 : 0.9
+                        Behavior on scale { NumberAnimation { duration: Tokens.durSpring; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.springCurve } }
 
-                    // the rig's logo on a dark plate; the border is recolored live
-                    // by the fraction of stages that actually arrived — from the
-                    // source rig's accent to the target's, not instantly (honest progress)
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 88; height: 88; radius: Tokens.radPanel
-                        color: Tokens.c.surfaceContainerLow
-                        border.width: 1.5
-                        border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
-                                                      root.stageOrder.length ? assembly.landedCount / root.stageOrder.length : 0)
-                        Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
-
-                        Image {
-                            id: splashLogo
-                            anchors.centerIn: parent
-                            width: 52; height: 52
-                            // The logo comes from the rig itself through Rigs, not from
-                            // a file name in the switcher's directory.
-                            source: {
-                                for (const r of Rigs.list)
-                                    if (r.name === root.target && r.logo)
-                                        return "file://" + r.logo;
-                                return "";
-                            }
-                            visible: status === Image.Ready
-                            fillMode: Image.PreserveAspectFit
-                            sourceSize.height: 104
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            visible: splashLogo.status !== Image.Ready
-                            text: root.target.charAt(0).toUpperCase()
-                            color: Tokens.c.onSurface
-                            font.pixelSize: 40; font.bold: true
-                        }
-                    }
-                    // The rig's name only. The role ("work"/"third") and a worded
-                    // status were removed on purpose: the transition should read as
-                    // a picture, not as captions to one.
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.target
-                        color: Tokens.c.onSurface
-                        font.pixelSize: 34; font.weight: Font.Bold
-                    }
-
-                    // the assembly itself — one chip per real stage
-                    Assembly {
-                        id: assembly
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        stageState: root.stageState
-                        stageOrder: root.stageOrder
-                        style: root.toIdentity.style
-                        accent: root.toIdentity.accent
-                        direction: root.direction
-                        relogin: root.targetRelogin
-                    }
-
-                    // Status without words: the bar fills as stages arrive and turns
-                    // red on failure. A relogin pulses, because there will be no
-                    // stages there and nothing to fill with.
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 220; height: 3; radius: 2
-                        color: Qt.rgba(Tokens.c.outlineVariant.r, Tokens.c.outlineVariant.g,
-                                       Tokens.c.outlineVariant.b, 0.5)
-
+                        // the rig's logo on a dark plate; the border is recolored live
+                        // by the fraction of stages that actually arrived — from the
+                        // source rig's accent to the target's, not instantly (honest progress)
                         Rectangle {
-                            height: parent.height; radius: parent.radius
-                            width: parent.width * (root.stageOrder.length
-                                ? root.stageOrder.filter(k => root.stageState[k] !== undefined
-                                    && root.stageState[k] !== "pending").length / root.stageOrder.length
-                                : 0)
-                            color: root.anyFailed ? Tokens.c.errorContainer : root.toIdentity.accent
-                            Behavior on width {
-                                NumberAnimation { duration: Tokens.durSpring
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Tokens.springCurve }
-                            }
-                            Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
-                        }
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 88; height: 88; radius: Tokens.radPanel
+                            color: Tokens.c.surfaceContainerLow
+                            border.width: 1.5
+                            // Reads the boundary's own progress rather than recomputing from
+                            // stageState: reveal.progress is capped at the first failed stage, so a
+                            // second count that just tallied non-pending stages would keep climbing
+                            // past a failure while the boundary stopped — the same disagreement
+                            // between two indicators of one thing that the 220x3 bar used to have
+                            // against the chips, before it was deleted.
+                            // It is progress and not landed/total because those two part company
+                            // on a relogin: the boundary takes its one fixed step while `landed`
+                            // goes on counting whatever reported, and the plate would then race
+                            // ahead of the seam it is supposed to agree with.
+                            border.color: root.lerpColor(root.fromIdentity.accent, root.toIdentity.accent,
+                                                          reveal.progress)
+                            Behavior on border.color { ColorAnimation { duration: Tokens.durEffects } }
 
-                        SequentialAnimation on opacity {
-                            running: root.targetRelogin
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.35; duration: 620 }
-                            NumberAnimation { to: 1.0;  duration: 620 }
+                            Image {
+                                id: splashLogo
+                                anchors.centerIn: parent
+                                width: 52; height: 52
+                                // The logo comes from the rig itself through Rigs, not from
+                                // a file name in the switcher's directory.
+                                source: {
+                                    for (const r of Rigs.list)
+                                        if (r.name === root.target && r.logo)
+                                            return "file://" + r.logo;
+                                    return "";
+                                }
+                                visible: status === Image.Ready
+                                fillMode: Image.PreserveAspectFit
+                                sourceSize.height: 104
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: splashLogo.status !== Image.Ready
+                                text: root.target.charAt(0).toUpperCase()
+                                color: Tokens.c.onSurface
+                                font.pixelSize: 40; font.bold: true
+                            }
+                        }
+                        // The rig's name only. The role ("work"/"third") and a worded
+                        // status were removed on purpose: the transition should read as
+                        // a picture, not as captions to one.
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.target
+                            color: Tokens.c.onSurface
+                            font.pixelSize: 34; font.weight: Font.Bold
                         }
                     }
                 }
