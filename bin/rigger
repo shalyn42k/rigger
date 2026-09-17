@@ -347,15 +347,27 @@ cmd_status() {
     done < "$(links_manifest)"
 }
 
-cmd_doctor() {
-    local rc=0 name path hypr problems
-    echo "config: $(rigs_config)"
+# Every fact `doctor` knows, one tab-separated record per line.
+#
+# Split out from the printing because the Health pane needs the same walk as
+# JSON, and a second walk is how a surface and a terminal start disagreeing
+# about whether something is wrong. The renderers below are the only things that
+# know about layout; this function is the only thing that knows about facts.
+#
+# Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
+doctor__gather() {
+    local name path hypr problems link stray
 
-    # Problems from the registry itself: a declared folder that isn't a rig.
+    printf 'config\t%s\n' "$(rigs_config)"
+
+    # A declared folder that isn't a rig. rigs_entries writes these to stderr and
+    # the rig table to stdout, so the table is discarded here.
     problems="$(rigs_entries 2>&1 >/dev/null || true)"
     if [[ -n "$problems" ]]; then
-        printf '%s\n' "$problems" | sed 's/^problem: /  /'
-        rc=1
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            printf 'problem\t%s\n' "${line#problem: }"
+        done <<< "$problems"
     fi
 
     local found=0
@@ -363,37 +375,92 @@ cmd_doctor() {
         found=1
         path="$(rigs_path "$name")"
         hypr="$(rigs_hypr "$name")"
-        printf '%-16s %s\n' "$name" "$path"
-        printf '%-16s   config: %s\n' "" "$hypr"
-        printf '%-16s   links:  %s\n' "" "$(rigs_links "$name" | tr '\n' ' ')"
-        rig_file "$name" actions >/dev/null || printf '%-16s   no actions/ — contract combos will have nothing to run\n' ""
+        printf 'rig\t%s\t%s\t%s\n' "$name" "$path" "$hypr"
+        while IFS= read -r link; do
+            [[ -n "$link" ]] || continue
+            printf 'riglink\t%s\t%s\n' "$name" "$link"
+        done < <(rigs_links "$name")
+        rig_file "$name" actions >/dev/null \
+            || printf 'rigwarn\t%s\t%s\n' "$name" "no actions/ — contract combos will have nothing to run"
         if ! rig_file "$name" theme/apply >/dev/null && [[ -d "$path/matugen" ]]; then
-            printf '%-16s   ships matugen but has no theme/apply — its colors are never re-rendered on a switch\n' ""
+            printf 'rigwarn\t%s\t%s\n' "$name" "ships matugen but has no theme/apply — its colors are never re-rendered on a switch"
         fi
     done < <(rigs_names)
 
-    if (( ! found )); then
-        echo "no rigs declared — add one to $(rigs_config)"
-        rc=1
-    fi
+    (( found )) || printf 'norigs\t%s\n' "$(rigs_config)"
 
-    echo
     if links__hypr_is_ours; then
-        echo "~/.config/hypr: rigger's entry point is in place"
+        printf 'hypr\tours\n'
     else
-        echo "~/.config/hypr: NOT rigger's — run rigger install"
-        rc=1
+        printf 'hypr\ttheirs\n'
     fi
 
     # Files a rig created at the top of ~/.config/hypr: they land on rigger's side
     # rather than in the rig, so they'd be invisible after a switch.
-    local stray
-    stray="$(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)"
-    if [[ -n "$stray" ]]; then
-        echo "files in ~/.config/hypr that belong to no rig:"
-        printf '  %s\n' $stray
-    fi
+    while IFS= read -r stray; do
+        [[ -n "$stray" ]] || continue
+        printf 'stray\t%s\n' "$stray"
+    done < <(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)
+}
 
+# Today's output, unchanged. The column widths, the blank line before the
+# ~/.config/hypr verdict and the trailing space after the last link are all
+# what a person reading a terminal is used to.
+doctor__text() {
+    local kind a b c
+    local links="" in_rig=0 strays=""
+
+    while IFS=$'\t' read -r kind a b c; do
+        # A rig's links arrive as one record each but print as a single line,
+        # between the config line and the warnings — so they are held until the
+        # next record that is not a link.
+        if [[ "$kind" != riglink ]] && (( in_rig )); then
+            printf '%-16s   links:  %s\n' "" "$links"
+            links=""; in_rig=0
+        fi
+
+        case "$kind" in
+            config)  printf 'config: %s\n' "$a" ;;
+            problem) printf '  %s\n' "$a" ;;
+            norigs)  printf 'no rigs declared — add one to %s\n' "$a" ;;
+            rig)     printf '%-16s %s\n' "$a" "$b"
+                     printf '%-16s   config: %s\n' "" "$c"
+                     in_rig=1 ;;
+            # The trailing space is deliberate: the line this replaces was built
+            # with `tr '\n' ' '`, which left one, and the golden file has it.
+            riglink) links+="$b " ;;
+            rigwarn) printf '%-16s   %s\n' "" "$b" ;;
+            hypr)    echo
+                     if [[ "$a" == ours ]]; then
+                         echo "~/.config/hypr: rigger's entry point is in place"
+                     else
+                         echo "~/.config/hypr: NOT rigger's — run rigger install"
+                     fi ;;
+            stray)   strays+="  $a"$'\n' ;;
+        esac
+    done
+
+    # A rig whose links were the last records in the stream has nothing after it
+    # to trigger the flush above.
+    (( in_rig )) && printf '%-16s   links:  %s\n' "" "$links"
+
+    if [[ -n "$strays" ]]; then
+        echo "files in ~/.config/hypr that belong to no rig:"
+        printf '%s' "$strays"
+    fi
+}
+
+cmd_doctor() {
+    local facts rc=0
+    facts="$(doctor__gather)"
+
+    # One rule for the status, read off the facts rather than set while printing,
+    # so `doctor` and `doctor --json` can never disagree about it.
+    grep -q $'^problem\t' <<< "$facts" && rc=1
+    grep -q $'^norigs\t'  <<< "$facts" && rc=1
+    grep -qx $'hypr\ttheirs' <<< "$facts" && rc=1
+
+    doctor__text <<< "$facts"
     return $rc
 }
 
