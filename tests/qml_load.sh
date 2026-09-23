@@ -125,7 +125,36 @@ fi
 failed=0
 for name in "${components[@]}"; do
     probe="$WORK/probe_$name.qml"
-    if grep -q "^pragma Singleton" "$MOD/$name.qml"; then
+    if [[ "$name" == "Icons" ]]; then
+        # Loading Icons proves nothing: the failure it exists to prevent is
+        # picking a family name that Qt cannot resolve, which loads perfectly
+        # and paints boxes. Qt.fontFamilies() lists fontconfig's bracketed
+        # subset names ("Iosevka Nerd Font [UKWN]") and Qt resolves none of
+        # them — measured 2026-09-23, the glyph came out with exactly the
+        # advance it had under a family name invented on the spot.
+        #
+        # So: render the glyph under the chosen family and under a family that
+        # certainly does not exist. Same advance means the chosen one fell back.
+        cat > "$probe" <<'EOF'
+import QtQuick
+import qs
+Item {
+    width: 800; height: 600
+    Text { id: chosen; text: Icons.binds; font.family: Icons.family;     font.pixelSize: 15 }
+    Text { id: bogus;  text: Icons.binds; font.family: "NoSuchFamilyXZ"; font.pixelSize: 15 }
+    Component.onCompleted: {
+        if (!Icons.available) {
+            console.log("no icon font on this machine — nothing to resolve");
+        } else if (chosen.implicitWidth === bogus.implicitWidth) {
+            console.log("FONT UNRESOLVED:", Icons.family,
+                        "renders exactly as a nonexistent family does");
+        } else {
+            console.log("icon font resolves:", Icons.family);
+        }
+    }
+}
+EOF
+    elif grep -q "^pragma Singleton" "$MOD/$name.qml"; then
         # A singleton is not instantiated — naming it is what loads it.
         cat > "$probe" <<EOF
 import QtQuick
@@ -153,7 +182,7 @@ EOF
     # A binding that throws does not stop the engine: it prints and the
     # component keeps running, so exit 124 alone would call a broken delegate
     # healthy.
-    noise="$(grep -E "TypeError|ReferenceError|is not defined|Unable to assign|Cannot read property" <<< "$out")"
+    noise="$(grep -E "TypeError|ReferenceError|is not defined|Unable to assign|Cannot read property|FONT UNRESOLVED" <<< "$out")"
 
     if [[ $rc -eq 124 && -z "$noise" ]]; then
         echo "  loads   $name"

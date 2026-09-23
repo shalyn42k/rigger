@@ -23,12 +23,28 @@ ShellRoot {
     property string pane: "binds"
 
     // How far into the opening animation a given sidebar entry is, 0 to 1.
-    // Task 5 gives `intro` something to do; until then everything is arrived.
-    property real intro: 1.0
+    //
+    // serpantinum staggers twelve tabs by `idx * 0.04`. We have three, and at
+    // that spacing the stagger is not visible at all — the whole point is that
+    // the window ASSEMBLES rather than appears, which is the same handwriting
+    // the switcher uses when a rig comes up. 0.12 over a durSpring run is what
+    // three entries need; it is a number to judge on screen, not a constant to
+    // defend.
+    //
+    // The last entry starts at 0.24 and is fully arrived at 0.79, comfortably
+    // inside the run. Widen the stagger and that sum is what has to be redone:
+    // push start + 0.55 past 1.0 and an entry stays dim forever.
+    property real intro: 0.0
 
     function entryProgress(i) {
-        return 1.0;
+        if (root.intro >= 1.0) return 1.0;
+        const start = i * 0.12;
+        const p = Math.max(0.0, Math.min(1.0, (root.intro - start) / 0.55));
+        // OutQuart: arrives fast and settles, matching the OutQuint the
+        // highlight and the press use without being the same curve twice.
+        return 1.0 - Math.pow(1.0 - p, 4);
     }
+
 
     // Ctrl, not a plain digit: the search field has focus by default and owns
     // every bare key. Shortcut rather than a Keys handler because the pane
@@ -97,7 +113,31 @@ ShellRoot {
             // The panel fades in where it is, without sliding down from above:
             // vertical movement was exactly what read as "something showed up".
             opacity: 0
-            Component.onCompleted: opacity = 1
+            Component.onCompleted: {
+                opacity = 1;
+                introAnim.start();
+            }
+
+            // It grows the last 5% into place while it fades. Still not a
+            // slide — a scale has no direction, which is the whole reason it is
+            // allowed where a downward slide was not.
+            scale: 0.95 + (0.05 * root.intro)
+
+            // Driving `root.intro` from here rather than from ShellRoot: this
+            // file is the one component the offscreen load harness cannot check
+            // (PanelWindow and the WlrLayershell attached properties need the
+            // plugin), so whether ShellRoot's default property would accept a
+            // non-visual child is a question nothing here can answer. A
+            // Rectangle's certainly does.
+            NumberAnimation {
+                id: introAnim
+                target: root
+                property: "intro"
+                from: 0.0
+                to: 1.0
+                duration: Tokens.durSpring
+                easing.type: Easing.OutQuint
+            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durEffects
@@ -125,6 +165,12 @@ ShellRoot {
                     id: sidebar
                     width: 190
                     height: parent.height
+
+                    // The sidebar comes in from the left, and its entries come
+                    // in after it, each on its own delay. Both are driven by the
+                    // one `intro` value, so they cannot drift apart.
+                    opacity: root.intro
+                    transform: Translate { x: -30 * (1.0 - root.intro) }
 
                     // The selection TRAVELS. One rectangle, told where the
                     // current entry is, animating there — rather than one fill

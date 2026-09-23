@@ -21,18 +21,29 @@ import QtQuick
 Singleton {
     id: root
 
+    // A name fontconfig qualified with a bracketed subset marker — "Iosevka
+    // Nerd Font [UKWN]" and the like. Qt.fontFamilies() lists them, and Qt
+    // cannot resolve them: measured on 2026-09-23, the glyph rendered under
+    // "Iosevka Nerd Font [UKWN]" had exactly the advance it had under a family
+    // name invented on the spot, i.e. it fell back. Picking one of these would
+    // mean `available` said yes and the sidebar showed boxes — the one outcome
+    // this whole singleton exists to prevent.
+    function usable(name) {
+        return name.indexOf("[") < 0;
+    }
+
     readonly property string family: {
         const families = Qt.fontFamilies();
         for (const name of families) {
             // "Mono" and "Propo" variants are the same coverage at different
             // widths; the first match is as good as any, and the sidebar sets
             // its own pixel size regardless.
-            if (/nerd font/i.test(name)) return name;
+            if (/nerd font/i.test(name) && root.usable(name)) return name;
         }
         // Symbols-only builds carry the glyph range without the Latin text,
         // which is all the icon Text needs.
         for (const name of families) {
-            if (/symbols/i.test(name)) return name;
+            if (/symbols/i.test(name) && root.usable(name)) return name;
         }
         return "";
     }
