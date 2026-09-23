@@ -135,9 +135,7 @@ ShellRoot {
                         label: "health"
                         shortcut: "ctrl+3"
                         current: root.pane === "health"
-                        // Wired to Doctor.hasProblems in Task 4; there is nothing
-                        // to read it from yet.
-                        badge: false
+                        badge: Doctor.hasProblems
                         onPicked: root.pane = "health"
                     }
                 }
@@ -151,6 +149,11 @@ ShellRoot {
                         anchors.fill: parent
                         visible: root.pane === "binds"
                         active: root.pane === "binds"
+                    }
+
+                    HealthPane {
+                        anchors.fill: parent
+                        visible: root.pane === "health"
                     }
                 }
             }
