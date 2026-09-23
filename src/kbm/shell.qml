@@ -19,6 +19,35 @@ import QtQuick
 ShellRoot {
     id: root
 
+    // Which pane is showing: "binds", "rigs" or "health". The sidebar sets it.
+    property string pane: "binds"
+
+    // Ctrl, not a plain digit: the search field has focus by default and owns
+    // every bare key. Shortcut rather than a Keys handler because the pane
+    // switch has to work from panes that have nothing focusable in them.
+    Shortcut { sequences: ["Ctrl+1"]; onActivated: root.pane = "binds" }
+    Shortcut { sequences: ["Ctrl+2"]; onActivated: root.pane = "rigs" }
+    Shortcut { sequences: ["Ctrl+3"]; onActivated: root.pane = "health" }
+
+    // Escape closes the surface from the panes that have no key handler of their
+    // own. Disabled on binds, where Escape first cancels a pick — BindsPane
+    // handles it there, and a Shortcut would take the key before it could.
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: root.pane !== "binds"
+        onActivated: Qt.quit()
+    }
+
+    // Hiding a pane does NOT take the keyboard away from the field inside it —
+    // measured on Qt 6.11.2, see BindsPane.active. So leaving binds moves focus
+    // off it by hand, and coming back puts it on the search field again.
+    onPaneChanged: {
+        if (root.pane === "binds")
+            binds.focusSearch();
+        else
+            panel.forceActiveFocus();
+    }
+
     PanelWindow {
         id: win
         visible: true
@@ -69,10 +98,61 @@ ShellRoot {
                 }
             }
 
-            BindsPane {
-                id: binds
+            // The sidebar first, then whichever pane is current.
+            //
+            // 160 for the sidebar: the binds table is the widest thing in this
+            // window and feels every pixel of it. That is the cost of the window
+            // saying what is in it, and it was taken deliberately.
+            Row {
                 anchors.fill: parent
                 anchors.margins: 22
+                spacing: 18
+
+                Column {
+                    id: sidebar
+                    width: 160
+                    height: parent.height
+                    spacing: 8
+
+                    SidebarEntry {
+                        width: parent.width
+                        label: "binds"
+                        shortcut: "ctrl+1"
+                        current: root.pane === "binds"
+                        onPicked: root.pane = "binds"
+                    }
+
+                    SidebarEntry {
+                        width: parent.width
+                        label: "rigs"
+                        shortcut: "ctrl+2"
+                        current: root.pane === "rigs"
+                        onPicked: root.pane = "rigs"
+                    }
+
+                    SidebarEntry {
+                        width: parent.width
+                        label: "health"
+                        shortcut: "ctrl+3"
+                        current: root.pane === "health"
+                        // Wired to Doctor.hasProblems in Task 4; there is nothing
+                        // to read it from yet.
+                        badge: false
+                        onPicked: root.pane = "health"
+                    }
+                }
+
+                Item {
+                    width: parent.width - sidebar.width - parent.spacing
+                    height: parent.height
+
+                    BindsPane {
+                        id: binds
+                        anchors.fill: parent
+                        visible: root.pane === "binds"
+                        active: root.pane === "binds"
+                    }
+                }
             }
 
             // The result of an edit goes at the bottom of the panel rather than into

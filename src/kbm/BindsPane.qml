@@ -16,6 +16,16 @@ import QtQuick
 Item {
     id: pane
 
+    // Whether this pane is the one on screen. The window sets it.
+    //
+    // NOT derivable from `visible`, which is what it looks like it should be.
+    // Measured on Qt 6.11.2 (probe, 2026-09-23): an item that is hidden KEEPS
+    // active focus — the search field below goes on receiving every keystroke
+    // while the Rigs or Health pane is showing. Without this flag, a Delete
+    // pressed on another pane still reaches the binds list and writes a remap,
+    // which is the bug the previous branch shipped.
+    property bool active: true
+
     property string query: ""
     property bool onlyDivergent: false
     property int selected: 0
@@ -241,6 +251,16 @@ Item {
                 // rows: selection is an index into the FILTERED list, and
                 // the search field is what holds focus.
                 Keys.onPressed: event => {
+                    // Another pane is showing, so none of this is addressed to
+                    // us. Accepted rather than ignored: this field still holds
+                    // active focus while hidden (see pane.active), so letting the
+                    // event through would type the other pane's keystrokes into
+                    // the search query as well as run the list's actions on them.
+                    if (!pane.active) {
+                        event.accepted = true;
+                        return;
+                    }
+
                     // The picker owns the keyboard while a pick is open: the
                     // list underneath is only hidden, not gone, and its
                     // TextInput keeps focus — without this guard, navigating
