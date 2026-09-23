@@ -22,6 +22,30 @@ ShellRoot {
     // Which pane is showing: "binds", "rigs" or "health". The sidebar sets it.
     property string pane: "binds"
 
+    // How far into the opening animation a given sidebar entry is, 0 to 1.
+    //
+    // serpantinum staggers twelve tabs by `idx * 0.04`. We have three, and at
+    // that spacing the stagger is not visible at all — the whole point is that
+    // the window ASSEMBLES rather than appears, which is the same handwriting
+    // the switcher uses when a rig comes up. 0.12 over a durSpring run is what
+    // three entries need; it is a number to judge on screen, not a constant to
+    // defend.
+    //
+    // The last entry starts at 0.24 and is fully arrived at 0.79, comfortably
+    // inside the run. Widen the stagger and that sum is what has to be redone:
+    // push start + 0.55 past 1.0 and an entry stays dim forever.
+    property real intro: 0.0
+
+    function entryProgress(i) {
+        if (root.intro >= 1.0) return 1.0;
+        const start = i * 0.12;
+        const p = Math.max(0.0, Math.min(1.0, (root.intro - start) / 0.55));
+        // OutQuart: arrives fast and settles, matching the OutQuint the
+        // highlight and the press use without being the same curve twice.
+        return 1.0 - Math.pow(1.0 - p, 4);
+    }
+
+
     // Ctrl, not a plain digit: the search field has focus by default and owns
     // every bare key. Shortcut rather than a Keys handler because the pane
     // switch has to work from panes that have nothing focusable in them.
@@ -89,7 +113,31 @@ ShellRoot {
             // The panel fades in where it is, without sliding down from above:
             // vertical movement was exactly what read as "something showed up".
             opacity: 0
-            Component.onCompleted: opacity = 1
+            Component.onCompleted: {
+                opacity = 1;
+                introAnim.start();
+            }
+
+            // It grows the last 5% into place while it fades. Still not a
+            // slide — a scale has no direction, which is the whole reason it is
+            // allowed where a downward slide was not.
+            scale: 0.95 + (0.05 * root.intro)
+
+            // Driving `root.intro` from here rather than from ShellRoot: this
+            // file is the one component the offscreen load harness cannot check
+            // (PanelWindow and the WlrLayershell attached properties need the
+            // plugin), so whether ShellRoot's default property would accept a
+            // non-visual child is a question nothing here can answer. A
+            // Rectangle's certainly does.
+            NumberAnimation {
+                id: introAnim
+                target: root
+                property: "intro"
+                from: 0.0
+                to: 1.0
+                duration: Tokens.durSpring
+                easing.type: Easing.OutQuint
+            }
             Behavior on opacity {
                 NumberAnimation {
                     duration: Tokens.durEffects
@@ -99,44 +147,119 @@ ShellRoot {
             }
 
             // The sidebar first, then whichever pane is current.
-            //
-            // 160 for the sidebar: the binds table is the widest thing in this
-            // window and feels every pixel of it. That is the cost of the window
-            // saying what is in it, and it was taken deliberately.
             Row {
                 anchors.fill: parent
                 anchors.margins: 22
                 spacing: 18
 
-                Column {
+                // The sidebar: one highlight, three entries, and nothing else
+                // deciding what the selection looks like.
+                //
+                // 190, not serpantinum's 260. Their popup is far wider than
+                // ours. At this panel's 860 cap, less its 22 margins and the 18
+                // between sidebar and pane, there are 816 to divide: 260 would
+                // leave the binds table 538, and that table is already the
+                // widest thing in here. 190 leaves it 608, thirty less than the
+                // 638 it had.
+                Item {
                     id: sidebar
-                    width: 160
+                    width: 190
                     height: parent.height
-                    spacing: 8
 
-                    SidebarEntry {
-                        width: parent.width
-                        label: "binds"
-                        shortcut: "ctrl+1"
-                        current: root.pane === "binds"
-                        onPicked: root.pane = "binds"
+                    // The sidebar comes in from the left, and its entries come
+                    // in after it, each on its own delay. Both are driven by the
+                    // one `intro` value, so they cannot drift apart.
+                    opacity: root.intro
+                    transform: Translate { x: -30 * (1.0 - root.intro) }
+
+                    // The selection TRAVELS. One rectangle, told where the
+                    // current entry is, animating there — rather than one fill
+                    // appearing while another disappears, which is what the
+                    // entries did before and what read as the selection
+                    // blinking from place to place.
+                    //
+                    // Positioned off the entry items themselves rather than off
+                    // an index times a row height: the two would have to be kept
+                    // in step by hand, and the first spacing change would break
+                    // it silently.
+                    //
+                    // Those y values are the entries' own, inside `entries`, and
+                    // are used here as if they were the sidebar's. That holds
+                    // only while `entries` sits at y 0, which it does — it has
+                    // no anchors and a Column defaults to (0, 0). Give that
+                    // Column a y or an anchor and this has to add `entries.y`.
+                    Rectangle {
+                        id: highlight
+                        z: 0
+
+                        // Typed as the component, not as Item: the opacity below
+                        // reads `progress`, which only a SidebarEntry has, and
+                        // qmllint refuses the loose type outright.
+                        readonly property SidebarEntry target: root.pane === "rigs" ? eRigs
+                                                             : root.pane === "health" ? eHealth
+                                                             : eBinds
+
+                        x: 0
+                        width: sidebar.width
+                        y: highlight.target.y
+                        height: highlight.target.height
+                        radius: Tokens.radRow
+                        color: Tokens.c.secondaryContainer
+                        border.width: 1
+                        border.color: Tokens.c.primary
+                        opacity: highlight.target.progress
+
+                        Behavior on y {
+                            NumberAnimation { duration: Tokens.durMove; easing.type: Easing.OutQuint }
+                        }
+                        Behavior on height {
+                            NumberAnimation { duration: Tokens.durMove; easing.type: Easing.OutQuint }
+                        }
                     }
 
-                    SidebarEntry {
+                    // z on the column, not on each entry: the entries are the
+                    // column's children, so their z orders them against each
+                    // other, not against the highlight. The column is the
+                    // highlight's sibling and is what has to sit above it.
+                    Column {
+                        id: entries
+                        z: 1
                         width: parent.width
-                        label: "rigs"
-                        shortcut: "ctrl+2"
-                        current: root.pane === "rigs"
-                        onPicked: root.pane = "rigs"
-                    }
+                        spacing: 8
 
-                    SidebarEntry {
-                        width: parent.width
-                        label: "health"
-                        shortcut: "ctrl+3"
-                        current: root.pane === "health"
-                        badge: Doctor.hasProblems
-                        onPicked: root.pane = "health"
+                        SidebarEntry {
+                            id: eBinds
+                            width: parent.width
+                            label: "binds"
+                            shortcut: "ctrl+1"
+                            icon: Icons.binds
+                            current: root.pane === "binds"
+                            progress: root.entryProgress(0)
+                            onPicked: root.pane = "binds"
+                        }
+
+                        SidebarEntry {
+                            id: eRigs
+                            width: parent.width
+                            label: "rigs"
+                            shortcut: "ctrl+2"
+                            icon: Icons.rigs
+                            current: root.pane === "rigs"
+                            progress: root.entryProgress(1)
+                            onPicked: root.pane = "rigs"
+                        }
+
+                        SidebarEntry {
+                            id: eHealth
+                            width: parent.width
+                            label: "health"
+                            shortcut: "ctrl+3"
+                            icon: Icons.health
+                            current: root.pane === "health"
+                            progress: root.entryProgress(2)
+                            badge: Doctor.hasProblems
+                            onPicked: root.pane = "health"
+                        }
                     }
                 }
 
