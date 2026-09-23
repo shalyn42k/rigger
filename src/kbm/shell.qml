@@ -151,6 +151,11 @@ ShellRoot {
                         active: root.pane === "binds"
                     }
 
+                    RigsPane {
+                        anchors.fill: parent
+                        visible: root.pane === "rigs"
+                    }
+
                     HealthPane {
                         anchors.fill: parent
                         visible: root.pane === "health"
