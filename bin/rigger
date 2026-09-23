@@ -8,6 +8,7 @@
 #   rigger settings             the keybinds reference (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
+#   rigger rigs <cmd>           the registry: add, rename, exclude, include, list
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
@@ -330,6 +331,78 @@ surface() {
 
 cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe"; }
 cmd_settings() { surface "$RIGGER/src/kbm"    "qs -p $RIGGER/src/kbm"; }
+
+# ── the registry ───────────────────────────────────────────────────────────
+#
+# The only commands that WRITE rigs.conf. lib/rigreg.lua does the work — the
+# surface and this command shell out to the same library, so there is one idea of
+# what a valid write is rather than two that drift.
+#
+# lua rather than the bash registry in lib/rigs.sh: that one exists because rigdo
+# runs on every contract combo press and starting an interpreter there is a
+# noticeable delay. Nothing on this path is hot, and the safe write is already
+# written once in lua.
+rigs__lua() {
+    env RIGGER_ROOT="$RIGGER" RIGS_ARG1="${1:-}" RIGS_ARG2="${2:-}" lua -e "
+        package.path = os.getenv('RIGGER_ROOT') .. '/lib/?.lua;' .. package.path
+        $3
+    "
+}
+
+# A refusal is a line written for a person, not a traceback: the Rigs pane shows
+# whatever comes back on stderr exactly as it arrives.
+RIGS_GUARD='
+    local function refuse(err)
+        io.stderr:write("rigger: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
+        os.exit(1)
+    end
+'
+
+cmd_rigs() {
+    local sub="${1:-}"
+    case "$sub" in
+        add)
+            [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
+            rigs__lua "$2" "" "$RIGS_GUARD"'
+                local rigreg = require("rigreg")
+                local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"))
+                if not ok then refuse(name) end
+                print(name)
+            '
+            ;;
+        rename)
+            [[ -n "${2:-}" && -n "${3:-}" ]] || { echo "usage: rigger rigs rename <old> <new>" >&2; exit 1; }
+            rigs__lua "$2" "$3" "$RIGS_GUARD"'
+                local rigreg = require("rigreg")
+                local ok, err = pcall(rigreg.rename, os.getenv("RIGS_ARG1"), os.getenv("RIGS_ARG2"))
+                if not ok then refuse(err) end
+            '
+            ;;
+        exclude|include)
+            [[ -n "${2:-}" && -n "${3:-}" ]] || { echo "usage: rigger rigs $sub <rig> <directory>" >&2; exit 1; }
+            RIGS_OP="$sub" rigs__lua "$2" "$3" "$RIGS_GUARD"'
+                local rigreg = require("rigreg")
+                local op = rigreg[os.getenv("RIGS_OP")]
+                local ok, out = pcall(op, os.getenv("RIGS_ARG1"), os.getenv("RIGS_ARG2"))
+                if not ok then refuse(out) end
+                for _, name in ipairs(out) do print(name) end
+            '
+            ;;
+        list)
+            rigs__lua "" "" "$RIGS_GUARD"'
+                local json   = require("json")
+                local rigreg = require("rigreg")
+                local ok, out = pcall(rigreg.entries)
+                if not ok then refuse(out) end
+                print(json.encode(out))
+            '
+            ;;
+        *)
+            echo "usage: rigger rigs add <path> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
+            exit 1
+            ;;
+    esac
+}
 
 # ── status and doctor ──────────────────────────────────────────────────────
 cmd_status() {
@@ -663,6 +736,7 @@ case "${1:-}" in
     settings)  cmd_settings ;;
     status)    cmd_status ;;
     doctor)    shift; cmd_doctor "$@" ;;
+    rigs)      shift; cmd_rigs "$@" ;;
     login)     cmd_login ;;
     daemons)   cmd_daemons ;;
     scan)      cmd_scan ;;
