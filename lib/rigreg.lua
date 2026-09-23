@@ -323,6 +323,11 @@ function M.entries(conf)
             hypr     = rig.hypr,
             explicit = M.is_explicit(rig.name, conf),
             exclude  = excluded,
+            -- What this rig hands over as things stand, i.e. with the exclusions
+            -- already applied. Together with `exclude` it is the full set of
+            -- directories the rig HAS, which is what a surface needs to offer
+            -- each one as a toggle rather than only the ones already off.
+            links    = rigs.links(rig),
         }
     end
     return out

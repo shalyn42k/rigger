@@ -53,6 +53,10 @@ printf 'kitty\n' > "$XDG_CONFIG_HOME/rigger/rigs/alpha/exclude"
 r rename alpha Work >/dev/null
 r list | grep -q '"name":"Work"' && ok "rename: the new name is what the registry reports" || bad "rename: $(r list)"
 r list | grep -q '"name":"alpha"' && bad "rename: the old name survived" || ok "rename: the old name is gone"
+# The Rigs pane offers every directory as a toggle, so it needs the ones that are
+# NOT excluded too. These fixtures carry nothing but hypr/, so the set is empty —
+# what is being pinned is that the field is there and is an array.
+r list | grep -q '"links":\[\]' && ok "list reports the handed-over directories" || bad "list has no links field: $(r list)"
 [[ -f "$XDG_CONFIG_HOME/rigger/rigs/Work/exclude" ]] \
     && ok "rename carried rigger's own per-rig directory" \
     || bad "rename left the per-rig directory behind"
