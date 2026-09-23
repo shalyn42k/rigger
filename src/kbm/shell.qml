@@ -22,6 +22,14 @@ ShellRoot {
     // Which pane is showing: "binds", "rigs" or "health". The sidebar sets it.
     property string pane: "binds"
 
+    // How far into the opening animation a given sidebar entry is, 0 to 1.
+    // Task 5 gives `intro` something to do; until then everything is arrived.
+    property real intro: 1.0
+
+    function entryProgress(i) {
+        return 1.0;
+    }
+
     // Ctrl, not a plain digit: the search field has focus by default and owns
     // every bare key. Shortcut rather than a Keys handler because the pane
     // switch has to work from panes that have nothing focusable in them.
@@ -99,44 +107,113 @@ ShellRoot {
             }
 
             // The sidebar first, then whichever pane is current.
-            //
-            // 160 for the sidebar: the binds table is the widest thing in this
-            // window and feels every pixel of it. That is the cost of the window
-            // saying what is in it, and it was taken deliberately.
             Row {
                 anchors.fill: parent
                 anchors.margins: 22
                 spacing: 18
 
-                Column {
+                // The sidebar: one highlight, three entries, and nothing else
+                // deciding what the selection looks like.
+                //
+                // 190, not serpantinum's 260. Their popup is far wider than
+                // ours. At this panel's 860 cap, less its 22 margins and the 18
+                // between sidebar and pane, there are 816 to divide: 260 would
+                // leave the binds table 538, and that table is already the
+                // widest thing in here. 190 leaves it 608, thirty less than the
+                // 638 it had.
+                Item {
                     id: sidebar
-                    width: 160
+                    width: 190
                     height: parent.height
-                    spacing: 8
 
-                    SidebarEntry {
-                        width: parent.width
-                        label: "binds"
-                        shortcut: "ctrl+1"
-                        current: root.pane === "binds"
-                        onPicked: root.pane = "binds"
+                    // The selection TRAVELS. One rectangle, told where the
+                    // current entry is, animating there — rather than one fill
+                    // appearing while another disappears, which is what the
+                    // entries did before and what read as the selection
+                    // blinking from place to place.
+                    //
+                    // Positioned off the entry items themselves rather than off
+                    // an index times a row height: the two would have to be kept
+                    // in step by hand, and the first spacing change would break
+                    // it silently.
+                    //
+                    // Those y values are the entries' own, inside `entries`, and
+                    // are used here as if they were the sidebar's. That holds
+                    // only while `entries` sits at y 0, which it does — it has
+                    // no anchors and a Column defaults to (0, 0). Give that
+                    // Column a y or an anchor and this has to add `entries.y`.
+                    Rectangle {
+                        id: highlight
+                        z: 0
+
+                        // Typed as the component, not as Item: the opacity below
+                        // reads `progress`, which only a SidebarEntry has, and
+                        // qmllint refuses the loose type outright.
+                        readonly property SidebarEntry target: root.pane === "rigs" ? eRigs
+                                                             : root.pane === "health" ? eHealth
+                                                             : eBinds
+
+                        x: 0
+                        width: sidebar.width
+                        y: highlight.target.y
+                        height: highlight.target.height
+                        radius: Tokens.radRow
+                        color: Tokens.c.secondaryContainer
+                        border.width: 1
+                        border.color: Tokens.c.primary
+                        opacity: highlight.target.progress
+
+                        Behavior on y {
+                            NumberAnimation { duration: Tokens.durMove; easing.type: Easing.OutQuint }
+                        }
+                        Behavior on height {
+                            NumberAnimation { duration: Tokens.durMove; easing.type: Easing.OutQuint }
+                        }
                     }
 
-                    SidebarEntry {
+                    // z on the column, not on each entry: the entries are the
+                    // column's children, so their z orders them against each
+                    // other, not against the highlight. The column is the
+                    // highlight's sibling and is what has to sit above it.
+                    Column {
+                        id: entries
+                        z: 1
                         width: parent.width
-                        label: "rigs"
-                        shortcut: "ctrl+2"
-                        current: root.pane === "rigs"
-                        onPicked: root.pane = "rigs"
-                    }
+                        spacing: 8
 
-                    SidebarEntry {
-                        width: parent.width
-                        label: "health"
-                        shortcut: "ctrl+3"
-                        current: root.pane === "health"
-                        badge: Doctor.hasProblems
-                        onPicked: root.pane = "health"
+                        SidebarEntry {
+                            id: eBinds
+                            width: parent.width
+                            label: "binds"
+                            shortcut: "ctrl+1"
+                            icon: Icons.binds
+                            current: root.pane === "binds"
+                            progress: root.entryProgress(0)
+                            onPicked: root.pane = "binds"
+                        }
+
+                        SidebarEntry {
+                            id: eRigs
+                            width: parent.width
+                            label: "rigs"
+                            shortcut: "ctrl+2"
+                            icon: Icons.rigs
+                            current: root.pane === "rigs"
+                            progress: root.entryProgress(1)
+                            onPicked: root.pane = "rigs"
+                        }
+
+                        SidebarEntry {
+                            id: eHealth
+                            width: parent.width
+                            label: "health"
+                            shortcut: "ctrl+3"
+                            icon: Icons.health
+                            current: root.pane === "health"
+                            progress: root.entryProgress(2)
+                            badge: Doctor.hasProblems
+                            onPicked: root.pane = "health"
+                        }
                     }
                 }
 
