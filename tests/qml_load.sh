@@ -97,7 +97,7 @@ props_for() {
     case "$1" in
         BindRow)      echo 'bind: ({ keys: "SUPER + Q", per: ({}), mark: "=" }); rigNames: ["alpha"]' ;;
         KeyPicker)    echo 'action: "close"; taken: ({})' ;;
-        SidebarEntry) echo 'label: "health"; shortcut: "ctrl+3"; current: true; badge: true' ;;
+        SidebarEntry) echo 'label: "health"; shortcut: "ctrl+3"; icon: "H"; current: true; badge: true; progress: 1.0' ;;
         RigsPane)     echo 'rigs: [
             ({ name: "alpha", path: "/home/probe/rigs/alpha", hypr: "/home/probe/rigs/alpha/hypr",
                explicit: false, links: ["gtk-3.0", "kitty"], exclude: [] }),
