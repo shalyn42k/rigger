@@ -57,7 +57,7 @@ Item {
 
             Text {
                 width: parent.width
-                visible: Doctor.data === null && Doctor.error === ""
+                visible: !Doctor.report && Doctor.error === ""
                 text: "reading…"
                 color: Tokens.c.outline
                 font.pixelSize: 13
@@ -67,8 +67,8 @@ Item {
             Text {
                 width: parent.width
                 wrapMode: Text.WrapAnywhere
-                visible: Doctor.data !== null
-                text: "registry: " + (Doctor.data ? Doctor.data.config : "")
+                visible: !!Doctor.report
+                text: "registry: " + (Doctor.report ? Doctor.report.config : "")
                 color: Tokens.c.onSurfaceVariant
                 font.pixelSize: 12
             }
@@ -76,7 +76,7 @@ Item {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                visible: Doctor.data !== null && Doctor.data.norigs !== undefined
+                visible: !!Doctor.report && Doctor.report.norigs !== undefined
                 text: "no rigs are declared. Add one with the Rigs pane, or write "
                       + "a line into the registry by hand."
                 color: Tokens.c.onErrorContainer
@@ -90,7 +90,7 @@ Item {
             Column {
                 width: parent.width
                 spacing: 6
-                visible: Doctor.data !== null && Doctor.data.problems.length > 0
+                visible: !!Doctor.report && Doctor.report.problems.length > 0
 
                 Text {
                     text: "problems"
@@ -100,7 +100,7 @@ Item {
                 }
 
                 Repeater {
-                    model: Doctor.data ? Doctor.data.problems : []
+                    model: Doctor.report ? Doctor.report.problems : []
 
                     Text {
                         required property var modelData
@@ -115,7 +115,7 @@ Item {
 
             // ── the rigs ─────────────────────────────────────────────
             Repeater {
-                model: Doctor.data ? Doctor.data.rigs : []
+                model: Doctor.report ? Doctor.report.rigs : []
 
                 Rectangle {
                     required property var modelData
@@ -189,12 +189,12 @@ Item {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                visible: Doctor.data !== null
-                text: Doctor.data && Doctor.data.hyprIsOurs
+                visible: !!Doctor.report
+                text: Doctor.report && Doctor.report.hyprIsOurs
                     ? "~/.config/hypr: rigger's entry point is in place"
                     : "~/.config/hypr is not rigger's — a switch would not reach "
                       + "the compositor. Put it back with: rigger install"
-                color: Doctor.data && Doctor.data.hyprIsOurs ? Tokens.c.onSurfaceVariant
+                color: Doctor.report && Doctor.report.hyprIsOurs ? Tokens.c.onSurfaceVariant
                                                              : Tokens.c.onErrorContainer
                 font.pixelSize: 12
             }
@@ -236,7 +236,7 @@ Item {
             Column {
                 width: parent.width
                 spacing: 4
-                visible: Doctor.data !== null && Doctor.data.lastError
+                visible: !!(Doctor.report && Doctor.report.lastError)
 
                 Text {
                     text: "what rigger last failed at"
@@ -248,7 +248,7 @@ Item {
                 Text {
                     width: parent.width
                     wrapMode: Text.WordWrap
-                    text: Doctor.data && Doctor.data.lastError ? Doctor.data.lastError : ""
+                    text: Doctor.report && Doctor.report.lastError ? Doctor.report.lastError : ""
                     color: Tokens.c.onErrorContainer
                     font.pixelSize: 11
                 }

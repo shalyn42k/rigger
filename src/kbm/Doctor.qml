@@ -20,7 +20,14 @@ Singleton {
     // Its arrays are always arrays and `lastError` is an explicit null — that is
     // doctor --json's contract, so the pane reads fields without guarding each
     // one. `norigs` is the exception: it appears only when no rigs are declared.
-    property var data: null
+    //
+    // NOT called `data`, which is the obvious name and is taken: `data` is the
+    // default property every QML object already has, so `Doctor.data` resolves to
+    // the list of child objects — the Process below — and not to this. Measured
+    // on Qt 6.11.2 (probe, 2026-09-23): the pane read a Process where it expected
+    // the report, and every field came back undefined. Declaring it does not
+    // shadow the inherited one; it just loses.
+    property var report: null
 
     // "The command would not run", or "that was not JSON". NOT a non-zero exit:
     // doctor exits 1 whenever something is wrong, which is the normal case this
@@ -31,12 +38,12 @@ Singleton {
     // disagree about whether this machine is healthy.
     readonly property bool hasProblems: {
         if (root.error !== "") return true;
-        if (!root.data) return false;
-        if ((root.data.problems || []).length > 0) return true;
-        if (root.data.hyprIsOurs === false) return true;
-        if (root.data.norigs !== undefined) return true;
-        if (root.data.lastError) return true;
-        for (const rig of (root.data.rigs || []))
+        if (!root.report) return false;
+        if ((root.report.problems || []).length > 0) return true;
+        if (root.report.hyprIsOurs === false) return true;
+        if (root.report.norigs !== undefined) return true;
+        if (root.report.lastError) return true;
+        for (const rig of (root.report.rigs || []))
             if ((rig.warnings || []).length > 0) return true;
         return false;
     }
@@ -45,7 +52,7 @@ Singleton {
     // left at the top of ~/.config/hypr, which is worth seeing and is not a
     // failure. Kept out of hasProblems deliberately — a badge that is always on
     // is a badge nobody reads.
-    readonly property var stray: root.data ? (root.data.stray || []) : []
+    readonly property var stray: root.report ? (root.report.stray || []) : []
 
     function reload() {
         root.error = "";
@@ -68,7 +75,7 @@ Singleton {
                     return;
                 }
                 try {
-                    root.data = JSON.parse(this.text);
+                    root.report = JSON.parse(this.text);
                 } catch (e) {
                     root.error = "couldn't parse rigger doctor --json: " + e;
                 }
