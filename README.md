@@ -259,3 +259,13 @@ bash tests/qml_lint.sh            # the switcher
 
 Design notes live in `docs/design/`. `docs/tech-debt.md` lists what's
 known to be rough.
+
+## License
+
+[MIT](LICENSE).
+
+---
+
+P.S. The settings window, its keyboard map in particular, was inspired by
+[hyprKCS](https://github.com/kosa12/hyprKCS), a keybind manager for Hyprland.
+LLMs were used while developing this project.
