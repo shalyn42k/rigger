@@ -51,10 +51,24 @@ mkrig gh dots/.config/hypr
 img "$TMP/rigs/gh/.github/assets/Logo.SVG"
 expect "Logo.SVG under .github/assets, any case" "$(scan gh 5)" "$TMP/rigs/gh/.github/assets/Logo.SVG"
 
+svg() { mkdir -p "$(dirname "$1")"; printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s"/>' "$2" "$3" > "$1"; }
+
 mkrig project dots/.config/hypr
-img "$TMP/rigs/project/.github/assets/illogical-impulse.svg"
-expect "the one svg in .github/assets, whatever it is called" \
+svg "$TMP/rigs/project/.github/assets/illogical-impulse.svg" 100 100
+expect "the one square svg in .github/assets, whatever it is called" \
     "$(scan project 5)" "$TMP/rigs/project/.github/assets/illogical-impulse.svg"
+
+# end-4: a wordmark (logo + name, 6885x1824) in .github/assets, the square
+# mark installed as an icon. The wordmark is unreadable in a square slot.
+mkrig wordmark dots/.config/hypr
+svg "$TMP/rigs/wordmark/.github/assets/illogical-impulse.svg" 6884.9998 1824
+svg "$TMP/rigs/wordmark/dots/.local/share/icons/illogical-impulse.svg" 1635 1635
+expect "a square icon over a wide wordmark" \
+    "$(scan wordmark 5)" "$TMP/rigs/wordmark/dots/.local/share/icons/illogical-impulse.svg"
+
+mkrig onlywide hypr
+svg "$TMP/rigs/onlywide/assets/banner.svg" 1200 300
+expect "a wordmark alone is not taken for a logo" "$(scan onlywide 5)" ""
 
 # ── wallpaper ───────────────────────────────────────────────────────────────
 expect "no wallpaper anywhere: empty" "$(scan plain 3)" ""

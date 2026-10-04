@@ -62,16 +62,40 @@ rigart_logo() {
         done
     done
 
-    # A project often names its logo after itself (illogical-impulse.svg). The
-    # one svg in a folder kept for the README's pictures is that logo; with
-    # more than one there it's a guess, so none is made.
-    local found
+    # A project often names its logo after itself (illogical-impulse.svg).
+    # Only a square-ish svg counts: end-4's .github/assets holds a 6885x1824
+    # wordmark, unreadable in the switcher's square slot, while the square
+    # mark is the icon the dots install under .local/share/icons.
+    local found f
     for dir in "$root/.github/assets" "$root/.github" "$root/assets"; do
         [[ -d "$dir" ]] || continue
-        found="$(find "$dir" -maxdepth 1 -type f -iname '*.svg' 2>/dev/null)"
-        [[ -n "$found" && "$(wc -l <<< "$found")" == 1 ]] && { echo "$found"; return 0; }
+        found=""
+        while IFS= read -r f; do
+            rigart__square "$f" && found+="$f"$'\n'
+        done < <(find "$dir" -maxdepth 1 -type f -iname '*.svg' 2>/dev/null | LC_ALL=C sort)
+        # One square svg there is the logo; several are a guess, so none.
+        [[ -n "$found" && "$(grep -c . <<< "$found")" == 1 ]] && { echo "${found%$'\n'}"; return 0; }
     done
+    while IFS= read -r f; do
+        rigart__square "$f" && { echo "$f"; return 0; }
+    done < <(find "$root" -maxdepth 6 \( -name .git -o -name node_modules \) -prune \
+                 -o -type f -path '*/.local/share/icons/*.svg' -print 2>/dev/null | LC_ALL=C sort)
     return 1
+}
+
+# Whether an svg is roughly square (at most 3:2 either way), read from its
+# viewBox or width/height. One we can't read is given the benefit of the doubt.
+rigart__square() {
+    local head w h
+    head="$(head -c 4096 "$1" 2>/dev/null | tr '\n' ' ')"
+    if [[ "$head" =~ viewBox=[\"\']([-0-9.e]+)[,[:space:]]+([-0-9.e]+)[,[:space:]]+([0-9.e]+)[,[:space:]]+([0-9.e]+) ]]; then
+        w="${BASH_REMATCH[3]}"; h="${BASH_REMATCH[4]}"
+    elif [[ "$head" =~ width=[\"\']([0-9.]+)[^\"\']*[\"\'].*height=[\"\']([0-9.]+) ]]; then
+        w="${BASH_REMATCH[1]}"; h="${BASH_REMATCH[2]}"
+    else
+        return 0
+    fi
+    awk -v w="$w" -v h="$h" 'BEGIN { if (w <= 0 || h <= 0) exit 0; r = w / h; exit !(r <= 1.5 && r >= 1 / 1.5) }'
 }
 
 # A path a rig's config names, resolved to where that file is inside the rig.
