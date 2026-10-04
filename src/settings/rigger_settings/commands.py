@@ -69,8 +69,12 @@ def load(done):
 
     def listed(code, out, err):
         names = [n for n in out.split("\n") if n.strip()]
-        if code != 0 or not names:
-            done([], state["active"], f"rig-active --list: {err.strip() or 'no rigs'}")
+        if code != 0:
+            done([], state["active"], f"rig-active --list: {err.strip() or code}")
+            return
+        if not names:
+            # Not a failure: a fresh install has no rigs yet.
+            done([], state["active"], "")
             return
         state["left"] = len(names)
         for n in names:

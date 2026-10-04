@@ -86,7 +86,19 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(Adw.Spinner(), "loading")
         self.error_page = Adw.StatusPage(icon_name="dialog-error-symbolic",
                                          title="Couldn't read the binds")
+        retry = Gtk.Button(label="Try again", halign=Gtk.Align.CENTER, css_classes=["pill"])
+        retry.connect("clicked", lambda *_: self.reload())
+        self.error_page.set_child(retry)
         self.stack.add_named(self.error_page, "error")
+        # A fresh install: nothing is wrong, there is just nothing to show yet.
+        add = Gtk.Button(label="Add a rig…", halign=Gtk.Align.CENTER,
+                         css_classes=["pill", "suggested-action"])
+        add.connect("clicked", lambda *_: self.add_rig())
+        self.stack.add_named(Adw.StatusPage(
+            icon_name="folder-new-symbolic", title="No rigs yet",
+            description="A rig is a folder with a Hyprland config inside — "
+                        "someone's dotfiles, or your own. Pick its folder to add it.",
+            child=add), "norigs")
         self.stack.add_named(Adw.StatusPage(icon_name="edit-find-symbolic",
                                             title="No binds match"), "empty")
         filtered.connect("items-changed", lambda *_: self._show_table_or_empty())
@@ -125,6 +137,12 @@ class Window(Adw.ApplicationWindow):
             self.stack.set_visible_child_name("error")
             return
         self.rigs, self.active = rigs, active
+        if not rigs:
+            self.names = []
+            self.rig_drop.set_model(Gtk.StringList.new([ALL_RIGS]))
+            self.store.remove_all()
+            self.stack.set_visible_child_name("norigs")
+            return
         names = [r.name for r in rigs]
         if names != self.names:
             self.names = names
@@ -188,6 +206,11 @@ class Window(Adw.ApplicationWindow):
             entry.set_text("")
         else:
             self.close()
+
+    def add_rig(self):
+        dialog = RigsDialog(self)
+        dialog.present(self)
+        dialog._pick_folder()
 
     # ── the keyboard map ──────────────────────────────────────────────────
 
