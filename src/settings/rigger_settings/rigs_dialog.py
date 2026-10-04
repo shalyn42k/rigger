@@ -1,8 +1,10 @@
-"""The rigs rigger knows about: add one, rename it, choose what it hands over."""
+"""The rigs rigger knows about: add one, rename it, choose what it hands over,
+and give it a logo and a wallpaper for the switcher."""
 
 import json
+import os
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, GdkPixbuf, GLib, Gtk
 
 from . import commands, registry
 
@@ -10,6 +12,28 @@ from . import commands, registry
 def _plain(row):
     row.set_use_markup(False)
     return row
+
+
+CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+
+_NONE = {
+    "logo": "none found — the switcher shows the rig's first letter",
+    "wallpaper": "none found — the switch reveals no wallpaper",
+}
+
+
+def _thumbnail(widget, path, w, h):
+    """Load a small copy later, off the first paint: a 5000-pixel wallpaper
+    loaded whole is tens of megabytes and a visible stall per rig."""
+    def load():
+        try:
+            # Twice the size it is shown at, for a scale-2 screen.
+            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, w * 2, h * 2, True)
+            widget.set_from_paintable(Gdk.Texture.new_for_pixbuf(pix))
+        except GLib.Error:
+            pass   # an unreadable file keeps the placeholder; the path is shown anyway
+        return False
+    GLib.idle_add(load)
 
 
 class RigsDialog(Adw.Dialog):
@@ -40,9 +64,14 @@ class RigsDialog(Adw.Dialog):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=5))
 
     def reload(self):
-        commands.run(["rigger", "rigs", "list"], self._listed)
+        # The list first, then what scan found for each rig's logo and wallpaper.
+        def listed(code, out, err):
+            commands.run(["rigger", "scan"], lambda c, o, _e: self._listed(
+                code, out, err, registry.parse_scan(o) if c == 0 else {}))
+        commands.run(["rigger", "rigs", "list"], listed)
 
-    def _listed(self, code, out, err):
+    def _listed(self, code, out, err, art=None):
+        art = art or {}
         if self.group:
             self.page.remove(self.group)
         self.group = Adw.PreferencesGroup(
@@ -61,9 +90,9 @@ class RigsDialog(Adw.Dialog):
             self.group.add(_plain(Adw.ActionRow(title="No rigs yet",
                                                 subtitle="Add one: pick the folder it lives in")))
         for rig in rigs:
-            self.group.add(self._rig_row(rig))
+            self.group.add(self._rig_row(rig, art.get(rig["name"], {})))
 
-    def _rig_row(self, rig):
+    def _rig_row(self, rig, art):
         name = rig["name"]
         active = name == self.win.active
         row = _plain(Adw.ExpanderRow())
@@ -77,9 +106,19 @@ class RigsDialog(Adw.Dialog):
             go.connect("clicked", lambda *_: self._switch(name))
             row.add_suffix(go)
 
+        # Gtk.Image, not Gtk.Picture: a picture asks for its file's own size and
+        # ignores a requested one; an image keeps to pixel_size.
+        logo = Gtk.Image(pixel_size=32, valign=Gtk.Align.CENTER,
+                         icon_name="image-missing-symbolic")
+        if art.get("logo"):
+            _thumbnail(logo, art["logo"], 32, 32)
+        row.add_prefix(logo)
+
         rename = Adw.EntryRow(title="Name", text=name, show_apply_button=True)
         rename.connect("apply", lambda e: self._rename(name, e.get_text().strip()))
         row.add_row(rename)
+        row.add_row(self._art_row(name, "logo", art.get("logo", "")))
+        row.add_row(self._art_row(name, "wallpaper", art.get("wallpaper", "")))
 
         for d, on in registry.dirs(rig):
             sw = _plain(Adw.SwitchRow())
@@ -90,6 +129,49 @@ class RigsDialog(Adw.Dialog):
                        lambda s, _p, d=d: self._toggled(s, name, d))
             row.add_row(sw)
         return row
+
+    def _art_row(self, name, kind, path):
+        row = _plain(Adw.ActionRow())
+        row.set_title(kind.capitalize())
+        row.set_subtitle(path or _NONE[kind])
+        row.set_subtitle_lines(1)
+        w, h = (32, 32) if kind == "logo" else (64, 36)
+        preview = Gtk.Image(pixel_size=w, valign=Gtk.Align.CENTER,
+                            icon_name="image-missing-symbolic")
+        if path:
+            _thumbnail(preview, path, w, h)
+        row.add_prefix(preview)
+
+        if registry.chosen(path, name, kind, CONFIG_HOME):
+            reset = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                               tooltip_text="Forget the chosen one and use what the rig has")
+            reset.connect("clicked", lambda *_: self._write(
+                registry.art_cmd(name, kind, None), f"{name}'s {kind} is the rig's own again"))
+            row.add_suffix(reset)
+        choose = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
+        choose.connect("clicked", lambda *_: self._pick_image(name, kind))
+        row.add_suffix(choose)
+        return row
+
+    def _pick_image(self, name, kind):
+        images = Gtk.FileFilter(name="Images")
+        for mime in ("image/png", "image/jpeg", "image/webp"):
+            images.add_mime_type(mime)
+        if kind == "logo":
+            images = Gtk.FileFilter(name="SVG or PNG")
+            images.add_mime_type("image/svg+xml")
+            images.add_mime_type("image/png")
+        dialog = Gtk.FileDialog(title=f"Pick {name}'s {kind}", default_filter=images)
+
+        def picked(d, result):
+            try:
+                f = d.open_finish(result)
+            except GLib.Error:   # cancelled
+                return
+            if f and f.get_path():
+                self._write(registry.art_cmd(name, kind, f.get_path()),
+                            f"{name}'s {kind} is set")
+        dialog.open(self.win, None, picked)
 
     def _pick_folder(self, *_):
         dialog = Gtk.FileDialog(title="Pick the rig's folder")

@@ -37,3 +37,27 @@ def has_problems(report):
     if "norigs" in report or report.get("lastError"):
         return True
     return any(rig.get("warnings") for rig in report.get("rigs") or [])
+
+
+# ── a rig's logo and wallpaper ────────────────────────────────────────────
+
+def parse_scan(text):
+    """`rigger scan` -> {name: {"wallpaper": path, "logo": path}}; "" when none."""
+    out = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        f = (line.split("\t") + [""] * 5)[:5]
+        out[f[0]] = {"wallpaper": f[2], "logo": f[4]}
+    return out
+
+
+def art_cmd(rig, kind, path):
+    """Choose a logo or wallpaper for a rig; None forgets the choice."""
+    return ["rigger", "rigs", kind, rig, path if path else "-"]
+
+
+def chosen(path, rig, kind, config_home):
+    """Whether `path` is the person's own choice rather than something found in
+    the rig — only then is there a choice to reset."""
+    return bool(path) and path.startswith(f"{config_home}/rigger/rigs/{rig}/{kind}.")

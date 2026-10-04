@@ -28,3 +28,23 @@ class Health(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertTrue(r.has_problems({**ok, **change}))
         self.assertTrue(r.has_problems(None))
+
+
+class Art(unittest.TestCase):
+    def test_parse_scan(self):
+        text = "a\tlua\t/w/a.png\twork\t/l/a.svg\nb\tlua\t\t\t\n\n"
+        self.assertEqual(r.parse_scan(text), {
+            "a": {"wallpaper": "/w/a.png", "logo": "/l/a.svg"},
+            "b": {"wallpaper": "", "logo": ""},
+        })
+
+    def test_art_cmd(self):
+        self.assertEqual(r.art_cmd("a", "logo", "/x/l.png"), ["rigger", "rigs", "logo", "a", "/x/l.png"])
+        self.assertEqual(r.art_cmd("a", "wallpaper", None), ["rigger", "rigs", "wallpaper", "a", "-"])
+
+    def test_chosen(self):
+        cfg = "/home/u/.config"
+        self.assertTrue(r.chosen(cfg + "/rigger/rigs/a/logo.png", "a", "logo", cfg))
+        self.assertFalse(r.chosen("/rigs/a/logo.svg", "a", "logo", cfg))
+        self.assertFalse(r.chosen(cfg + "/rigger/rigs/b/logo.png", "a", "logo", cfg))
+        self.assertFalse(r.chosen("", "a", "logo", cfg))
