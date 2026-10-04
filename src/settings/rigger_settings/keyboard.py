@@ -130,6 +130,11 @@ class KeyboardWindow(Adw.Window):
     def _prefer(self):
         return self._rig() or self.win.active
 
+    def refresh(self):
+        """Re-read the binds from the main window, after it reloaded them."""
+        self.by_keys = model.index(model.build_rows(self.win.rigs))
+        self._paint()
+
     def _mods_changed(self, button, name):
         (self.mods.add if button.get_active() else self.mods.discard)(name)
         self._paint()

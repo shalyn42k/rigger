@@ -24,6 +24,7 @@ class Window(Adw.ApplicationWindow):
         super().__init__(application=app, title="Rigger", default_width=960,
                          default_height=680)
         self.rigs, self.names, self.active = [], [], ""
+        self.keyboard = None
 
         self.rig_drop = Gtk.DropDown.new_from_strings([ALL_RIGS])
         self.cat_drop = Gtk.DropDown.new_from_strings(["All", *humanize.CATEGORIES])
@@ -52,7 +53,7 @@ class Window(Adw.ApplicationWindow):
         header.pack_start(self.cat_drop)
         header.set_title_widget(self.search)
         keyboard = Gtk.Button(icon_name="input-keyboard-symbolic", tooltip_text="Keyboard map")
-        keyboard.connect("clicked", lambda *_: KeyboardWindow(self).present())
+        keyboard.connect("clicked", lambda *_: self.open_keyboard())
         header.pack_end(keyboard)
         rigs_btn = Gtk.Button(icon_name="folder-symbolic", tooltip_text="Rigs")
         rigs_btn.connect("clicked", lambda *_: RigsDialog(self).present(self))
@@ -149,6 +150,10 @@ class Window(Adw.ApplicationWindow):
                 undo.connect("clicked", lambda _b, argv=notice.argv: self.edit(argv))
                 line.append(undo)
             self.notice_box.append(line)
+        # An open map shows what the table shows, after an edit too.
+        if self.keyboard is not None:
+            self.keyboard.refresh()
+
         # Out of "loading" by hand: _show_table_or_empty only moves between
         # table and empty, so that a filter change can't hide an error page.
         self.stack.set_visible_child_name("table")
@@ -183,6 +188,19 @@ class Window(Adw.ApplicationWindow):
             entry.set_text("")
         else:
             self.close()
+
+    # ── the keyboard map ──────────────────────────────────────────────────
+
+    def open_keyboard(self):
+        # One map, brought forward on a second click rather than stacked.
+        if self.keyboard is None:
+            self.keyboard = KeyboardWindow(self)
+            self.keyboard.connect("close-request", self._keyboard_closed)
+        self.keyboard.present()
+
+    def _keyboard_closed(self, *_):
+        self.keyboard = None
+        return False
 
     # ── table ─────────────────────────────────────────────────────────────
 
