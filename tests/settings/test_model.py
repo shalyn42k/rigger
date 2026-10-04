@@ -114,12 +114,23 @@ class Notices(unittest.TestCase):
                 partial="boom")
         out = m.notices([r])
         self.assertEqual(len(out), 1)
-        self.assertIn("failed to load", out[0])
+        self.assertIn("failed to load", out[0].text)
+        self.assertIsNone(out[0].argv)
 
     def test_orphan_and_drop_and_broken_table(self):
         r = rig("a", [], remaps=[{"from": "X", "to": "Y", "drop": False, "applied": False},
                                  {"from": "Z", "to": None, "drop": True, "applied": True}])
-        out = m.notices([r])
-        self.assertTrue(any("X" in n and "no longer" in n for n in out))
-        self.assertTrue(any("Z" in n and "removed" in n for n in out))
-        self.assertIn("broken", m.notices([rig("a", [], remap_error="line 3")])[0])
+        out = {n.text: n for n in m.notices([r])}
+        orphan = next(n for t, n in out.items() if "X" in t and "no longer" in t)
+        self.assertEqual(orphan.argv, ["kbm", "unremap", "a", "X"])
+        dropped = next(n for t, n in out.items() if "Z" in t and "removed" in t)
+        self.assertEqual((dropped.label, dropped.argv), ("Put it back", ["kbm", "unremap", "a", "Z"]))
+        self.assertIn("broken", m.notices([rig("a", [], remap_error="line 3")])[0].text)
+
+
+class Dropped(unittest.TestCase):
+    def test_dropped_in(self):
+        r = rig("a", [], remaps=[{"from": "SUPER + Q", "to": None, "drop": True, "applied": True}])
+        self.assertEqual(m.dropped_in(r, "SUPER + Q")["from"], "SUPER + Q")
+        self.assertIsNone(m.dropped_in(r, "SUPER + W"))
+        self.assertIsNone(m.dropped_in(rig("a", []), "SUPER + Q"))

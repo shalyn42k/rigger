@@ -52,6 +52,9 @@ class BindDialog(Adw.Dialog):
                 f"“{row.action}” is shared by every rig", "Change key…",
                 Pick(f"{row.action}, in every rig", row.keys, None,
                      lambda to: self.win.edit(model.set_cmd(row.action, to)))))
+        elif rig and model.dropped_in(rig, row.keys):
+            here.add(self._button(f"{row.keys} was removed in {target}", "Put it back",
+                                  "suggested-action", ["kbm", "unremap", target, row.keys]))
         else:
             here.add(_row(f"Not bound in {target}"))
         page.add(here)

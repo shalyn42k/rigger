@@ -135,21 +135,45 @@ def undo_cmd(rig, row):
     return ["kbm", "unremap", rig.name, moved["from"]] if moved else None
 
 
+@dataclass
+class Notice:
+    text: str
+    label: str | None = None     # the button that undoes it, when one can
+    argv: list | None = None
+
+
+def dropped_in(rig, keys):
+    """The rule that took `keys` away in this rig, or None."""
+    for r in rig.remaps:
+        if r.get("drop") and r.get("applied") and r.get("from") == keys:
+            return r
+    return None
+
+
 def notices(rigs):
+    """What is off about each rig, each with its way back where there is one.
+
+    A removed key has no row left to click, so its notice is the only place
+    the removal can be undone from.
+    """
     out = []
     for r in rigs:
         if r.partial:
-            out.append(f"{r.name} failed to load halfway, so its binds are incomplete: {r.partial}")
+            out.append(Notice(f"{r.name} failed to load halfway, so its binds are incomplete: "
+                              f"{r.partial}"))
         if r.remap_error:
-            out.append(f"{r.name}'s remap table is broken, so none of its moves are in effect: "
-                       f"{r.remap_error}")
+            out.append(Notice(f"{r.name}'s remap table is broken, so none of its moves are in "
+                              f"effect: {r.remap_error}"))
         if not r.partial:
             for x in r.remaps:
                 if not x.get("applied") and not x.get("drop"):
-                    out.append(f"{r.name}: {x['from']} was moved, but the rig no longer has that key")
+                    out.append(Notice(f"{r.name}: {x['from']} was moved, but the rig no longer "
+                                      "has that key", "Forget the move",
+                                      ["kbm", "unremap", r.name, x["from"]]))
         for x in r.remaps:
             if x.get("drop") and x.get("applied"):
-                out.append(f"{r.name}: {x['from']} is removed")
+                out.append(Notice(f"{r.name}: {x['from']} is removed", "Put it back",
+                                  ["kbm", "unremap", r.name, x["from"]]))
     return out
 
 

@@ -139,10 +139,16 @@ class Window(Adw.ApplicationWindow):
         while child:
             self.notice_box.remove(child)
             child = self.notice_box.get_first_child()
-        for text in model.notices(rigs):
-            self.notice_box.append(Gtk.Label(label=text, wrap=True, xalign=0,
-                                             margin_start=12, margin_end=12,
-                                             margin_top=6, css_classes=["warning"]))
+        for notice in model.notices(rigs):
+            line = Gtk.Box(spacing=8, margin_start=12, margin_end=12, margin_top=6)
+            line.append(Gtk.Label(label=notice.text, wrap=True, xalign=0, hexpand=True,
+                                  css_classes=["warning"]))
+            if notice.argv:
+                undo = Gtk.Button(label=notice.label, valign=Gtk.Align.CENTER,
+                                  css_classes=["flat"])
+                undo.connect("clicked", lambda _b, argv=notice.argv: self.edit(argv))
+                line.append(undo)
+            self.notice_box.append(line)
         # Out of "loading" by hand: _show_table_or_empty only moves between
         # table and empty, so that a filter change can't hide an error page.
         self.stack.set_visible_child_name("table")
