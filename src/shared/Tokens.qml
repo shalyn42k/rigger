@@ -39,13 +39,6 @@ Singleton {
     // The calm "drift" animation (the fallback assembly style) — deliberately
     // slower than the other two handwritings, it's the quietest of the three.
     readonly property int durDrift: 640
-    // The selection travelling from one sidebar entry to the next. Between
-    // durEffects and durDecel, and neither of those is it: 200 makes the move
-    // read as a jump, 400 makes a three-entry sidebar feel slow.
-    readonly property int durMove: 300
-    // A press answering. Shorter than the move, because it has to finish while
-    // the finger is still down.
-    readonly property int durPress: 250
     readonly property int radMedium: 12
     readonly property int radLarge: 16
     readonly property int radRow: 22
