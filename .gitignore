@@ -40,3 +40,7 @@ profiles/serpantinum/gtk-4.0/gtk.css
 profiles/*/qt5ct/qt5ct.conf
 profiles/*/qt6ct/qt6ct.conf
 
+
+# Design notes are kept locally, not published.
+docs/design/
+docs/specs/
