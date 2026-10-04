@@ -65,6 +65,34 @@ expected_line="rigs $XDG_CONFIG_HOME/rigger/rigs.conf:1: expected \"<name> = <pa
     && ok "a malformed rigs.conf line is reported in json too" \
     || bad "malformed line json: $(runjson)"
 
+# ── a rig whose git submodule was never checked out ─────────────────────────
+# A plain `git clone` leaves submodules empty; end-4's shell then fails to load
+# a module and the rig looks broken for no visible reason.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkdir -p "$TMP/sub" && git -C "$TMP/sub" init -q && : > "$TMP/sub/f" \
+    && git -C "$TMP/sub" add f && git -C "$TMP/sub" commit -qm s
+mkrig withsub
+git -C "$TMP/rigs/withsub" init -q
+git -C "$TMP/rigs/withsub" -c protocol.file.allow=always submodule add -q "$TMP/sub" shell/parts >/dev/null 2>&1
+git -C "$TMP/rigs/withsub" commit -qm r
+git -C "$TMP/rigs/withsub" submodule deinit -q -f shell/parts
+conf "rigs = $TMP/rigs"
+[[ "$(run)" == *"shell/parts"*"not checked out"* ]] \
+    && ok "an empty submodule is reported" || bad "empty submodule: $(run)"
+[[ "$(runjson)" == *"submodule update --init"* ]] \
+    && ok "the report says how to fix it" || bad "submodule fix json: $(runjson)"
+# git calls a submodule uninitialised ("-") when only `git submodule init` was
+# skipped, even with every file in place — the author's serpantinum is like
+# that. What breaks a rig is an empty directory, not git's bookkeeping.
+cp "$TMP/sub/f" "$TMP/rigs/withsub/shell/parts/"
+[[ "$(run)" != *"not checked out"* ]] \
+    && ok "a submodule with its files but no 'init' is not reported" || bad "files present: $(run)"
+rm -f "$TMP/rigs/withsub/shell/parts/f"
+git -C "$TMP/rigs/withsub" -c protocol.file.allow=always submodule update -q --init >/dev/null 2>&1
+[[ "$(run)" != *"not checked out"* ]] \
+    && ok "a checked-out submodule is not reported" || bad "checked-out submodule: $(run)"
+rm -rf "$TMP/rigs/withsub"
+
 # ── a rig with no actions/ ─────────────────────────────────────────────────
 mkrig alpha no-actions
 conf "rigs = $TMP/rigs"
