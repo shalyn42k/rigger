@@ -3,6 +3,7 @@
 from gi.repository import Adw, Gtk
 
 from . import humanize, model
+from .keyboard import KeyboardWindow, Pick
 
 
 def _row(title, subtitle=""):
@@ -35,6 +36,10 @@ class BindDialog(Adw.Dialog):
         here = Adw.PreferencesGroup(title=f"In {target}")
         rig = next((r for r in rigs if r.name == target), None)
         if rig and model.editable_in(row, target):
+            here.add(self._pick_button(
+                "Move to another key", "Move…",
+                Pick(f"{humanize.describe(row.per[target])} in {target}", row.keys, target,
+                     lambda to: self.win.edit(model.move_cmd(rig, row, to)))))
             here.add(self._button(f"{row.keys} stops doing anything in {target}",
                                   "Remove", "destructive-action",
                                   model.remove_cmd(rig, row)))
@@ -43,8 +48,10 @@ class BindDialog(Adw.Dialog):
                 here.add(self._button(f"Moved here from {undo[3]}", "Put it back",
                                       "suggested-action", undo))
         elif row.action:
-            here.add(_row("Shared by every rig",
-                          f"“{row.action}” comes from rigger's contract, not from {target}"))
+            here.add(self._pick_button(
+                f"“{row.action}” is shared by every rig", "Change key…",
+                Pick(f"{row.action}, in every rig", row.keys, None,
+                     lambda to: self.win.edit(model.set_cmd(row.action, to)))))
         else:
             here.add(_row(f"Not bound in {target}"))
         page.add(here)
@@ -56,6 +63,13 @@ class BindDialog(Adw.Dialog):
     def _button(self, title, label, style, argv):
         b = Gtk.Button(label=label, valign=Gtk.Align.CENTER, css_classes=[style])
         b.connect("clicked", lambda *_: self._run(argv))
+        r = _row(title)
+        r.add_suffix(b)
+        return r
+
+    def _pick_button(self, title, label, pick):
+        b = Gtk.Button(label=label, valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+        b.connect("clicked", lambda *_: (self.close(), KeyboardWindow(self.win, pick).present()))
         r = _row(title)
         r.add_suffix(b)
         return r

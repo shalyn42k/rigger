@@ -4,6 +4,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
 from . import commands, humanize, model
 from .bind_dialog import BindDialog
+from .keyboard import KeyboardWindow
 
 ALL_RIGS = "All rigs"
 
@@ -37,6 +38,9 @@ class Window(Adw.ApplicationWindow):
         header.pack_start(self.rig_drop)
         header.pack_start(self.cat_drop)
         header.set_title_widget(self.search)
+        keyboard = Gtk.Button(icon_name="input-keyboard-symbolic", tooltip_text="Keyboard map")
+        keyboard.connect("clicked", lambda *_: KeyboardWindow(self).present())
+        header.pack_end(keyboard)
 
         self.notice_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
