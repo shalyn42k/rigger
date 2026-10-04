@@ -1,6 +1,6 @@
 """What a combo does in every rig, and what can be done to it in one."""
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 from . import humanize, model
 from .keyboard import KeyboardWindow, Pick
@@ -33,7 +33,7 @@ class BindDialog(Adw.Dialog):
             per_rig.add(line)
         page.add(per_rig)
 
-        here = Adw.PreferencesGroup(title=f"In {target}")
+        here = Adw.PreferencesGroup(title=GLib.markup_escape_text(f"In {target}"))
         rig = next((r for r in rigs if r.name == target), None)
         if rig and model.editable_in(row, target):
             here.add(self._pick_button(
