@@ -1,7 +1,7 @@
 # Design: the settings window becomes a GTK4 app
 
 Date: 2026-10-04
-Status: design approved in conversation; spec awaiting review
+Status: implemented 2026-10-04 (steps 1–4). Not done: `rigger doctor` does not report the settings window's dependencies — `rigger install` and `rigger settings` say it instead.
 
 ## Why
 
