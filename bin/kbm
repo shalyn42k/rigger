@@ -29,7 +29,18 @@ RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/r
 source "$RIGGER/lib/rigs.sh"
 
 # The contract path can be overridden for tests: they must never touch the real file.
-CONTRACT="${KBM_CONTRACT:-$RIGGER/.config/hypr-shared/contract.conf}"
+#
+# Otherwise the same file contract.lua's default_path() picks: the user's
+# ~/.config/rigger/contract.conf when there is one, the shipped (empty) one when
+# not. Defaulting straight to the shipped one meant `kbm set` edited a file the
+# compositor never read, and refused every action the real contract held.
+if [[ -n "${KBM_CONTRACT:-}" ]]; then
+    CONTRACT="$KBM_CONTRACT"
+elif [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/rigger/contract.conf" ]]; then
+    CONTRACT="${XDG_CONFIG_HOME:-$HOME/.config}/rigger/contract.conf"
+else
+    CONTRACT="$RIGGER/.config/hypr-shared/contract.conf"
+fi
 
 lua_run() {
     env RIGGER_ROOT="$RIGGER" KBM_CONTRACT="$CONTRACT" \
