@@ -7,11 +7,11 @@ from . import humanize, model
 UNIT = 44  # one key unit, in pixels
 
 _CSS = b"""
+.kb-swatch { min-width: 14px; min-height: 14px; border-radius: 4px;
+             background: alpha(@view_fg_color, 0.1); }
 .kb-key { min-height: 40px; padding: 0 4px; font-size: 0.85em; }
 .kb-taken { background: alpha(@accent_bg_color, 0.55); color: @accent_fg_color; }
 .kb-differs { background: alpha(@warning_bg_color, 0.55); color: @warning_fg_color; }
-.kb-swatch { min-width: 14px; min-height: 14px; border-radius: 4px;
-             background: alpha(@view_fg_color, 0.1); }
 .kb-d1 { background: alpha(@accent_bg_color, 0.20); }
 .kb-d2 { background: alpha(@accent_bg_color, 0.40); }
 .kb-d3 { background: alpha(@accent_bg_color, 0.60); }
@@ -45,7 +45,7 @@ class Pick:
 class KeyboardWindow(Adw.Window):
     def __init__(self, win, pick=None):
         super().__init__(transient_for=win, modal=pick is not None,
-                         default_width=int(UNIT * 15.5 + 48), default_height=440,
+                         default_width=int(UNIT * 15.5 + 48),
                          title="Pick a key" if pick else "Keyboard")
         _load_css()
         self.win, self.pick = win, pick
@@ -90,15 +90,17 @@ class KeyboardWindow(Adw.Window):
                 x += span
 
         # The colours mean nothing until something says what they are.
+        # Built once, worded by _paint: what "taken" means depends on whether
+        # one rig or all of them are being looked at.
         legend = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_bottom=6)
-        meanings = [("kb-taken", "taken"), ("", "free")]
-        if not pick:
-            meanings.insert(1, ("kb-differs", "differs between rigs"))
-        for css, text in meanings:
+        self.legend = {}
+        for css in ("kb-taken", "kb-differs", ""):
             swatch = Gtk.Box(css_classes=["kb-swatch"] + ([css] if css else []),
                              valign=Gtk.Align.CENTER)
+            label = Gtk.Label(css_classes=["dim-label"], margin_end=10)
             legend.append(swatch)
-            legend.append(Gtk.Label(label=text, css_classes=["dim-label"], margin_end=10))
+            legend.append(label)
+            self.legend[css] = (swatch, label)
         self.hint = Gtk.Label(label="Hover a key to see what it does",
                               css_classes=["dim-label"], margin_bottom=12, ellipsize=3)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -134,6 +136,7 @@ class KeyboardWindow(Adw.Window):
 
     def _paint(self):
         rig = self._rig()
+        self._word_legend(rig)
         dense = not self.pick and self.density.get_active()
         for name, btn in self.keys.items():
             for c in _STATES:
@@ -150,6 +153,18 @@ class KeyboardWindow(Adw.Window):
             if state != "free":
                 btn.add_css_class("kb-" + state)
             btn.set_tooltip_text(self._says(keys, row))
+
+    def _word_legend(self, rig):
+        if rig is None:
+            words = {"kb-taken": "same in every rig",
+                     "kb-differs": "different per rig, or only in some", "": "free"}
+        else:
+            words = {"kb-taken": f"taken in {rig}", "kb-differs": None, "": "free"}
+        for css, (swatch, label) in self.legend.items():
+            shown = words[css] is not None
+            swatch.set_visible(shown)
+            label.set_visible(shown)
+            label.set_text(words[css] or "")
 
     def _says(self, keys, row):
         if row is None:

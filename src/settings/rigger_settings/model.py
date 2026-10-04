@@ -101,7 +101,12 @@ def visible(row, rig, cat, query):
     for b in binds:
         hay.append(humanize.describe(b).lower())
         hay.append((b.get("dispatcher") or "").lower())
-    return any(q in h for h in hay)
+    if any(q in h for h in hay):
+        return True
+    # A combo is typed the way it is pressed — "super+q" — and stored spaced
+    # out, so the keys are also compared with every space gone.
+    squeezed = q.replace(" ", "")
+    return bool(squeezed) and squeezed in row.keys.lower().replace(" ", "")
 
 
 def remap_for(rig, keys):

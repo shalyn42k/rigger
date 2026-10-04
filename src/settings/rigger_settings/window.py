@@ -33,6 +33,15 @@ class Window(Adw.ApplicationWindow):
                        (self.search, "search-changed")):
             w.connect(sig, self._refilter)
         self.search.connect("stop-search", self._stop_search)
+        # Escape from anywhere, not only from the search field: the table keeps
+        # focus after a click, and a window that only closes from one widget
+        # reads as one that doesn't close. The field handles its own Escape
+        # first (stop-search), so this runs only when it didn't.
+        esc = Gtk.ShortcutController()
+        esc.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("Escape"),
+            Gtk.CallbackAction.new(lambda *_: self._stop_search(self.search) or True)))
+        self.add_controller(esc)
         self.search.set_key_capture_widget(self)
 
         header = Adw.HeaderBar()
