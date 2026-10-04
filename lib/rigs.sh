@@ -127,8 +127,12 @@ rigs_entries() {
 # One field of one rig. Field: 2 = path, 3 = hypr, 4 = root.
 rigs__field() {
     local want="$1" field="$2" out
+    # awk reads to the end rather than leaving at the match: an early exit kills
+    # rigs_entries with SIGPIPE mid-write, and under the callers' pipefail that
+    # turns a rig that is there into "no such rig" — at random, more often the
+    # more rigs there are.
     out="$(rigs_entries 2>/dev/null | awk -F'\t' -v want="$want" -v f="$field" \
-        '$1 == want { print $f; found = 1; exit } END { exit !found }')" || return 1
+        '$1 == want && !found { print $f; found = 1 } END { exit !found }')" || return 1
     [[ -n "$out" ]] || return 1
     echo "$out"
 }
