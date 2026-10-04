@@ -72,6 +72,21 @@ daemons_sync() {
     [[ -f "$file" ]] || return 0
     mapfile -d '' -t wanted < "$file"
 
+    # The rig's hl.env, recorded by the entry point next to the autostart list.
+    # On a hot switch this process was spawned before the config was re-read,
+    # so Hyprland's new environment never reached it: a rig that starts its shell
+    # as `qs -c $qsConfig` got `qs -c ""`. Exported here, so every command below
+    # starts with the environment the rig asked for.
+    local envfile kv
+    local -a pairs=()
+    envfile="$(rigger_state_dir)/env"
+    if [[ -f "$envfile" ]]; then
+        mapfile -d '' -t pairs < "$envfile"
+        for kv in "${pairs[@]}"; do
+            [[ "$kv" == [A-Za-z_]*=* ]] && export "$kv"
+        done
+    fi
+
     for cmd in "${wanted[@]}"; do
         [[ -n "$cmd" ]] || continue
         want_units["$(daemons_unit "$cmd")"]="$cmd"

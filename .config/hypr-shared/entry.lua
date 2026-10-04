@@ -150,6 +150,19 @@ hl.exec_cmd = function(cmd, ...)
     __rigger.autostart[#__rigger.autostart + 1] = tostring(cmd)
 end
 
+-- hl.env is passed through, and remembered: `rigger daemons` starts the rig's
+-- commands from a process that, on a hot switch, predates the config re-read,
+-- so the variables have to travel with the autostart list. end-4 starts its
+-- shell as `qs -c $qsConfig` after hl.env("qsConfig", "ii").
+__rigger.env = {}
+local raw_env = hl.env
+if raw_env then
+    hl.env = function(name, value, ...)
+        __rigger.env[#__rigger.env + 1] = tostring(name) .. "=" .. tostring(value)
+        return raw_env(name, value, ...)
+    end
+end
+
 -- Run the rig's start handlers with exec still intercepted, write what they asked
 -- for, and hand the list back. Called from rigger's own start subscription at
 -- login, and through `hyprctl eval` after a reload on a switch.
@@ -167,6 +180,11 @@ function __rigger.collect()
     if f then
         f:write(table.concat(__rigger.autostart, "\0"))
         f:close()
+    end
+    local e = io.open(STATE .. "/env", "w")
+    if e then
+        e:write(table.concat(__rigger.env, "\0"))
+        e:close()
     end
     return __rigger.autostart
 end
