@@ -1,0 +1,65 @@
+"""What a combo does in every rig, and what can be done to it in one."""
+
+from gi.repository import Adw, Gtk
+
+from . import humanize, model
+
+
+def _row(title, subtitle=""):
+    # Rig text is never markup: a dispatcher may hold `<` or `&`.
+    # use_markup off BEFORE the text goes in: set together in the constructor,
+    # the title arrives first and is parsed as markup anyway.
+    r = Adw.ActionRow(use_markup=False)
+    r.set_title(title)
+    r.set_subtitle(subtitle)
+    r.set_subtitle_selectable(True)
+    return r
+
+
+class BindDialog(Adw.Dialog):
+    def __init__(self, win, row, rigs, target):
+        super().__init__(title=f"{row.keys}", content_width=620)
+        self.win = win
+
+        page = Adw.PreferencesPage()
+        per_rig = Adw.PreferencesGroup(title="What it does")
+        for r in rigs:
+            bind = row.per.get(r.name)
+            if bind:
+                line = _row(f"{r.name} — {humanize.describe(bind)}", bind["dispatcher"])
+            else:
+                line = _row(f"{r.name} — not bound")
+            per_rig.add(line)
+        page.add(per_rig)
+
+        here = Adw.PreferencesGroup(title=f"In {target}")
+        rig = next((r for r in rigs if r.name == target), None)
+        if rig and model.editable_in(row, target):
+            here.add(self._button(f"{row.keys} stops doing anything in {target}",
+                                  "Remove", "destructive-action",
+                                  model.remove_cmd(rig, row)))
+            undo = model.undo_cmd(rig, row)
+            if undo:
+                here.add(self._button(f"Moved here from {undo[3]}", "Put it back",
+                                      "suggested-action", undo))
+        elif row.action:
+            here.add(_row("Shared by every rig",
+                          f"“{row.action}” comes from rigger's contract, not from {target}"))
+        else:
+            here.add(_row(f"Not bound in {target}"))
+        page.add(here)
+
+        view = Adw.ToolbarView(content=page)
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_child(view)
+
+    def _button(self, title, label, style, argv):
+        b = Gtk.Button(label=label, valign=Gtk.Align.CENTER, css_classes=[style])
+        b.connect("clicked", lambda *_: self._run(argv))
+        r = _row(title)
+        r.add_suffix(b)
+        return r
+
+    def _run(self, argv):
+        self.close()
+        self.win.edit(argv)

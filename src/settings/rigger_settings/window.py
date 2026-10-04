@@ -1,0 +1,173 @@
+"""The settings window: a toolbar over a table of binds."""
+
+from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
+
+from . import commands, humanize, model
+from .bind_dialog import BindDialog
+
+ALL_RIGS = "All rigs"
+
+
+class RowItem(GObject.Object):
+    def __init__(self, row):
+        super().__init__()
+        self.row = row
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Rigger", default_width=960,
+                         default_height=680)
+        self.rigs, self.names, self.active = [], [], ""
+
+        self.rig_drop = Gtk.DropDown.new_from_strings([ALL_RIGS])
+        self.cat_drop = Gtk.DropDown.new_from_strings(["All", *humanize.CATEGORIES])
+        self.search = Gtk.SearchEntry(placeholder_text="Search binds…", hexpand=True)
+        for w, sig in ((self.rig_drop, "notify::selected"),
+                       (self.cat_drop, "notify::selected"),
+                       (self.search, "search-changed")):
+            w.connect(sig, self._refilter)
+        self.search.connect("stop-search", self._stop_search)
+        self.search.set_key_capture_widget(self)
+
+        header = Adw.HeaderBar()
+        header.pack_start(self.rig_drop)
+        header.pack_start(self.cat_drop)
+        header.set_title_widget(self.search)
+
+        self.notice_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        self.store = Gio.ListStore(item_type=RowItem)
+        self.filter = Gtk.CustomFilter.new(self._visible)
+        self.table = Gtk.ColumnView(show_row_separators=True, single_click_activate=False)
+        filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
+        self.filtered = filtered
+        sorted_ = Gtk.SortListModel(model=filtered, sorter=self.table.get_sorter())
+        self.table.set_model(Gtk.SingleSelection(model=sorted_))
+        self.table.append_column(self._column("Modifiers", lambda r: r.mods))
+        self.table.append_column(self._column("Key", lambda r: humanize.pretty_key(r.key)))
+        self.table.append_column(self._column(
+            "Does", lambda r: humanize.describe(model.bind_for(r, self._prefer())), expand=True))
+        self.rigs_col = self._column("Rigs", lambda r: model.rigs_label(r, self.names))
+        self.table.append_column(self.rigs_col)
+        self.table.connect("activate", self._open)
+
+        self.stack = Gtk.Stack()
+        self.stack.add_named(Gtk.ScrolledWindow(child=self.table, vexpand=True), "table")
+        self.stack.add_named(Adw.Spinner(), "loading")
+        self.error_page = Adw.StatusPage(icon_name="dialog-error-symbolic",
+                                         title="Couldn't read the binds")
+        self.stack.add_named(self.error_page, "error")
+        self.stack.add_named(Adw.StatusPage(icon_name="edit-find-symbolic",
+                                            title="No binds match"), "empty")
+        filtered.connect("items-changed", lambda *_: self._show_table_or_empty())
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        body.append(self.notice_box)
+        body.append(self.stack)
+        view = Adw.ToolbarView(content=body)
+        view.add_top_bar(header)
+        self.toasts = Adw.ToastOverlay(child=view)
+        self.set_content(self.toasts)
+
+        self.reload()
+
+    # ── data ──────────────────────────────────────────────────────────────
+
+    def reload(self):
+        self.stack.set_visible_child_name("loading")
+        commands.load(self._loaded)
+
+    def _loaded(self, rigs, active, error):
+        if error:
+            # StatusPage.description is markup; the error is a command's text.
+            self.error_page.set_description(GLib.markup_escape_text(error))
+            self.stack.set_visible_child_name("error")
+            return
+        self.rigs, self.active = rigs, active
+        names = [r.name for r in rigs]
+        if names != self.names:
+            self.names = names
+            keep = self._rig()
+            self.rig_drop.set_model(Gtk.StringList.new([ALL_RIGS, *names]))
+            self.rig_drop.set_selected(names.index(keep) + 1 if keep in names else 0)
+
+        self.store.remove_all()
+        for row in model.build_rows(rigs):
+            self.store.append(RowItem(row))
+
+        child = self.notice_box.get_first_child()
+        while child:
+            self.notice_box.remove(child)
+            child = self.notice_box.get_first_child()
+        for text in model.notices(rigs):
+            self.notice_box.append(Gtk.Label(label=text, wrap=True, xalign=0,
+                                             margin_start=12, margin_end=12,
+                                             margin_top=6, css_classes=["warning"]))
+        # Out of "loading" by hand: _show_table_or_empty only moves between
+        # table and empty, so that a filter change can't hide an error page.
+        self.stack.set_visible_child_name("table")
+        self._refilter()
+
+    # ── filters ───────────────────────────────────────────────────────────
+
+    def _rig(self):
+        item = self.rig_drop.get_selected_item()
+        name = item.get_string() if item else ALL_RIGS
+        return None if name == ALL_RIGS else name
+
+    def _prefer(self):
+        return self._rig() or self.active
+
+    def _visible(self, item):
+        cat = self.cat_drop.get_selected_item()
+        return model.visible(item.row, self._rig(),
+                             cat.get_string() if cat else "All", self.search.get_text())
+
+    def _refilter(self, *_):
+        self.rigs_col.set_visible(self._rig() is None)
+        self.filter.changed(Gtk.FilterChange.DIFFERENT)
+        self._show_table_or_empty()
+
+    def _show_table_or_empty(self):
+        if self.stack.get_visible_child_name() in ("table", "empty"):
+            self.stack.set_visible_child_name("table" if self.filtered.get_n_items() else "empty")
+
+    def _stop_search(self, entry):
+        if entry.get_text():
+            entry.set_text("")
+        else:
+            self.close()
+
+    # ── table ─────────────────────────────────────────────────────────────
+
+    def _column(self, title, text_of, expand=False):
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", lambda _f, li: li.set_child(
+            Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)))
+
+        def bind(_f, li):
+            row = li.get_item().row
+            label = li.get_child()
+            label.set_text(text_of(row))
+            label.set_tooltip_text(model.bind_for(row, self._prefer())["dispatcher"])
+
+        factory.connect("bind", bind)
+        col = Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand, resizable=True)
+        col.set_sorter(Gtk.CustomSorter.new(
+            lambda a, b, *_: (text_of(a.row) > text_of(b.row)) - (text_of(a.row) < text_of(b.row))))
+        return col
+
+    def _open(self, table, position):
+        row = table.get_model().get_item(position).row
+        target = self._rig() or self.active
+        BindDialog(self, row, self.rigs, target).present(self)
+
+    # ── edits ─────────────────────────────────────────────────────────────
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=5))
+
+    def edit(self, argv):
+        self.toast("working…")
+        commands.edit(argv, lambda ok, message: (self.toast(message), self.reload()))
