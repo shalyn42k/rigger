@@ -26,6 +26,14 @@ class RigsDialog(Adw.Dialog):
         self.toasts = Adw.ToastOverlay(child=view)
         self.set_child(self.toasts)
         self.group = None
+        # Writes run one at a time, in the order they were asked for: five
+        # quick clicks on one switch are five include/exclude commands, and run
+        # side by side they finish in any order and leave the state of
+        # whichever came last, not of the last click.
+        self.queue, self.busy, self.wrote = [], False, False
+        # Which rigs are open survives a redraw; otherwise every toggle
+        # collapsed the rig it was made in.
+        self.expanded = set()
         self.reload()
 
     def toast(self, text):
@@ -59,6 +67,9 @@ class RigsDialog(Adw.Dialog):
         name = rig["name"]
         active = name == self.win.active
         row = _plain(Adw.ExpanderRow())
+        row.set_expanded(name in self.expanded)
+        row.connect("notify::expanded", lambda r, _p: (self.expanded.add if r.get_expanded()
+                                                        else self.expanded.discard)(name))
         row.set_title(name + ("  ·  active" if active else ""))
         row.set_subtitle(rig.get("path", ""))
         if not active:
@@ -67,7 +78,7 @@ class RigsDialog(Adw.Dialog):
             row.add_suffix(go)
 
         rename = Adw.EntryRow(title="Name", text=name, show_apply_button=True)
-        rename.connect("apply", lambda e: self._write(registry.rename_cmd(name, e.get_text().strip())))
+        rename.connect("apply", lambda e: self._rename(name, e.get_text().strip()))
         row.add_row(rename)
 
         for d, on in registry.dirs(rig):
@@ -76,7 +87,7 @@ class RigsDialog(Adw.Dialog):
             sw.set_subtitle("goes to ~/.config" if on else "stays where it is")
             sw.set_active(on)
             sw.connect("notify::active",
-                       lambda s, _p, d=d: self._write(registry.toggle_cmd(name, d, s.get_active())))
+                       lambda s, _p, d=d: self._toggled(s, name, d))
             row.add_row(sw)
         return row
 
@@ -92,11 +103,46 @@ class RigsDialog(Adw.Dialog):
         if folder and folder.get_path():
             self._write(registry.add_cmd(folder.get_path()))
 
-    def _write(self, argv):
+    def _rename(self, old, new):
+        if not new:
+            self.toast("A rig needs a name")
+            return
+        if new != old:
+            self.expanded.discard(old)
+            self.expanded.add(new)
+            self._write(registry.rename_cmd(old, new), f"{old} is now {new}")
+
+    def _toggled(self, switch, rig, d):
+        on = switch.get_active()
+        switch.set_subtitle("goes to ~/.config" if on else "stays where it is")
+        self._write(registry.toggle_cmd(rig, d, on),
+                    f"{d} {'goes to' if on else 'no longer goes to'} ~/.config in {rig}")
+
+    def _write(self, argv, said=None):
+        """Queue a write; `said` replaces the command's own output on success
+        (an exclude prints the list it now holds, which means nothing here)."""
+        self.queue.append((argv, said))
+        self._pump()
+
+    def _pump(self):
+        if self.busy:
+            return
+        if not self.queue:
+            if self.wrote:
+                self.wrote = False
+                self.reload()
+                self.win.reload()
+            return
+        argv, said = self.queue.pop(0)
+        self.busy = True
+
         def done(ok, message):
-            self.toast(("added: " if ok and argv[2] == "add" else "") + message)
-            self.reload()
-            self.win.reload()
+            self.busy, self.wrote = False, True
+            if ok:
+                self.toast(said or (("added: " if argv[2] == "add" else "") + message))
+            else:
+                self.toast(message)
+            self._pump()
         commands.write(argv, done)
 
     def _switch(self, name):
