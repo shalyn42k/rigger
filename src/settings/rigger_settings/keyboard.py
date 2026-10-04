@@ -64,7 +64,8 @@ class KeyboardWindow(Adw.Window):
         if pick:
             header.set_title_widget(Adw.WindowTitle(title="Pick a key", subtitle=pick.what))
         else:
-            self.rig_drop = Gtk.DropDown.new_from_strings(["All rigs", *win.names])
+            self.names = list(win.names)
+            self.rig_drop = Gtk.DropDown.new_from_strings(["All rigs", *self.names])
             current = win._rig()
             if current in win.names:
                 self.rig_drop.set_selected(win.names.index(current) + 1)
@@ -133,6 +134,12 @@ class KeyboardWindow(Adw.Window):
     def refresh(self):
         """Re-read the binds from the main window, after it reloaded them."""
         self.by_keys = model.index(model.build_rows(self.win.rigs))
+        if not self.pick and self.names != self.win.names:
+            # A rig renamed or added while the map was open.
+            keep = self._rig()
+            self.names = list(self.win.names)
+            self.rig_drop.set_model(Gtk.StringList.new(["All rigs", *self.names]))
+            self.rig_drop.set_selected(self.names.index(keep) + 1 if keep in self.names else 0)
         self._paint()
 
     def _mods_changed(self, button, name):
