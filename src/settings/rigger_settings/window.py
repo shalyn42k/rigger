@@ -31,6 +31,9 @@ class Window(Adw.ApplicationWindow):
         self.search.set_key_capture_widget(self)
 
         header = Adw.HeaderBar()
+        # Close only: a floating settings window has nothing to minimise into,
+        # and maximising it is what the window rule exists to prevent.
+        header.set_decoration_layout(":close")
         header.pack_start(self.rig_drop)
         header.pack_start(self.cat_drop)
         header.set_title_widget(self.search)
