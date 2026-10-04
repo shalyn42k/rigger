@@ -61,6 +61,16 @@ rigart_logo() {
             done
         done
     done
+
+    # A project often names its logo after itself (illogical-impulse.svg). The
+    # one svg in a folder kept for the README's pictures is that logo; with
+    # more than one there it's a guess, so none is made.
+    local found
+    for dir in "$root/.github/assets" "$root/.github" "$root/assets"; do
+        [[ -d "$dir" ]] || continue
+        found="$(find "$dir" -maxdepth 1 -type f -iname '*.svg' 2>/dev/null)"
+        [[ -n "$found" && "$(wc -l <<< "$found")" == 1 ]] && { echo "$found"; return 0; }
+    done
     return 1
 }
 
@@ -98,12 +108,12 @@ rigart__hyprpaper() {
     return 1
 }
 
-# Every image under <root> up to three levels down, hidden directories skipped
-# except .config, in a stable order.
+# Every image under <root>, up to the depth a shell keeps its default wallpaper
+# at (dots/.config/quickshell/ii/assets/images/), in a stable order.
 rigart__images() {
     local root="$1" ext args=()
     for ext in $RIGART_IMAGES; do args+=(-o -iname "*.$ext"); done
-    find "$root" -maxdepth 4 \( -name .git -o -name node_modules \) -prune \
+    find "$root" -maxdepth 7 \( -name .git -o -name node_modules \) -prune \
         -o -type f \( "${args[@]:1}" \) -print 2>/dev/null | LC_ALL=C sort
 }
 
@@ -131,7 +141,13 @@ rigart_wallpaper() {
     # pipefail the match would be thrown away.
     p="$(rigart__images "$root" | awk '!f && tolower($0) ~ /\/(wallpapers?|walls|backgrounds?)\/[^\/]+$/ { print; f = 1 }')"
     [[ -n "$p" ]] && { echo "$p"; return 0; }
-    p="$(rigart__images "$root" | awk '!f && tolower($0) ~ /\/wallpaper\.[a-z]+$/ { print; f = 1 }')"
+    p="$(rigart__images "$root" | awk '!f && tolower($0) ~ /\/[^\/]*wallpaper[^\/]*\.[a-z]+$/ { print; f = 1 }')"
+    [[ -n "$p" ]] && { echo "$p"; return 0; }
+    # bg_dark.jpg, background.png — a dark one first, since the switcher is dark.
+    p="$(rigart__images "$root" | awk '
+        { n = tolower($0) }
+        n ~ /\/(bg|background)[^\/]*\.[a-z]+$/ { if (n ~ /dark/ && !d) d = $0; else if (!a) a = $0 }
+        END { if (d) print d; else if (a) print a }')"
     [[ -n "$p" ]] && { echo "$p"; return 0; }
     return 1
 }

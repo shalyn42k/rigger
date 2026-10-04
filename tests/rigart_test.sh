@@ -51,6 +51,11 @@ mkrig gh dots/.config/hypr
 img "$TMP/rigs/gh/.github/assets/Logo.SVG"
 expect "Logo.SVG under .github/assets, any case" "$(scan gh 5)" "$TMP/rigs/gh/.github/assets/Logo.SVG"
 
+mkrig project dots/.config/hypr
+img "$TMP/rigs/project/.github/assets/illogical-impulse.svg"
+expect "the one svg in .github/assets, whatever it is called" \
+    "$(scan project 5)" "$TMP/rigs/project/.github/assets/illogical-impulse.svg"
+
 # ── wallpaper ───────────────────────────────────────────────────────────────
 expect "no wallpaper anywhere: empty" "$(scan plain 3)" ""
 
@@ -75,6 +80,16 @@ expect "the first image in wallpapers/" "$(scan folder 3)" "$TMP/rigs/folder/wal
 mkrig single hypr
 img "$TMP/rigs/single/assets/wallpaper.webp"
 expect "a file called wallpaper.* anywhere shallow" "$(scan single 3)" "$TMP/rigs/single/assets/wallpaper.webp"
+
+mkrig deep dots/.config/hypr
+img "$TMP/rigs/deep/dots/.config/quickshell/ii/assets/images/default_wallpaper.png"
+expect "a *wallpaper* image deep inside the config" \
+    "$(scan deep 3)" "$TMP/rigs/deep/dots/.config/quickshell/ii/assets/images/default_wallpaper.png"
+
+mkrig bgname hypr
+img "$TMP/rigs/bgname/assets/bg_light.png"
+img "$TMP/rigs/bgname/assets/bg_dark.jpg"
+expect "bg_*.jpg in assets, dark preferred" "$(scan bgname 3)" "$TMP/rigs/bgname/assets/bg_dark.jpg"
 
 mkrig broken hypr
 printf 'wallpaper = ,/nowhere/at/all.png\n' > "$TMP/rigs/broken/hypr/hyprpaper.conf"
