@@ -5,7 +5,7 @@
 #   rigger uninstall            take back everything rigger created
 #   rigger switch <name>        switch to a rig
 #   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
-#   rigger settings             the keybinds reference (SUPER+SHIFT+B)
+#   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
 #   rigger rigs <cmd>           the registry: add, rename, exclude, include, list
@@ -330,7 +330,35 @@ surface() {
 }
 
 cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe"; }
-cmd_settings() { surface "$RIGGER/src/kbm"    "qs -p $RIGGER/src/kbm"; }
+
+# What the settings window needs that isn't there, or nothing. One name, the
+# first missing, because each later check needs the earlier one to pass.
+settings_missing() {
+    command -v python3 >/dev/null || { echo python; return; }
+    python3 -c 'import gi' 2>/dev/null || { echo python-gobject; return; }
+    python3 -c 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk' \
+        2>/dev/null || { echo gtk4; return; }
+    python3 -c 'import gi; gi.require_version("Adw", "1"); from gi.repository import Adw' \
+        2>/dev/null || echo libadwaita
+}
+
+# The settings window is a GTK app now, not a Quickshell surface — but it keeps
+# the surfaces' toggle: the bind that opened it closes it.
+cmd_settings() {
+    local missing
+    missing="$(settings_missing)"
+    if [[ -n "$missing" ]]; then
+        local how="sudo pacman -S python-gobject gtk4 libadwaita"
+        echo "rigger: the settings window needs $missing — $how" >&2
+        command -v notify-send >/dev/null && notify-send "rigger: settings needs $missing" "$how"
+        exit 1
+    fi
+    if pgrep -f "^python3 -m rigger_settings" >/dev/null; then
+        pkill -f "^python3 -m rigger_settings"
+        exit 0
+    fi
+    PYTHONPATH="$RIGGER/src/settings${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m rigger_settings
+}
 
 # ── the registry ───────────────────────────────────────────────────────────
 #
@@ -669,6 +697,8 @@ cmd_install() {
     for tool in grim fuzzel; do
         command -v "$tool" >/dev/null || echo "note: $tool isn't installed — the switch works, with less polish"
     done
+    missing="$(settings_missing)"
+    [[ -z "$missing" ]] || echo "note: the settings window needs $missing — sudo pacman -S python-gobject gtk4 libadwaita"
 
     mkdir -p "$RIGGER_CONFIG"
     if [[ ! -f "$RIGGER_CONFIG/rigs.conf" ]]; then

@@ -1,1 +1,0 @@
-../shared/Palettes.qml

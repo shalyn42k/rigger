@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Lint the QML surfaces as separate modules.
 #
-# The switch and kbm surfaces each have a shell.qml entry point, and Tokens.qml
-# and Palettes.qml are defined in each directory. A flat copy would silently
-# overwrite files from one directory with files from another, so the linter would
-# never see most of them. Instead, we build and lint each directory as its own
+# The switch surface has a shell.qml entry point, and Tokens.qml and Palettes.qml
+# are defined both in it and in shared/. (The settings window was the other
+# surface; it is a GTK app now, under src/settings, tested by settings_test.sh.)
+# A flat copy would silently overwrite files from one directory with files from
+# another, so the linter would never see most of them. Instead, we build and lint each directory as its own
 # module, so every file is actually checked.
 #
 # A bare `qmllint file.qml` does NOT see our own types: quickshell generates the
@@ -20,7 +21,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIRS=("shared" "switch" "kbm")
+DIRS=("shared" "switch")
 # PATH first, the Qt6 location as the fallback. Hard-coding the path made the
 # repository's only automated check fail OPEN on any machine that puts qmllint
 # somewhere else: it printed a skip line and exited 0, and a skip nobody reads is
