@@ -102,3 +102,14 @@ def edit(argv, done):
         run(model.apply_cmd(argv), lambda c, o, e: applied(c, o, e, err.strip()))
 
     run(argv, written)
+
+
+def write(argv, done):
+    """A write whose own stderr is the message either way. done(ok, message)."""
+    run(argv, lambda code, out, err: done(code == 0, (err.strip() or out.strip()
+                                                     or ("done" if code == 0 else "failed"))))
+
+
+def detach(argv):
+    """Start and forget: the process outlives this window."""
+    Gio.Subprocess.new([str(BIN / argv[0]), *argv[1:]], Gio.SubprocessFlags.NONE)

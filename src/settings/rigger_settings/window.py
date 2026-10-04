@@ -1,10 +1,14 @@
 """The settings window: a toolbar over a table of binds."""
 
+import json
+
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
-from . import commands, humanize, model
+from . import commands, humanize, model, registry
 from .bind_dialog import BindDialog
+from .health_dialog import HealthDialog
 from .keyboard import KeyboardWindow
+from .rigs_dialog import RigsDialog
 
 ALL_RIGS = "All rigs"
 
@@ -41,6 +45,14 @@ class Window(Adw.ApplicationWindow):
         keyboard = Gtk.Button(icon_name="input-keyboard-symbolic", tooltip_text="Keyboard map")
         keyboard.connect("clicked", lambda *_: KeyboardWindow(self).present())
         header.pack_end(keyboard)
+        rigs_btn = Gtk.Button(icon_name="folder-symbolic", tooltip_text="Rigs")
+        rigs_btn.connect("clicked", lambda *_: RigsDialog(self).present(self))
+        header.pack_end(rigs_btn)
+        self.health_btn = Gtk.Button(icon_name="emblem-ok-symbolic", tooltip_text="Health")
+        self.health_btn.connect("clicked", lambda *_: HealthDialog(self.report, self.report_error)
+                                .present(self))
+        header.pack_end(self.health_btn)
+        self.report, self.report_error = None, ""
 
         self.notice_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
@@ -84,6 +96,17 @@ class Window(Adw.ApplicationWindow):
     def reload(self):
         self.stack.set_visible_child_name("loading")
         commands.load(self._loaded)
+        commands.run(["rigger", "doctor", "--json"], self._doctored)
+
+    def _doctored(self, code, out, err):
+        # doctor exits non-zero when it found something; that is a report, not a failure.
+        try:
+            self.report, self.report_error = json.loads(out), ""
+        except json.JSONDecodeError:
+            self.report, self.report_error = None, err.strip() or "rigger doctor produced no output"
+        bad = registry.has_problems(self.report)
+        self.health_btn.set_icon_name("dialog-warning-symbolic" if bad else "emblem-ok-symbolic")
+        (self.health_btn.add_css_class if bad else self.health_btn.remove_css_class)("warning")
 
     def _loaded(self, rigs, active, error):
         if error:
