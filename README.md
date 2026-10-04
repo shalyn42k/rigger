@@ -38,7 +38,12 @@ shell all change at once, and nothing from the old rig is left behind.
 ## Install
 
 Needs Arch with Hyprland on the lua config provider, plus `quickshell`, `lua`,
-`systemd`, `libnotify`. Optional: `grim`, `fuzzel`.
+`systemd`, `libnotify`, and for the settings window `python-gobject`, `gtk4`,
+`libadwaita`. Optional: `grim`, `fuzzel`.
+
+```bash
+sudo pacman -S quickshell lua libnotify python-gobject gtk4 libadwaita
+```
 
 ```bash
 git clone https://github.com/shalyn42k/rigger ~/Dev/rigger
@@ -56,7 +61,7 @@ Then log out and back in — Hyprland reads the entry point at startup.
 ```
 rigger switch <name>    switch to a rig
 rigger menu             the switcher overlay
-rigger settings         the keybinds reference
+rigger settings         the settings window: every rig's binds, in words
 rigger status           the active rig and where the links point
 rigger doctor           what rigger sees in each rig, and what's wrong
 rigger uninstall        take it all back

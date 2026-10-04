@@ -237,6 +237,17 @@ else
     notify("rigger: no active rig", "declare one in ~/.config/rigger/rigs.conf and pick it with the switcher")
 end
 
+-- ── rigger's own window ────────────────────────────────────────────────────
+--
+-- The settings window floats, centred, at the size it was laid out for.
+-- Without this a tiling layout takes it and it arrives as half the screen.
+-- In pcall: a Hyprland that spells window rules differently must not cost the
+-- binds below.
+pcall(hl.window_rule, {
+    match = { class = "dev\\.rigger\\.Settings" },
+    float = true, size = "960 680", center = true,
+})
+
 -- ── 4. rigger's own binds, last ────────────────────────────────────────────
 --
 -- If even this can't be loaded, bind the two surfaces by hand. They are the way
