@@ -146,3 +146,70 @@ def notices(rigs):
             if x.get("drop") and x.get("applied"):
                 out.append(f"{r.name}: {x['from']} is removed")
     return out
+
+
+# ── the keyboard ──────────────────────────────────────────────────────────
+
+MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
+
+# ANSI, in the key names rigbinds-dump prints — TAB and RETURN upper-case,
+# punctuation by keysym name — or a picked combo would miss its row. Widths are
+# in key units; "" is a gap where a key rigger can't bind (Caps, Shift) would be.
+LAYOUT = [
+    [("Escape", 1), ("", 0.5), *((f"F{i}", 1) for i in range(1, 13)), ("", 0.5), ("Print", 1)],
+    [("grave", 1), *((str(i), 1) for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]),
+     ("minus", 1), ("equal", 1), ("BackSpace", 2)],
+    [("TAB", 1.5), *((k, 1) for k in "QWERTYUIOP"), ("bracketleft", 1),
+     ("bracketright", 1), ("backslash", 1.5)],
+    [("", 1.75), *((k, 1) for k in "ASDFGHJKL"), ("semicolon", 1), ("apostrophe", 1),
+     ("RETURN", 2.25)],
+    [("", 2.25), *((k, 1) for k in "ZXCVBNM"), ("comma", 1), ("period", 1), ("slash", 1),
+     ("", 1.75), ("Up", 1)],
+    [("", 3.75), ("space", 6.25), ("", 2), ("Left", 1), ("Down", 1), ("Right", 1)],
+]
+
+
+def combo(mods, key):
+    return " + ".join([x for x in MODIFIERS if x in mods] + [key])
+
+
+def index(rows):
+    return {r.keys: r for r in rows}
+
+
+def key_state(by_keys, keys, rig):
+    """free / taken / differs — under one rig, or across all of them (rig None)."""
+    row = by_keys.get(keys)
+    if row is None or (rig is not None and rig not in row.per):
+        return "free", None
+    if rig is not None or row.mark == "same":
+        return "taken", row
+    return "differs", row
+
+
+def density(by_keys, key, rig):
+    """How many modifier combinations use this key."""
+    return sum(1 for keys, row in by_keys.items()
+               if humanize.split_combo(keys)[1] == key and (rig is None or rig in row.per))
+
+
+def pick_outcome(by_keys, keys, rig, own):
+    """What choosing `keys` for a bind that sits on `own` amounts to."""
+    if keys == own:
+        return "same", None
+    state, row = key_state(by_keys, keys, rig)
+    return ("free", None) if state == "free" else ("taken", row)
+
+
+def move_cmd(rig, row, to):
+    return ["kbm", "remap", rig.name, _source(rig, row), to]
+
+
+def set_cmd(action, to):
+    return ["kbm", "set", action, to]
+
+
+def apply_cmd(argv):
+    """A contract edit is applied by re-running the contract; a rig edit is
+    applied while the config is read, so it needs a re-read."""
+    return ["kbm", "apply"] if argv[:2] == ["kbm", "set"] else ["kbm", "reload"]

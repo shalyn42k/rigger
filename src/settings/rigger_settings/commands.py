@@ -84,7 +84,7 @@ def load(done):
 
 
 def edit(argv, done):
-    """Write with kbm, then re-read the config. done(ok, message).
+    """Write with kbm, then apply it (model.apply_cmd). done(ok, message).
 
     A warning from a write that succeeded ("the contract already holds this
     combo") is kbm's stderr on exit 0 — it is the message, not noise.
@@ -99,6 +99,6 @@ def edit(argv, done):
         if code != 0:
             done(False, err.strip() or f"{argv[0]} failed")
             return
-        run(["kbm", "reload"], lambda c, o, e: applied(c, o, e, err.strip()))
+        run(model.apply_cmd(argv), lambda c, o, e: applied(c, o, e, err.strip()))
 
     run(argv, written)
