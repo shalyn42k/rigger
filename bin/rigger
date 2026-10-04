@@ -8,7 +8,8 @@
 #   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
-#   rigger rigs <cmd>           the registry: add, rename, exclude, include, list
+#   rigger rigs <cmd>           the registry: add, rename, exclude, include, list,
+#                               logo, wallpaper
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
@@ -23,6 +24,7 @@ RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/r
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/daemons.sh"
+source "$RIGGER/lib/rigart.sh"
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
@@ -288,20 +290,19 @@ cmd_daemons() {
 # rig names in here and there mustn't be: what a rig looks like is answered by the
 # rig, and where its wallpaper is by its own executable.
 cmd_scan() {
-    local name path role logo wallpaper exe
-    while read -r name; do
-        path="$(rigs_path "$name")" || continue
+    # The registry is read ONCE. Looking every rig up by name again (rigs_path,
+    # rig_file) re-parsed the whole registry and re-walked every rig per lookup:
+    # 0.8 s for 5 rigs, 11 s for 20 — and the switcher waits for this to open.
+    local name path hypr root role logo wallpaper
+    while IFS=$'\t' read -r name path hypr root; do
         role=""
-        if exe="$(rig_file "$name" role)"; then role="$(cat "$exe" 2>/dev/null)"; fi
-        logo=""
-        if exe="$(rig_file "$name" logo.svg)"; then logo="$exe"; fi
-        wallpaper=""
-        if exe="$(rig_file "$name" theme/wallpaper)" && [[ -x "$exe" ]]; then
-            local p; p="$("$exe" 2>/dev/null)"
-            [[ -f "$p" ]] && wallpaper="$p"
+        if [[ -f "$RIGGER_CONFIG/rigs/$name/role" ]]; then role="$(cat "$RIGGER_CONFIG/rigs/$name/role")"
+        elif [[ -f "$path/role" ]]; then role="$(cat "$path/role")"
         fi
+        logo="$(rigart_logo "$name" "$path" || true)"
+        wallpaper="$(rigart_wallpaper "$name" "$path" "$hypr" || true)"
         printf '%s\t%s\t%s\t%s\t%s\n' "$name" lua "$wallpaper" "$role" "$logo"
-    done < <(rigs_names)
+    done < <(rigs_entries 2>/dev/null)
 }
 
 # ── the surfaces ───────────────────────────────────────────────────────────
@@ -425,8 +426,14 @@ cmd_rigs() {
                 print(json.encode(out))
             '
             ;;
+        logo|wallpaper)
+            [[ -n "${2:-}" && -n "${3:-}" ]] \
+                || { echo "usage: rigger rigs $sub <rig> <image file | ->" >&2; exit 1; }
+            rigart_set "$2" "$sub" "$3" || exit 1
+            ;;
         *)
             echo "usage: rigger rigs add <path> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
+            echo "       rigger rigs logo|wallpaper <rig> <image file | ->" >&2
             exit 1
             ;;
     esac
@@ -709,7 +716,9 @@ cmd_install() {
     fi
 
     local first
-    first="$(rigs_names | head -1)"
+    # Not `head -1`: it leaves early, and under pipefail the SIGPIPE that kills
+    # rigs_names would fail this line and, with set -e, the whole install.
+    first="$(rigs_names | awk 'NR == 1')"
     if [[ -z "$first" ]]; then
         echo "no rigs declared in $RIGGER_CONFIG/rigs.conf — add one and run again" >&2
         exit 1
