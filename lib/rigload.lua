@@ -42,8 +42,62 @@ function M.load(rig, config)
         saved_path,
     }, ";")
 
+    -- Same problem, by absolute path: plenty of rigs reach their own files as
+    -- dofile(HOME .. "/.config/hypr/…") or put that directory into package.path
+    -- themselves. Read while another rig is active, that path is the OTHER rig's,
+    -- and the dump would show a mix of two rigs. Every way a rig reads a file
+    -- during the load is pointed at the rig being read; writes are left alone,
+    -- because rigger never writes into a rig.
+    local prefixes = { (os.getenv("HOME") or "") .. "/.config/hypr" }
+    local xdg = os.getenv("XDG_CONFIG_HOME")
+    if xdg and xdg ~= "" and xdg ~= prefixes[1]:sub(1, -6) then
+        prefixes[#prefixes + 1] = xdg .. "/hypr"
+    end
+    local function redirect(p)
+        if type(p) ~= "string" then return p end
+        for _, prefix in ipairs(prefixes) do
+            if p == prefix or p:sub(1, #prefix + 1) == prefix .. "/" then
+                return entry_rig.hypr .. p:sub(#prefix + 1)
+            end
+        end
+        return p
+    end
+    local function redirect_path(s)
+        for _, prefix in ipairs(prefixes) do
+            s = s:gsub(prefix:gsub("%p", "%%%0") .. "/", (entry_rig.hypr:gsub("%%", "%%%%")) .. "/")
+        end
+        return s
+    end
+    local real = {
+        dofile = dofile, loadfile = loadfile, require = require,
+        open = io.open, lines = io.lines,
+    }
+    _G.dofile = function(p, ...) return real.dofile(redirect(p), ...) end
+    _G.loadfile = function(p, ...) return real.loadfile(redirect(p), ...) end
+    io.open = function(p, mode, ...)
+        if mode == nil or not mode:find("[wa+]") then p = redirect(p) end
+        return real.open(p, mode, ...)
+    end
+    io.lines = function(p, ...)
+        if p ~= nil then p = redirect(p) end
+        return real.lines(p, ...)
+    end
+    _G.require = function(name, ...)
+        local before = package.path
+        package.path = redirect_path(before)
+        local ok, a, b = pcall(real.require, name, ...)
+        -- Only undo our rewrite: a module that changed package.path on purpose
+        -- keeps its change.
+        if package.path == redirect_path(before) then package.path = before end
+        if not ok then error(a, 0) end
+        return a, b
+    end
+
     local entry = entry_rig.hypr .. "/hyprland.lua"
-    local ok, err = pcall(dofile, entry)
+    local ok, err = pcall(real.dofile, entry)
+
+    _G.dofile, _G.loadfile, _G.require = real.dofile, real.loadfile, real.require
+    io.open, io.lines = real.open, real.lines
 
     package.path = saved_path
     -- Without the reset the second rig would get the first rig's modules from the cache.
