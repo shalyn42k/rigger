@@ -19,7 +19,7 @@ Started 2026-07-14 after an audit of both rigs' configs.
 > "History" section below without details — there's no point searching this
 > repository for the files mentioned there.
 
-**Open right now: #3.** #1 and #2 were closed on 2026-09-12 — see the note under
+**Open right now: #3, #12.** #1 and #2 were closed on 2026-09-12 — see the note under
 each. Everything else is history.
 
 The numbering changed during this reshuffle. The specs in `docs/` are dated and
@@ -134,6 +134,29 @@ judge drag binds by this field, so the mouse binds in KEYBINDS.md §3.4 are
 checked by combo only. Not our bug and not fixable here, but worth knowing —
 otherwise the next attempt to "let verify check everything" will run into this
 silently.
+
+## 12. A rig's own Hyprland error points at rigger's file
+
+Found 2026-11-28 by running public lua dotfiles through `Hyprland
+--verify-config` (0.57.0), with and without rigger.
+
+Hyprland reports a bad argument to `hl.bind`, `hl.env` and friends as an
+error log line, not a Lua error, and names the location ONE frame up: the
+function that made the call. rigger wraps those functions (`hl.env` in
+`entry.lua` to remember the rig's environment, `hl.bind` in `rigbinds.lua` for
+ownership and remaps), so the frame up is rigger's wrapper. A rig with
+`hl.bind(..., { mouse = true, ... })` that Hyprland rejects shows up as
+`rigbinds.lua:111: hl.bind: mouse is exclusive`, and the person blames rigger.
+
+Measured on the same rigs without rigger: the same errors, at the rig's own
+file and line. So it's the rig's error; only the location is wrong.
+
+Not fixable by `pcall` or a tail call: the call doesn't raise, and a tail call
+to a C function keeps the Lua frame. What would work is the wrapper checking
+the arguments itself and reporting with `debug.getinfo(2, "Sl")`, which
+duplicates Hyprland's validation and drifts from it. Left as is for now; when a
+bug report quotes `rigbinds.lua:111` or `entry.lua` `hl.env`, look in the rig
+first.
 
 ---
 
