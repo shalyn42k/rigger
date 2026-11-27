@@ -31,6 +31,12 @@ rigs__find_hypr() {
         echo "$dir/hypr"
         return 0
     fi
+    # Only the folder that was named, as in lib/rigs.lua: deeper down, a bare
+    # hyprland.lua is a greeter's or a vendored example more often than not.
+    if (( depth == 1 )) && [[ -f "$dir/hyprland.lua" ]]; then
+        echo "$dir"
+        return 0
+    fi
     (( depth >= 3 )) && return 1
 
     while IFS= read -r name; do
@@ -63,10 +69,12 @@ rigs_entries() {
         local name="$1" dir="$2" from_scan="$3" hypr root real idx replace
         if ! hypr="$(rigs__find_hypr "$dir")"; then
             [[ "$from_scan" == 1 ]] \
-                || echo "problem: rig \"$name\": no hypr/hyprland.lua found in $dir" >&2
+                || echo "problem: rig \"$name\": no hypr/hyprland.lua (or hyprland.lua at the top) found in $dir" >&2
             return 0
         fi
-        root="${hypr%/*}"
+        # A config at the top of the folder is its own root (see lib/rigs.lua):
+        # its parent is the folder of rigs, not something to hand over.
+        if [[ "$hypr" == "$dir" ]]; then root="$dir"; else root="${hypr%/*}"; fi
         real="$(readlink -f -- "$dir")"
         idx="${seen[$real]:-}"
         if [[ -n "$idx" ]]; then

@@ -22,6 +22,7 @@
 #   ~/rigs/caelestia/hypr/hyprland.lua
 #   ~/src/dots/.config/hypr/hyprland.lua
 #   ~/src/dots/home/.config/hypr/hyprland.lua
+#   ~/src/my-hyprland-config/hyprland.lua    (a config at the top of the folder)
 #
 # The directories next to hypr/ (kitty, fish, gtk-3.0 …) are what the rig hands
 # over to ~/.config while it's active. Nothing has to be listed here.

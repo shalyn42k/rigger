@@ -178,7 +178,7 @@ function M.add(path, conf)
     -- Whether a folder is a rig is rigs.lua's answer, not a second one written
     -- here: the registry, the CLI and the surface have to agree about it.
     if not rigs.find_hypr(path) then
-        error(("%s is not a rig: no hypr/hyprland.lua found in it, three levels down"):format(path), 0)
+        error(("%s is not a rig: no hypr/hyprland.lua in it (three levels down), and no hyprland.lua at its top"):format(path), 0)
     end
 
     local lines = read_lines(conf)

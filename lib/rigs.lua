@@ -6,8 +6,10 @@
 --   <Name> = <path>   a single rig, named as written (spaces allowed).
 --
 -- A folder is a rig if hypr/hyprland.lua can be found inside it, no deeper than
--- three levels. That's what lets rigger take a rig as it is: someone keeps the
--- config at the top level, someone else inside a dotfiles repo's .config.
+-- three levels, or if it has a hyprland.lua of its own at the top. That's what
+-- lets rigger take a rig as it is: someone keeps the config at the top level,
+-- someone else inside a dotfiles repo's .config, and a single-config repository
+-- is often nothing but hyprland.lua with the app configs next to it.
 --
 -- The config is looked up through XDG; the example in the project is the
 -- fallback, so a fresh clone reads as "no rigs declared" instead of failing.
@@ -98,6 +100,13 @@ function M.find_hypr(path)
             shallowest = dir .. "/hypr"
             return
         end
+        -- Only the folder that was named: deeper down, a bare hyprland.lua is a
+        -- greeter's, a dev session's or a vendored example far more often than
+        -- the desktop itself.
+        if depth == 1 and is_file(dir .. "/hyprland.lua") then
+            shallowest = dir
+            return
+        end
         if depth == MAX_DEPTH then return end
         -- -A, not plain -1: half the dotfiles repositories keep everything under
         -- .config, and a plain listing never shows it.
@@ -125,7 +134,10 @@ local function entry_for(name, path)
         name = name,
         path = path,
         hypr = hypr,
-        root = hypr:match("^(.*)/[^/]+$"),
+        -- A config at the top of the folder is its own root: what the rig hands
+        -- over is its subfolders. Its parent would be the folder of rigs, and
+        -- every neighbouring rig would land in ~/.config.
+        root = hypr == path and path or hypr:match("^(.*)/[^/]+$"),
     }
 end
 
@@ -150,7 +162,7 @@ function M.list(path)
         if not rig then
             if not from_scan then
                 problems[#problems + 1] =
-                    ("rig %q: no hypr/hyprland.lua found in %s"):format(name, dir)
+                    ("rig %q: no hypr/hyprland.lua (or hyprland.lua at the top) found in %s"):format(name, dir)
             end
             return
         end
