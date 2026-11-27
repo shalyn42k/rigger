@@ -1,0 +1,72 @@
+# Maintainer: shalyn42k
+#
+# rigger-git: the latest commit on main.
+#
+# The package puts the tree under /usr/share/rigger and nothing in $HOME: what
+# a user's ~/.config looks like is theirs to decide, so each user still runs
+# `rigger install` once after the package is in place. bin/rigger finds its root
+# by walking up to rigs.conf.example, so the tree works from any directory.
+
+pkgname=rigger-git
+_pkgname=rigger
+pkgver=0.4.0.r0.g0000000
+pkgrel=1
+pkgdesc="Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one keypress"
+arch=('any')
+url="https://github.com/shalyn42k/rigger"
+license=('MIT')
+depends=(
+    'bash'
+    'hyprland'
+    'lua'
+    'quickshell'
+    'libnotify'
+    'systemd'
+    'python'
+    'python-gobject'
+    'gtk4'
+    'libadwaita'
+)
+optdepends=(
+    'grim: the old desktop stays on screen as a still image during a switch'
+)
+makedepends=('git')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+source=("$_pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$_pkgname"
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+check() {
+    cd "$_pkgname"
+    local t
+    for t in tests/*_test.sh; do
+        bash "$t" >/dev/null || { echo "check: $t failed" >&2; return 1; }
+    done
+}
+
+package() {
+    cd "$_pkgname"
+    local share="$pkgdir/usr/share/$_pkgname"
+    install -d "$share"
+
+    # Only what runs. cp -a keeps the .config/hypr-shared/bin -> ../../bin
+    # symlink and the executable bits the entry point relies on.
+    cp -a bin lib src .config rigs.conf.example "$share/"
+    find "$share" -name '__pycache__' -prune -exec rm -rf {} +
+
+    # Compiled here, because the settings window can't write its cache into a
+    # root-owned tree at run time.
+    python -m compileall -q "$share/src/settings"
+
+    install -d "$pkgdir/usr/bin"
+    ln -s "/usr/share/$_pkgname/bin/rigger" "$pkgdir/usr/bin/rigger"
+
+    install -Dm644 LICENSE   "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 KEYBINDS.md "$pkgdir/usr/share/doc/$pkgname/KEYBINDS.md"
+}
