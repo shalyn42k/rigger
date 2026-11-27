@@ -110,6 +110,10 @@ apply_reload() {
 # where the rig's config was read.
 apply_daemons() {
     local old="$1" new="$2" script
+    # A switch from a TTY or over ssh: the links have moved, and the next login
+    # starts the new rig's daemons. Nothing failed — like the runtime chunks,
+    # this stage simply has no session to act on.
+    [[ -n "${WAYLAND_DISPLAY:-}" ]] || return 0
     if have_session; then
         hyprctl eval "if __rigger and __rigger.collect then __rigger.collect() end" >/dev/null || true
     fi
@@ -723,7 +727,7 @@ cmd_install() {
         echo "  install them and run again; rigger installs nothing itself" >&2
         exit 1
     fi
-    for tool in grim fuzzel; do
+    for tool in grim; do
         command -v "$tool" >/dev/null || echo "note: $tool isn't installed — the switch works, with less polish"
     done
     missing="$(settings_missing)"
