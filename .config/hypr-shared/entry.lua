@@ -279,11 +279,17 @@ end
 --
 -- The settings window floats, centred, at the size it was laid out for.
 -- Without this a tiling layout takes it and it arrives as half the screen.
+-- A thin outline of its own, too: Hyprland tells the window it's tiled, so
+-- libadwaita drops its outline and shadow, and a rig with border_size 0 leaves
+-- a floating window with nothing at its edges. Drawn by Hyprland, not GTK, so
+-- it follows the rig's rounded corners instead of being clipped by them.
+-- Neutral grey at partial alpha reads on dark and light themes alike.
 -- In pcall: a Hyprland that spells window rules differently must not cost the
 -- binds below.
 pcall(hl.window_rule, {
     match = { class = "dev\\.rigger\\.Settings" },
     float = true, size = "960 680", center = true,
+    border_size = 1, border_color = "rgba(8c8c8cb3)",
 })
 
 -- ── 4. rigger's own binds, last ────────────────────────────────────────────
