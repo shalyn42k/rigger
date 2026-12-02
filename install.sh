@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# Install or update rigger.
+#
+#   curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | bash
+#   ~/.local/share/rigger/install.sh            (again, to update)
+#
+# Run from a clone, it installs that clone. Run from anywhere else (curl), it
+# clones into ~/.local/share/rigger, or updates the clone already there.
+#
+# What it does, in order: checks the system, gets or updates the code, installs
+# missing packages (asking first), puts `rigger` on PATH, asks where your rigs
+# are on the first run, and hands over to `rigger install`.
+#
+# What it never does: run pacman without asking, throw away local changes in
+# the clone, or touch a rigger installed from the AUR.
+#
+#   --yes        answer yes to every question (packages included)
+#   --no-deps    don't install packages, only report the missing ones
+#   --dir <dir>  where the clone lives (default ~/.local/share/rigger)
+#
+# RIGGER_REPO and RIGGER_BRANCH pick another source, RIGGER_TTY where answers
+# are read from; the tests use them.
+set -euo pipefail
+
+REPO_URL="${RIGGER_REPO:-https://github.com/shalyn42k/rigger.git}"
+BRANCH="${RIGGER_BRANCH:-main}"
+DIR="${XDG_DATA_HOME:-$HOME/.local/share}/rigger"
+BIN_DIR="$HOME/.local/bin"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rigger/rigs.conf"
+YES=false
+DEPS=true
+
+# Packages rigger needs, and the one that only adds polish.
+NEEDED=(hyprland lua quickshell libnotify python-gobject gtk4 libadwaita git)
+OPTIONAL=(grim)
+
+# ── output ─────────────────────────────────────────────────────────────────
+
+if [[ -t 1 ]]; then
+    B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'
+else
+    B="" D="" G="" Y="" R="" C="" N=""
+fi
+step() { printf '\n%s==>%s %s%s%s\n' "$C" "$N" "$B" "$*" "$N"; }
+info() { printf '    %s\n' "$*"; }
+ok()   { printf '    %s✓%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '    %s!%s %s\n' "$Y" "$N" "$*"; }
+die()  { printf '\n%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+
+# Questions read the terminal, not stdin: under `curl | bash` stdin is the
+# script itself. With no terminal at all, the default answer is taken.
+# Opened once, on fd 3: reopening it per question would restart a file of
+# answers from its first line every time. The braces keep 2>/dev/null to the
+# open itself: on a bare `exec` it would silence stderr for the whole script.
+TTY=""
+{ exec 3< "${RIGGER_TTY:-/dev/tty}"; } 2>/dev/null && TTY=3 || true
+
+ask() {  # <question> <default y|n>
+    local answer
+    if $YES; then return 0; fi
+    if [[ -z "$TTY" ]]; then [[ "$2" == y ]]; return; fi
+    printf '    %s [%s] ' "$1" "$([[ "$2" == y ]] && echo Y/n || echo y/N)"
+    read -r answer <&3 || answer=""
+    answer="${answer:-$2}"
+    [[ "$answer" == [yY]* ]]
+}
+
+prompt() {  # <question> → the answer on stdout, empty without a terminal
+    local answer=""
+    [[ -n "$TTY" ]] || return 0
+    printf '    %s ' "$1" >&2
+    read -r answer <&3 || answer=""
+    printf '%s' "$answer"
+}
+
+# ── arguments ──────────────────────────────────────────────────────────────
+
+while (( $# )); do
+    case "$1" in
+        --yes|-y)  YES=true ;;
+        --no-deps) DEPS=false ;;
+        --dir)     [[ -n "${2:-}" ]] || die "--dir needs a path"; DIR="$2"; shift ;;
+        -h|--help) sed -n '2,/^set -e/{/^set -e/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}" 2>/dev/null \
+                       || echo "usage: install.sh [--yes] [--no-deps] [--dir <dir>]"
+                   exit 0 ;;
+        *)         die "unknown option: $1 (see --help)" ;;
+    esac
+    shift
+done
+
+# ── 1. the system ──────────────────────────────────────────────────────────
+
+step "Checking the system"
+(( EUID != 0 )) || die "run this as your own user, not root — it asks for sudo when it needs it"
+command -v pacman >/dev/null || die "rigger needs Arch Linux (or a distro with pacman)"
+ok "pacman found"
+
+if pacman -Q rigger-git >/dev/null 2>&1 || pacman -Q rigger >/dev/null 2>&1; then
+    warn "rigger is installed from the AUR — update it with your AUR helper"
+    info "to finish setting it up, run: rigger install"
+    exit 0
+fi
+
+# ── 2. the code ────────────────────────────────────────────────────────────
+
+# Run from inside a clone: that clone is the install.
+here="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" 2>/dev/null && pwd || true)"
+if [[ -n "$here" && -f "$here/rigs.conf.example" && -x "$here/bin/rigger" ]]; then
+    DIR="$here"
+fi
+
+if [[ -d "$DIR/.git" ]]; then
+    step "Updating rigger in $DIR"
+    command -v git >/dev/null || die "git is missing — sudo pacman -S git"
+    if [[ -n "$(git -C "$DIR" status --porcelain --untracked-files=no)" ]]; then
+        warn "the clone has local changes, so it was left as it is"
+        info "commit or stash them and run again to update"
+    elif ! git -C "$DIR" symbolic-ref -q HEAD >/dev/null; then
+        warn "the clone isn't on a branch, so it was left as it is"
+    else
+        old="$(git -C "$DIR" rev-parse HEAD)"
+        if git -C "$DIR" pull -q --ff-only 2>/dev/null; then
+            new="$(git -C "$DIR" rev-parse HEAD)"
+            if [[ "$old" == "$new" ]]; then
+                ok "already up to date"
+            else
+                ok "updated:"
+                git -C "$DIR" log --format="      %s" "$old..$new" | head -20
+            fi
+        else
+            warn "couldn't fast-forward (offline, or the branch diverged) — kept the current version"
+        fi
+    fi
+elif [[ -e "$DIR" ]]; then
+    die "$DIR exists and isn't a rigger clone — move it aside or pick another place with --dir"
+else
+    step "Downloading rigger into $DIR"
+    command -v git >/dev/null || die "git is missing — sudo pacman -S git"
+    mkdir -p "$(dirname "$DIR")"
+    git clone -q --branch "$BRANCH" "$REPO_URL" "$DIR" || die "couldn't clone $REPO_URL"
+    ok "downloaded"
+fi
+version="$(git -C "$DIR" describe --tags --always 2>/dev/null || echo unknown)"
+info "${D}version $version${N}"
+
+# ── 3. packages ────────────────────────────────────────────────────────────
+
+step "Checking packages"
+# pacman -T prints the ones that aren't installed and is silent otherwise.
+mapfile -t missing < <(pacman -T "${NEEDED[@]}" 2>/dev/null || true)
+mapfile -t extra   < <(pacman -T "${OPTIONAL[@]}" 2>/dev/null || true)
+
+if (( ${#missing[@]} + ${#extra[@]} == 0 )); then
+    ok "everything is installed"
+else
+    (( ${#missing[@]} )) && info "needed:      ${missing[*]}"
+    (( ${#extra[@]} ))   && info "recommended: ${extra[*]} ${D}(the old desktop stays on screen during a switch)${N}"
+    if $DEPS && ask "Install them with sudo pacman?" y; then
+        flags=(--needed)
+        $YES && flags+=(--noconfirm)
+        sudo pacman -S "${flags[@]}" "${missing[@]}" "${extra[@]}" || die "pacman failed"
+        ok "installed"
+    elif (( ${#missing[@]} )); then
+        die "rigger can't run without: ${missing[*]}"
+    else
+        warn "skipped ${extra[*]} — rigger works without it"
+    fi
+fi
+
+# ── 4. the command ─────────────────────────────────────────────────────────
+
+step "Adding the rigger command"
+mkdir -p "$BIN_DIR"
+link="$BIN_DIR/rigger"
+if [[ -e "$link" && ! -L "$link" ]]; then
+    warn "$link is a file that isn't rigger's — left it alone"
+else
+    ln -sfn "$DIR/bin/rigger" "$link"
+    ok "$link"
+fi
+case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *) warn "$BIN_DIR isn't on your PATH — add it to run 'rigger' by name" ;;
+esac
+RIGGER="$DIR/bin/rigger"
+
+# ── 5. your rigs (first run) ───────────────────────────────────────────────
+
+rigs_known() { [[ "$("$RIGGER" rigs list 2>/dev/null || echo '[]')" != "[]" ]]; }
+
+if [[ ! -f "$CONF" ]] || ! rigs_known; then
+    step "Telling rigger where your rigs are"
+    info "A rig is a folder with a Hyprland lua config inside: someone's"
+    info "dotfiles, or your own. Give one rig, or a folder that holds several."
+    info "${D}Empty answer when you're done.${N}"
+    while :; do
+        path="$(prompt "Folder:")"
+        [[ -n "$path" ]] || break
+        path="${path/#\~/$HOME}"
+        if [[ ! -d "$path" ]]; then
+            warn "no such folder: $path"
+            continue
+        fi
+        path="$(cd "$path" && pwd)"
+        # One rig: the registry knows how to add it and says why it can't.
+        if out="$("$RIGGER" rigs add "$path" 2>&1)"; then
+            ok "added rig: $out"
+            continue
+        fi
+        # Not a rig itself; maybe a folder of rigs. Keep the line only if it
+        # brought at least one rig in.
+        mkdir -p "$(dirname "$CONF")"
+        [[ -f "$CONF" ]] || cp "$DIR/rigs.conf.example" "$CONF"
+        before="$("$RIGGER" rigs list 2>/dev/null || echo '[]')"
+        cp "$CONF" "$CONF.bak.$$"
+        printf 'rigs = %s\n' "$path" >> "$CONF"
+        if [[ "$("$RIGGER" rigs list 2>/dev/null || echo '[]')" != "$before" ]]; then
+            rm -f "$CONF.bak.$$"
+            ok "added every rig inside $path"
+        else
+            mv "$CONF.bak.$$" "$CONF"
+            warn "no rig found in $path"
+            info "${D}$out${N}"
+        fi
+    done
+fi
+
+# ── 6. rigger's own install ────────────────────────────────────────────────
+
+step "Setting rigger up"
+if ! rigs_known; then
+    "$RIGGER" install >/dev/null 2>&1 || true   # creates rigs.conf if it's missing
+    warn "no rigs yet — list them in $CONF and run: rigger install"
+    exit 0
+fi
+# Its closing "done. Log out…" is said below, once, in the installer's words.
+"$RIGGER" install | sed '/^$/d;/^done\./d;s/^/    /'
+
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && [[ -n "${old:-}" ]]; then
+    printf '\n%sDone.%s Updates apply on your next login.\n' "$G$B" "$N"
+else
+    printf '\n%sDone.%s Log out and back in, then:\n' "$G$B" "$N"
+fi
+printf '    %sSUPER + SHIFT + D%s  switch rigs\n' "$B" "$N"
+printf '    %sSUPER + SHIFT + B%s  settings\n' "$B" "$N"

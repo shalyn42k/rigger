@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# install.sh, end to end, in a sandbox.
+#
+# pacman and sudo are fakes on PATH: a test that installed packages, or asked
+# the real pacman what's installed, would depend on the machine it runs on. The
+# code comes from a throwaway clone of this repo, so an "update" is a commit
+# made here, and nothing reaches the network.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+failed=0
+ok()  { echo "  ok   $1"; }
+bad() { echo "  FAIL $1"; failed=1; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+export HOME="$TMP/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_DATA_HOME="$HOME/.local/share"
+unset HYPRLAND_INSTANCE_SIGNATURE
+mkdir -p "$HOME"
+
+# ── fakes ───────────────────────────────────────────────────────────────────
+mkdir -p "$TMP/fakebin"
+cat > "$TMP/fakebin/pacman" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+    -Q) [[ -n "${FAKE_AUR:-}" && "$2" == "$FAKE_AUR" ]] ;;
+    -T) shift; for p; do [[ " ${FAKE_MISSING:-} " == *" $p "* ]] && echo "$p"; done; exit 0 ;;
+    *)  exit 0 ;;
+esac
+EOF
+cat > "$TMP/fakebin/sudo" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >> "$TMP/sudo.log"
+EOF
+chmod +x "$TMP/fakebin/"*
+export PATH="$TMP/fakebin:$PATH"
+
+# ── the source: a clone of this repo with install.sh as it is now ───────────
+git clone -q "$REPO" "$TMP/src"
+cp "$REPO/install.sh" "$TMP/src/install.sh"
+git -C "$TMP/src" -c user.name=t -c user.email=t@t add install.sh
+git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "test: install.sh as it is" --allow-empty
+export RIGGER_REPO="$TMP/src"
+export RIGGER_BRANCH="$(git -C "$TMP/src" branch --show-current)"
+
+# What curl would leave: the script alone, outside any clone.
+mkdir -p "$TMP/get"
+cp "$REPO/install.sh" "$TMP/get/install.sh"
+CLONE="$XDG_DATA_HOME/rigger"
+
+# Rigs: a folder of two, and one standing alone.
+for r in alpha beta; do mkdir -p "$TMP/rigs/$r/hypr"; : > "$TMP/rigs/$r/hypr/hyprland.lua"; done
+mkdir -p "$TMP/solo/hypr"; : > "$TMP/solo/hypr/hyprland.lua"
+mkdir -p "$TMP/empty"
+
+answers() { printf '%s\n' "$@" > "$TMP/answers"; export RIGGER_TTY="$TMP/answers"; }
+run() { bash "$TMP/get/install.sh" "$@" < /dev/null 2>&1; }
+
+# ── a rigger from the AUR is left alone ─────────────────────────────────────
+answers ""
+out="$(FAKE_AUR=rigger-git run)"; code=$?
+[[ $code == 0 && "$out" == *"from the AUR"* ]] && ok "an AUR install is pointed at the AUR helper" || bad "aur: $code $out"
+[[ ! -e "$CLONE" ]] && ok "and nothing is cloned" || bad "aur: cloned anyway"
+
+# ── a missing needed package, with --no-deps, stops the install ─────────────
+out="$(FAKE_MISSING="quickshell" run --no-deps)"; code=$?
+[[ $code != 0 && "$out" == *"can't run without: quickshell"* ]] && ok "a missing needed package stops it" || bad "missing: $code $out"
+[[ ! -f "$TMP/sudo.log" ]] && ok "and --no-deps never calls sudo" || bad "no-deps called sudo: $(cat "$TMP/sudo.log")"
+rm -rf "$CLONE"
+
+# ── first install: clone, command, rigs asked for, rigger install ───────────
+answers "$TMP/nowhere" "$TMP/empty" "$TMP/rigs" "$TMP/solo" ""
+out="$(FAKE_MISSING="grim" run --no-deps)"; code=$?
+[[ $code == 0 ]] && ok "a first install succeeds" || bad "first install: $code $out"
+[[ -d "$CLONE/.git" ]] && ok "the code is cloned into ~/.local/share/rigger" || bad "no clone at $CLONE"
+[[ "$(readlink "$HOME/.local/bin/rigger")" == "$CLONE/bin/rigger" ]] \
+    && ok "rigger is linked into ~/.local/bin" || bad "link: $(readlink "$HOME/.local/bin/rigger")"
+[[ "$out" == *"no such folder: $TMP/nowhere"* ]] && ok "a missing folder is refused" || bad "nowhere: $out"
+[[ "$out" == *"no rig found in $TMP/empty"* ]] && ok "a folder without rigs is refused" || bad "empty: $out"
+grep -q "$TMP/empty" "$XDG_CONFIG_HOME/rigger/rigs.conf" \
+    && bad "the refused folder stayed in rigs.conf" || ok "and isn't left in rigs.conf"
+[[ "$out" == *"added every rig inside $TMP/rigs"* ]] && ok "a folder of rigs is added" || bad "folder: $out"
+[[ "$out" == *"added rig: solo"* ]] && ok "a single rig is added" || bad "solo: $out"
+names="$("$CLONE/bin/rigger" rigs list)"
+[[ "$names" == *alpha* && "$names" == *beta* && "$names" == *solo* ]] \
+    && ok "rigger sees all three" || bad "rigs list: $names"
+[[ -n "$(head -1 "$XDG_STATE_HOME/rigger/active" 2>/dev/null)" ]] \
+    && ok "rigger install ran and picked a rig" || bad "no active rig; $out"
+[[ "$out" == *"recommended: grim"* && "$out" == *"skipped grim"* ]] \
+    && ok "a missing optional package is only a note" || bad "grim: $out"
+
+# ── run again: an update, with what changed ─────────────────────────────────
+git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "feat: something new" --allow-empty
+answers ""
+out="$(run)"; code=$?
+[[ $code == 0 && "$out" == *"updated:"*"feat: something new"* ]] \
+    && ok "a second run updates and lists what's new" || bad "update: $code $out"
+[[ "$out" != *"where your rigs are"* ]] && ok "and doesn't ask for rigs again" || bad "asked again: $out"
+out="$(run)"
+[[ "$out" == *"already up to date"* ]] && ok "a third run has nothing to do" || bad "uptodate: $out"
+
+# ── local changes in the clone are never thrown away ────────────────────────
+echo "# mine" >> "$CLONE/README.md"
+git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "feat: later" --allow-empty
+out="$(run)"; code=$?
+[[ "$out" == *"local changes"* ]] && ok "a dirty clone isn't updated" || bad "dirty: $out"
+[[ "$(tail -1 "$CLONE/README.md")" == "# mine" ]] && ok "and the change is still there" || bad "change lost"
+
+# ── --yes installs what's missing without asking ────────────────────────────
+rm -f "$TMP/sudo.log"
+out="$(FAKE_MISSING="lua grim" run --yes)"; code=$?
+[[ "$(cat "$TMP/sudo.log" 2>/dev/null)" == "pacman -S --needed --noconfirm lua grim" ]] \
+    && ok "--yes installs the missing packages" || bad "yes: $(cat "$TMP/sudo.log" 2>/dev/null) / $out"
+
+# ── someone else's ~/.local/bin/rigger is left alone ────────────────────────
+rm -f "$HOME/.local/bin/rigger"; echo "not ours" > "$HOME/.local/bin/rigger"
+out="$(run)"
+[[ "$(cat "$HOME/.local/bin/rigger")" == "not ours" && "$out" == *"left it alone"* ]] \
+    && ok "a foreign ~/.local/bin/rigger isn't replaced" || bad "foreign: $out"
+
+# ── nothing outside the sandbox ─────────────────────────────────────────────
+[[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
+
+exit $failed
