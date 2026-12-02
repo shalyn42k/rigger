@@ -3,6 +3,7 @@ and give it a logo and a wallpaper for the switcher."""
 
 import json
 import os
+import threading
 
 from gi.repository import Adw, Gdk, GdkPixbuf, GLib, Gtk
 
@@ -22,18 +23,40 @@ _NONE = {
 }
 
 
+# Decoded thumbnails by (path, size, mtime). The dialog is rebuilt on every
+# open and after every write, and a changed file has a new mtime, so a cached
+# one is never stale.
+_thumbs = {}
+
+
 def _thumbnail(widget, path, w, h):
-    """Load a small copy later, off the first paint: a 5000-pixel wallpaper
-    loaded whole is tens of megabytes and a visible stall per rig."""
-    def load():
+    """Show a small copy of the image once it's decoded, off the main thread.
+
+    Decoding on the main thread, even from an idle callback, froze the window
+    for the whole of it: 166 ms for one 4K PNG wallpaper, ~250 ms for the
+    dialog with two rigs, right during its opening animation."""
+    try:
+        key = (path, w, h, os.stat(path).st_mtime_ns)
+    except OSError:
+        return   # a missing file keeps the placeholder; the path is shown anyway
+    if key in _thumbs:
+        widget.set_from_paintable(_thumbs[key])
+        return
+
+    def show(pix):
+        texture = _thumbs[key] = Gdk.Texture.new_for_pixbuf(pix)
+        widget.set_from_paintable(texture)
+        return False
+
+    def decode():
         try:
             # Twice the size it is shown at, for a scale-2 screen.
             pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, w * 2, h * 2, True)
-            widget.set_from_paintable(Gdk.Texture.new_for_pixbuf(pix))
         except GLib.Error:
-            pass   # an unreadable file keeps the placeholder; the path is shown anyway
-        return False
-    GLib.idle_add(load)
+            return   # an unreadable file keeps the placeholder
+        GLib.idle_add(show, pix)
+
+    threading.Thread(target=decode, daemon=True).start()
 
 
 class RigsDialog(Adw.Dialog):
