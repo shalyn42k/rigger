@@ -139,7 +139,7 @@ local function check_name(name)
     if name:find("=", 1, true) or name:find("\n", 1, true) then
         error(("%q can't be a rig name: a rigs.conf line is \"<name> = <path>\", so a name carrying an = or a newline can't be written as one"):format(name), 0)
     end
-    if name:find("/", 1, true) then
+    if name:find("/", 1, true) or name == "." or name == ".." then
         error(("%q can't be a rig name: the name is also the directory name under ~/.config/rigger/rigs/"):format(name), 0)
     end
     if DIRECTIVES[name] then

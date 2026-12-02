@@ -185,6 +185,11 @@ rigart_set() {
         wallpaper) exts="$RIGART_IMAGES" ;;
         *) echo "rigger: $kind is neither logo nor wallpaper" >&2; return 1 ;;
     esac
+    # The name is a directory under rigs/: one that walks out of it is refused,
+    # even when it was written into rigs.conf by hand.
+    case "$name" in
+        .|..|*/*) echo "rigger: \"$name\" can't be a rig's folder name" >&2; return 1 ;;
+    esac
     dest="$RIGGER_CONFIG/rigs/$name"
 
     if [[ "$file" != "-" ]]; then
