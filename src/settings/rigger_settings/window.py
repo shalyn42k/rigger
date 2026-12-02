@@ -82,7 +82,13 @@ class Window(Adw.ApplicationWindow):
         self.table.connect("activate", self._open)
 
         self.stack = Gtk.Stack()
-        self.stack.add_named(Gtk.ScrolledWindow(child=self.table, vexpand=True), "table")
+        # The table as a card inset from the window's edges, with corners of its
+        # own: run edge to edge, its rows and separators went under the
+        # compositor's rounded corners and were cut off along the curve.
+        scroll = Gtk.ScrolledWindow(child=self.table, vexpand=True,
+                                    margin_start=12, margin_end=12, margin_bottom=12,
+                                    overflow=Gtk.Overflow.HIDDEN, css_classes=["card"])
+        self.stack.add_named(scroll, "table")
         self.stack.add_named(Adw.Spinner(), "loading")
         self.error_page = Adw.StatusPage(icon_name="dialog-error-symbolic",
                                          title="Couldn't read the binds")
