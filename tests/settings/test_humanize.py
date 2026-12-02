@@ -38,6 +38,14 @@ class Describe(unittest.TestCase):
         self.assertEqual(h.describe(bind("exec_cmd(caelestia record -s)")),
                          "Run: caelestia record -s")
 
+    def test_rigger_quoted_paths_read_plainly(self):
+        # rigger's own binds shell-quote the path; the quotes aren't the point.
+        self.assertEqual(
+            h.describe(bind("exec_cmd('/home/u/.config/hypr-shared/bin/rigger' menu)")),
+            "Run: rigger menu")
+        # A quoted argument with a space in it is the command as written.
+        self.assertEqual(h.describe(bind("exec_cmd(sh -c 'a b')")), "Run: sh -c 'a b'")
+
     def test_named_action_wins(self):
         b = bind("exec_cmd(/x/rigdo launcher)", action="launcher", source="contract")
         self.assertEqual(h.describe(b), "Launcher")

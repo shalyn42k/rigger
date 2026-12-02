@@ -93,6 +93,9 @@ apply_chunk() {
     local name="$1" chunk
     chunk="$(rig_file "$name" "$2")" || return 0
     have_session || return 0
+    # The path goes into Lua source: backslashes and quotes escaped, so a rig
+    # folder with a ' in its name is still a path and never code.
+    chunk="${chunk//\\/\\\\}"; chunk="${chunk//\'/\\\'}"
     hyprctl eval "dofile('$chunk')" >/dev/null
 }
 
@@ -347,7 +350,11 @@ surface() {
     if [[ -x "$before" ]]; then
         "$before" || true
     fi
-    exec /usr/bin/qs -p "$dir"
+    /usr/bin/qs -p "$dir" || true
+    # The photographs of the desktop the switcher swept away go as soon as it
+    # closes: they are screenshots of whatever was on screen, and nothing needs
+    # them after the menu is gone.
+    rm -f "${XDG_RUNTIME_DIR:-/nonexistent}"/rigger/frame-*.png 2>/dev/null || true
 }
 
 cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe"; }

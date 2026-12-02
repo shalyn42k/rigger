@@ -28,6 +28,9 @@ _CALL = re.compile(r"^([\w.]+)\((.*)\)$", re.S)
 # Any absolute path inside a command, cut to its last component: the person
 # needs `specialcycle.sh`, not the five directories in front of it.
 _PATH = re.compile(r"(?<![\w.])/(?:[^\s'\"/]+/)+([^\s'\"/]+)")
+# A single word in shell quotes, as rigger's own binds write their paths and
+# action names: 'rigger' menu reads as rigger menu.
+_QUOTED = re.compile(r"'([^'\s]+)'")
 
 
 def split_combo(keys):
@@ -99,7 +102,7 @@ def describe(bind):
         which = a.get("", "")
         return "Toggle special workspace" + ("" if which in ("", "special") else f" {which}")
     if name == "exec_cmd":
-        return "Run: " + _PATH.sub(r"\1", a.get("", ""))
+        return "Run: " + _QUOTED.sub(r"\1", _PATH.sub(r"\1", a.get("", "")))
     if name == "global":
         return "Shell action: " + a.get("", "").replace(":", " ")
     if name == "function" and not a:

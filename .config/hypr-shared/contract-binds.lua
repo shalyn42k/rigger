@@ -32,8 +32,15 @@ package.path = here .. "/?.lua;" .. package.path
 package.loaded["contract"] = nil
 local contract = require("contract")
 
-local dot   = os.getenv("HOME") .. "/.config/hypr-shared/bin/"
-local rigdo = dot .. "rigdo "
+-- Every path and name below reaches a shell: quoted, so a HOME with a space or
+-- an action name with a `;` in it stays one argument.
+local function sh_quote(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local dot    = os.getenv("HOME") .. "/.config/hypr-shared/bin/"
+local rigger = sh_quote(dot .. "rigger")
+local rigdo  = sh_quote(dot .. "rigdo")
 
 -- Remove the combo, then bind ours: otherwise the rig's bind would keep firing
 -- together with the contract one (a rebind stacks, measured on a live session: 99 -> 187).
@@ -51,7 +58,7 @@ local applied_file = (os.getenv("XDG_STATE_HOME")
     or (os.getenv("HOME") .. "/.local/state")) .. "/rigswitch/contract-applied"
 
 local function remember(keys)
-    os.execute("mkdir -p '" .. applied_file:gsub("/[^/]+$", "") .. "'")
+    os.execute("mkdir -p " .. sh_quote((applied_file:gsub("/[^/]+$", ""))))
     local f = io.open(applied_file, "w")
     if not f then return end
     f:write(table.concat(keys, "\n"), "\n")
@@ -75,18 +82,18 @@ __rig.own("shared", function()
 
     -- The switcher itself. It's deliberately NOT in the data: it's the emergency
     -- exit, and a file that can get broken shouldn't be able to take it away.
-    bind(contract.SWITCHER_KEYS, hl.dsp.exec_cmd(dot .. "rigger menu"))
+    bind(contract.SWITCHER_KEYS, hl.dsp.exec_cmd(rigger .. " menu"))
     applied[#applied + 1] = contract.SWITCHER_KEYS
 
     -- The keybinds reference. Also a project surface rather than a rig action: it's
     -- the same in any rig and is called directly, bypassing rigdo.
-    bind(contract.KBM_KEYS, hl.dsp.exec_cmd(dot .. "rigger settings"))
+    bind(contract.KBM_KEYS, hl.dsp.exec_cmd(rigger .. " settings"))
     applied[#applied + 1] = contract.KBM_KEYS
 
     -- The rest comes from contract.conf. What a combo does is up to the rig, via a
     -- file in its actions/; this only says "which combo means which action".
     for _, entry in ipairs(entries) do
-        bind(entry.keys, hl.dsp.exec_cmd(rigdo .. entry.action), entry.opts)
+        bind(entry.keys, hl.dsp.exec_cmd(rigdo .. " " .. sh_quote(entry.action)), entry.opts)
         applied[#applied + 1] = entry.keys
     end
 

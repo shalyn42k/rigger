@@ -39,7 +39,8 @@ function M.build(rig)
 
         -- A contract bind is recognized by the rigdo call, NOT by the combo: the rig
         -- may have overridden the combo with its own, but the call is the action.
-        local named = (b.render or ""):match("rigdo%s+([%w_-]+)")
+        -- Quoted or not: rigger's own binds quote the path and the action name.
+        local named = (b.render or ""):match("rigdo'?%s+'?([%w_-]+)")
         if named and CONTRACT[named] then
             action, source = named, "contract"
         elseif declared[keys] then

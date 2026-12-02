@@ -10,7 +10,10 @@
 # Spec: docs/design/2026-09-17-switcher-transition-design.md
 set -uo pipefail
 
-dir="${XDG_RUNTIME_DIR:-/tmp}/rigger"
+# Only the private runtime directory: a shared /tmp/rigger could be made by
+# someone else first, with symlinks waiting where grim writes.
+[[ -n "${XDG_RUNTIME_DIR:-}" ]] || exit 0
+dir="$XDG_RUNTIME_DIR/rigger"
 mkdir -p "$dir" 2>/dev/null || exit 0
 
 # Last run's photographs go, and they go BEFORE the guards below, so that "no

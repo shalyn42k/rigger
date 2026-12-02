@@ -66,8 +66,16 @@ local BIN = CONFIG .. "/hypr-shared/bin/"
 -- Rigger's own notes about what went wrong. Written before anything else can
 -- fail, because the whole point below is that nothing here is allowed to take the
 -- session down silently.
+-- Shell quoting for every string that reaches a shell from here. Lua's %q is
+-- not it: it escapes for Lua, and inside the double quotes it produces the
+-- shell still runs $(…) and backticks, so an error that quoted a folder named
+-- `$(…)` would have run it.
+local function sh_quote(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
 local function record(file, text)
-    os.execute("mkdir -p '" .. STATE .. "'")
+    os.execute("mkdir -p " .. sh_quote(STATE))
     local f = io.open(STATE .. "/" .. file, "w")
     if not f then return end
     f:write(tostring(text), "\n")
@@ -76,7 +84,7 @@ end
 
 local function notify(title, body)
     local exec = rawget(_G, "__rigger_raw_exec") or hl.exec_cmd
-    exec(("notify-send -u critical %q %q"):format(title, body or ""))
+    exec("notify-send -u critical " .. sh_quote(title) .. " " .. sh_quote(body or ""))
 end
 
 -- Load one of the modules that live next to this file.
@@ -175,7 +183,7 @@ function __rigger.collect()
 
     -- NUL-separated: a command can contain anything, newlines included
     -- (caelestia binds "qs -c caelestia kill; qs -c caelestia -d").
-    os.execute("mkdir -p '" .. STATE .. "'")
+    os.execute("mkdir -p " .. sh_quote(STATE))
     local f = io.open(STATE .. "/autostart", "w")
     if f then
         f:write(table.concat(__rigger.autostart, "\0"))
@@ -298,8 +306,8 @@ pcall(hl.window_rule, {
 -- out — the switcher and the reference — and they must exist no matter what else
 -- went wrong.
 if not load_shared("contract-binds.lua") then
-    hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(BIN .. "rigger menu"))
-    hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd(BIN .. "rigger settings"))
+    hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(sh_quote(BIN .. "rigger") .. " menu"))
+    hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd(sh_quote(BIN .. "rigger") .. " settings"))
 end
 
 -- ── the start event ────────────────────────────────────────────────────────
