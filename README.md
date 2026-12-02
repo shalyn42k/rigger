@@ -65,22 +65,6 @@ image until the new rig is ready, so you never watch it half-built.
 
 The window follows your GTK theme.
 
-## Your monitors
-
-A rig usually sets every monitor to `preferred` and lets Hyprland place it,
-which is rarely what your desk looks like. Settings that belong to your machine
-and not to any rig (resolution, refresh rate, position, scale, VRR) go into
-`~/.config/hypr-local/hyprland.lua`:
-
-```lua
-hl.monitor({ output = "eDP-1",    mode = "1920x1080@144", position = "0x360",  scale = 1 })
-hl.monitor({ output = "HDMI-A-1", mode = "2560x1440@144", position = "1920x0", scale = 1 })
-```
-
-Rigger loads this file after the active rig, on every rig and every switch, so
-your settings win. The file is optional. If it has an error, you get a
-notification, and the rig and rigger's own keys keep working.
-
 ## Commands
 
 ```
