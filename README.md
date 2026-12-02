@@ -14,37 +14,25 @@ have, and it switches between them. Nothing inside a rig is ever modified.
 You need Arch Linux and Hyprland with the lua config. Rigs written in the older
 `hyprland.conf` format aren't supported yet.
 
-1. Install the dependencies:
+```bash
+curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | bash
+```
 
-   ```bash
-   sudo pacman -S quickshell lua libnotify python-gobject gtk4 libadwaita grim
-   ```
+The installer installs the missing packages (it asks first), adds the `rigger`
+command, and asks where your rigs are: one rig's folder, or a folder that holds
+several. Rigger finds each rig's Hyprland config by itself, up to three folders
+deep. Then log out and back in.
 
-2. Get rigger and run the installer:
+**To update**, run the same command again. It shows what changed, and it
+won't touch the code if you edited it.
 
-   ```bash
-   git clone https://github.com/shalyn42k/rigger ~/Dev/rigger
-   ~/Dev/rigger/bin/rigger install
-   ```
+To add rigs later, use the folder button in the settings window, or list them
+in `~/.config/rigger/rigs.conf`:
 
-   The first run creates `~/.config/rigger/rigs.conf`.
-
-3. List your rigs in that file:
-
-   ```
-   rigs = ~/dotfiles/rigs              # every rig inside this folder
-   Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
-   ```
-
-   Rigger finds each rig's Hyprland config by itself, up to three folders deep.
-
-4. Run the installer again to finish:
-
-   ```bash
-   ~/Dev/rigger/bin/rigger install
-   ```
-
-5. Log out and back in.
+```
+rigs = ~/dotfiles/rigs              # every rig inside this folder
+Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
+```
 
 To undo everything, run `rigger uninstall`. It restores your original
 `~/.config`.
@@ -98,6 +86,7 @@ notification, and the rig and rigger's own keys keep working.
 ```
 rigger switch <name>    switch to a rig
 rigger status           show the active rig
+rigger rigs add <path>  add a rig
 rigger doctor           check what's wrong, if anything
 rigger uninstall        undo everything
 ```
