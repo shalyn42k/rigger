@@ -255,6 +255,26 @@ else
     notify("rigger: no active rig", "declare one in ~/.config/rigger/rigs.conf and pick it with the switcher")
 end
 
+-- ── machine-local config ───────────────────────────────────────────────────
+--
+-- What belongs to this machine and not to any rig: monitor modes, positions,
+-- VRR. Every rig ships a catch-all `mode = "preferred"` rule, which is right
+-- for a rig and wrong for a given desk, so the machine's file is loaded AFTER
+-- the rig and its per-output rules win. Optional: no file, nothing happens.
+-- In pcall, like the rig: a typo here must not cost rigger's binds below.
+do
+    local path = CONFIG .. "/hypr-local/hyprland.lua"
+    local probe = io.open(path, "r")
+    if probe then
+        probe:close()
+        local ok, err = pcall(dofile, path)
+        if not ok then
+            record("last-error", err)
+            notify("rigger: machine config failed to load", tostring(err))
+        end
+    end
+end
+
 -- ── rigger's own window ────────────────────────────────────────────────────
 --
 -- The settings window floats, centred, at the size it was laid out for.
