@@ -117,6 +117,9 @@ if [[ -d "$DIR/.git" ]]; then
         info "commit or stash them and run again to update"
     elif ! git -C "$DIR" symbolic-ref -q HEAD >/dev/null; then
         warn "the clone isn't on a branch, so it was left as it is"
+    elif ! git -C "$DIR" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then
+        # A local branch: nothing to pull it from. Not a failure; it's yours.
+        ok "on local branch $(git -C "$DIR" branch --show-current) — nothing to update from, kept as it is"
     else
         old="$(git -C "$DIR" rev-parse HEAD)"
         if git -C "$DIR" pull -q --ff-only 2>/dev/null; then

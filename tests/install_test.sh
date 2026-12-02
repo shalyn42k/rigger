@@ -110,6 +110,14 @@ out="$(run)"; code=$?
 [[ "$out" == *"local changes"* ]] && ok "a dirty clone isn't updated" || bad "dirty: $out"
 [[ "$(tail -1 "$CLONE/README.md")" == "# mine" ]] && ok "and the change is still there" || bad "change lost"
 
+# ── a local branch with no upstream is kept, and said so plainly ────────────
+git -C "$CLONE" stash -q
+git -C "$CLONE" switch -q -c mywork
+out="$(run)"; code=$?
+[[ $code == 0 && "$out" == *"on local branch mywork"* && "$out" != *"couldn't fast-forward"* ]] \
+    && ok "a branch without upstream is kept, not reported as a failure" || bad "no upstream: $code $out"
+git -C "$CLONE" switch -q "$RIGGER_BRANCH"
+
 # ── --yes installs what's missing without asking ────────────────────────────
 rm -f "$TMP/sudo.log"
 out="$(FAKE_MISSING="lua grim" run --yes)"; code=$?
