@@ -41,6 +41,6 @@ profiles/*/qt5ct/qt5ct.conf
 profiles/*/qt6ct/qt6ct.conf
 
 
-# Design notes are kept locally, not published.
-docs/design/
-docs/specs/
+# Notes for working on rigger (design, specs, tech debt, test checklists, the
+# rigs' bind map) are kept locally, not published: users get the README.
+docs/

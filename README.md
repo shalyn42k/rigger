@@ -3,7 +3,7 @@
 Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one
 keypress, without logging out. See and change every rig's keybinds in one window.
 
-![Rigger's settings window with the keyboard map open](preview.png)
+![Rigger's settings window with the keyboard map open](assets/preview.png)
 
 A **rig** is one complete desktop: someone's dotfiles, a ricing project, or your
 own setup. Rigger doesn't ship any rigs. You point it at folders you already
@@ -44,12 +44,12 @@ To undo everything, run `rigger uninstall`. It restores your original
 | `SUPER + SHIFT + D` | Open the switcher: pick a rig and press Enter |
 | `SUPER + SHIFT + B` | Open the settings window (press again to close it) |
 
-![The switcher](docs/screenshots/switcher.png)
+![The switcher](assets/screenshots/switcher.png)
 
 **Switching** takes a few seconds. The old desktop stays on screen as a still
 image until the new rig is ready, so you never watch it half-built.
 
-![The settings window](docs/screenshots/settings.png)
+![The settings window](assets/screenshots/settings.png)
 
 **The settings window** lists every key combo in every rig, in plain words:
 
