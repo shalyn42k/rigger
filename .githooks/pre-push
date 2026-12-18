@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The public repo (shalyn42k/rigger) only ever gets main and release tags.
+# Development lives in the private shalyn42k/rigger-dev.
+url="$2"
+[[ "$url" =~ shalyn42k/rigger(\.git)?$ ]] || exit 0
+while read -r _ local_sha remote_ref _; do
+    [[ "$local_sha" =~ ^0+$ ]] && continue          # deleting a ref is fine
+    case "$remote_ref" in
+        refs/heads/main|refs/tags/*) ;;
+        *) echo "pre-push: refusing to push $remote_ref to the public repo (only main and tags go there)" >&2
+           exit 1 ;;
+    esac
+done
