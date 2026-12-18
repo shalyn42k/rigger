@@ -20,6 +20,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # A sandbox with a registry we control. Exported from inside this script, never
 # as a `HOME=x cmd` prefix — a worktree-isolated agent session refuses that form.
+REAL_HOME="$HOME"   # checked at the end: nothing may land in the real home
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
@@ -146,6 +147,6 @@ printf 'caelestia: something exploded\n' > "$XDG_STATE_HOME/rigger/last-error"
 [[ "$(status)" == "$(statusj)" ]] && ok "text and json agree on the exit status" || bad "status disagreement: $(status) vs $(statusj)"
 
 # ── nothing escaped the sandbox ────────────────────────────────────────────
-[[ ! -e /home/shalyn42k/.config/rigger/rigs.conf.doctor-test ]] && ok "nothing was written outside the sandbox" || bad "the test wrote outside its sandbox"
+[[ ! -e "$REAL_HOME"/.config/rigger/rigs.conf.doctor-test ]] && ok "nothing was written outside the sandbox" || bad "the test wrote outside its sandbox"
 
 exit $failed

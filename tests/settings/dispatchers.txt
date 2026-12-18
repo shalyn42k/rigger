@@ -1,4 +1,4 @@
-exec_cmd(/home/shalyn42k/.config/hypr-shared/bin/rigdo battery)
+exec_cmd(/home/user/.config/hypr-shared/bin/rigdo battery)
 focus({direction=down})
 focus({workspace=+1})
 focus({workspace=-1})

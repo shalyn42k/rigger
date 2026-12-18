@@ -14,6 +14,7 @@ bad() { echo "  FAIL $1"; failed=1; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+REAL_HOME="$HOME"   # checked at the end: nothing may land in the real home
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
@@ -87,6 +88,6 @@ r add "$TMP/rigs/beta" >/dev/null 2>&1
     || bad "the broken registry was overwritten: $(cat "$CONF")"
 
 # ── nothing escaped ────────────────────────────────────────────────────────
-[[ ! -e /home/shalyn42k/.config/rigger/rigs.conf.rigreg-test ]] && ok "nothing was written outside the sandbox" || bad "wrote outside the sandbox"
+[[ ! -e "$REAL_HOME"/.config/rigger/rigs.conf.rigreg-test ]] && ok "nothing was written outside the sandbox" || bad "wrote outside the sandbox"
 
 exit $failed
