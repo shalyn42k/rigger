@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what the tests need
+        run: pacman -Syu --noconfirm --needed lua python git shellcheck file
+
+      - uses: actions/checkout@v4
+
+      # install.sh refuses to run as root, and its test runs it for real.
+      - name: Hand the tree to an ordinary user
+        run: |
+          useradd -m ci
+          chown -R ci: .
+
+      # `rigger install` checks that these exist before it does anything, and
+      # tests/install_test.sh runs it. Empty stand-ins are enough: the test never
+      # starts a desktop. hyprctl fails, as the real one does outside a session.
+      - name: Stand-ins for the desktop tools
+        run: |
+          printf '#!/bin/sh\nexit 1\n' > /usr/local/bin/hyprctl
+          printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/notify-send
+          printf '#!/bin/sh\nexit 0\n' > /usr/bin/qs
+          chmod +x /usr/local/bin/hyprctl /usr/local/bin/notify-send /usr/bin/qs
+
+      - name: shellcheck (errors only)
+        run: su ci -c 'git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error'
+
+      # tests/qml_lint.sh is left out: it needs Qt and quickshell, run it locally.
+      - name: Tests
+        run: |
+          su ci -c '
+            rc=0
+            for t in tests/*_test.sh; do
+              echo "::group::$t"
+              bash "$t" || rc=1
+              echo "::endgroup::"
+            done
+            exit $rc
+          '
