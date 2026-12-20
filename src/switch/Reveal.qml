@@ -1,112 +1,98 @@
-import QtQuick
-
 // The transition: the desktop you are leaving, swept away to show the one you are
 // going to.
 //
 // Two layers. Underneath, the target rig's wallpaper — the path comes from
 // `rigger scan` by way of Rigs.qml, so nothing here knows where a rig lives.
 // On top, the frozen photograph of the current desktop, clipped to the part the
-// reveal has not reached yet.
+// sweep has not reached yet.
 //
-// The boundary never stands still, and it never gets ahead of the switch. A stage
-// that reports moves the target one step forward; between reports the boundary
-// creeps toward the next step with an easing that slows down and never arrives
-// (it stops at 90% of the step), so a slow stage looks like slow work, not a
-// freeze, and a stage that has not reported is never shown as done. When the
-// switch is finished the boundary runs to the end in ~400 ms and the target
-// rig's wallpaper stays full-screen until the overlay fades, which happens only
-// once the new shell has drawn the very same wallpaper: wallpaper to wallpaper.
+// Snap and hold. The sweep does not follow the switch: as soon as the transition
+// starts, it runs from 0 to 1 in ~600 ms and stops, whatever the stages say. The
+// new wallpaper then holds full-screen — slowly zooming out and drifting, with a
+// thin indicator at the bottom — until shell.qml fades the overlay, which happens
+// only once the new shell has drawn the very same wallpaper. So the screen is
+// never still, and the switch itself is never made to look faster or slower than
+// it is. Without a wallpaper to sweep onto, or on a relogin, there is no sweep:
+// the splash and scrim stay as they were. A failure sweeps the old desktop back.
 Item {
     id: reveal
 
     required property string output
     required property string wallpaper
-    required property var stageState
-    required property var stageOrder
     property string style: "drift"        // the target rig's handwriting
     property int direction: 1             // +1/-1, which side the sweep comes from
     property color accent: Tokens.c.primary
     property bool relogin: false
     property bool failed: false
-    // The switch printed `active:` and nothing failed: run to the end and hold.
-    // Never on a relogin (there the session goes away by itself).
-    property bool finished: false
 
     // Whether this output actually got a photograph. Everything below is composed
     // around there being one; shell.qml reads it too, to keep the scrim at full
     // picker strength when there is nothing to sweep away.
     readonly property bool framePresent: frame.present
 
-    readonly property int total: reveal.stageOrder.length || 1
-
-    // The first stage (in order) that reported "fail", or -1 if none has. A
-    // failure stops the boundary where it stands: nothing that arrives after
-    // it — however it arrives — is allowed to push the sweep further, or a
-    // failure on the last stage would look identical to a clean finish.
-    readonly property int firstFail: reveal.stageOrder.findIndex(k => reveal.stageState[k] === "fail")
-    readonly property int reported: reveal.stageOrder.filter(k => reveal.stageState[k] !== "pending").length
+    // Whether the sweep may run at all: there is a wallpaper to sweep onto, it has
+    // been decoded, and nothing has gone wrong. Not on a relogin: there the session
+    // goes away by itself, and a sweep would claim a switch that did not happen.
+    readonly property bool sweeping: reveal.visible && !reveal.relogin && !reveal.failed
+        && reveal.wallpaper !== "" && wall.status === Image.Ready
 
     // How much of the old desktop has been swept away, 0..1.
     //
-    // A relogin gets exactly one step and stops: a cross-engine transition is cut
-    // off at the first symlink, so there will be almost no stages, and a boundary
-    // that swept the screen would claim a switch that did not happen. With no
-    // stages at all to take that one step out of, it takes none — dividing into
-    // a full sweep would be exactly the lie this guard exists to prevent.
-    readonly property int landed: reveal.firstFail === -1
-        ? reveal.reported
-        : Math.min(reveal.reported, reveal.firstFail + 1)
     // Not `readonly`, although nothing outside this file writes it: the Behavior
     // below is a value interceptor, and attaching one to a read-only property is
     // a hard load error ("Invalid property assignment: progress is a read-only
     // property") that takes this component — and with it the whole overlay — down
     // at creation time. qmllint does not see it.
-    property real progress: reveal.relogin
-        ? (reveal.stageOrder.length > 0 ? 1 / reveal.total : 0)
-        : reveal.finished && !reveal.failed
-            ? 1
-            : (reveal.landed + reveal.creep) / reveal.total
+    property real progress: reveal.sweeping ? 1 : 0
 
-    // How far into the next step the boundary has crept, 0..0.9 of one step.
-    // Each tick covers a tenth of the remaining distance, so it slows down and
-    // the limit is never reached. A new stage report resets it: the target then
-    // jumps by whole steps and the Behavior below eases the boundary there.
-    // Nothing creeps after a failure, on a relogin, or once finished.
-    property real creep: 0
-    readonly property bool creeping: reveal.visible && !reveal.relogin && !reveal.finished
-        && reveal.firstFail === -1 && reveal.landed < reveal.total
-    onLandedChanged: reveal.creep = 0
-    Timer {
-        interval: 100
-        repeat: true
-        running: reveal.creeping
-        onTriggered: reveal.creep += (0.9 - reveal.creep) * 0.1
-    }
-
+    // Disabled while hidden, so the reset to 0 after a transition is instant and
+    // the next one always starts from the beginning.
     Behavior on progress {
-        NumberAnimation {
-            duration: reveal.finished ? 400 : Tokens.durDecel
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Tokens.decelCurve
-        }
+        enabled: reveal.visible
+        NumberAnimation { duration: 600; easing.type: Easing.OutCubic }
     }
 
-    // Whether the target wallpaper is drawn full-screen as the final picture.
-    // The scrim in shell.qml reads it and gets out of the way, so the last frame
-    // is the wallpaper at its own brightness, the same as the real one.
-    readonly property bool covered: reveal.finished && !reveal.failed && !reveal.relogin
-        && reveal.wallpaper !== "" && wall.status === Image.Ready
+    // The sweep has arrived and nothing has failed: the new wallpaper is the
+    // picture. The scrim in shell.qml reads it and gets out of the way, so the last
+    // frame is the wallpaper at its own brightness, the same as the real one.
+    readonly property bool covered: reveal.sweeping && reveal.progress >= 1
+
+    // 0 -> 1 over the hold: the zoom and drift. It stops at 1 and stays there if
+    // the hold is longer, and starts over from 0 only for the next transition.
+    property real drift: 0
+    onCoveredChanged: if (!reveal.covered) reveal.drift = 0
+    NumberAnimation {
+        target: reveal
+        property: "drift"
+        from: 0
+        to: 1
+        duration: 6000
+        easing.type: Easing.OutQuad
+        running: reveal.covered && !reveal.settling
+    }
+
+    // Set when the overlay starts fading out. The zoom finishes within the fade,
+    // so the wallpaper lands exactly where the shell draws the same image and a
+    // short hold doesn't end with a small jump.
+    property bool settling: false
+    NumberAnimation {
+        target: reveal
+        property: "drift"
+        to: 1
+        duration: 300
+        easing.type: Easing.OutCubic
+        running: reveal.covered && reveal.settling
+    }
 
     // ── under: where you are going ────────────────────────────────────────
     //
     // Drawn while there is a photograph on top of it to sweep away. Without a
     // frame — no grim on the system, or a capture that failed on this output —
     // it would otherwise be the target rig's wallpaper full-screen, opaque and
-    // unclipped from progress 0, which says the new rig has arrived before any of
-    // it has. So with no frame the spec's fallback stays: today's translucent look,
-    // the real, live desktop through the scrim. Only once the switch is finished
-    // does the wallpaper fade in (400 ms), so the end looks like the new desktop
-    // either way.
+    // unclipped from progress 0. So with no frame the fallback stays: today's
+    // translucent look, the real, live desktop through the scrim, and the
+    // wallpaper fades in (400 ms) only once the sweep has finished and the hold
+    // begins.
     Image {
         id: wall
         anchors.fill: parent
@@ -120,6 +106,17 @@ Item {
         sourceSize.width: reveal.width
         sourceSize.height: reveal.height
         visible: reveal.wallpaper !== "" && opacity > 0
+        // 1.06 -> 1.0 and a slide of a few dozen pixels. The zoom is about the
+        // centre, so the edges stay covered: 3% of the width is more than the slide.
+        transform: [
+            Scale {
+                origin.x: reveal.width / 2
+                origin.y: reveal.height / 2
+                xScale: 1.06 - 0.06 * reveal.drift
+                yScale: 1.06 - 0.06 * reveal.drift
+            },
+            Translate { x: -32 * (1 - reveal.drift); y: -12 * (1 - reveal.drift) }
+        ]
     }
 
     // ── over: where you are leaving ───────────────────────────────────────
@@ -180,5 +177,41 @@ Item {
             GradientStop { position: 1.0; color: reveal.direction > 0 ? edge.tint : "transparent" }
         }
         opacity: reveal.style === "grid" ? 0.9 : 0.35
+    }
+
+    // ── the hold's indicator ──────────────────────────────────────────────
+    //
+    // Thin and indeterminate: it says "still working" without claiming how far.
+    // Only while the wallpaper holds; it fades in over 200 ms.
+    Item {
+        id: hold
+        width: 160
+        height: 3
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 56
+        opacity: reveal.covered ? 0.6 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 1.5
+            color: Tokens.c.onSurface
+            opacity: 0.25
+        }
+        Rectangle {
+            id: segment
+            width: 48
+            height: parent.height
+            radius: 1.5
+            color: Tokens.c.primary
+            SequentialAnimation on x {
+                loops: Animation.Infinite
+                running: reveal.covered
+                NumberAnimation { from: 0; to: hold.width - segment.width; duration: 900; easing.type: Easing.InOutQuad }
+                NumberAnimation { from: hold.width - segment.width; to: 0; duration: 900; easing.type: Easing.InOutQuad }
+            }
+        }
     }
 }

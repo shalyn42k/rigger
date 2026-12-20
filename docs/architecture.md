@@ -37,8 +37,8 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
   rig), `links` (the manifest), `autostart` and `env` (what the rig asked to
   start), `last-error`, `last-switch` (where the last switch's time went: one
-  line per stage in milliseconds, plus the overlay's own lines; overwritten by
-  each switch). `contract-applied` lives in a second folder,
+  line per stage in milliseconds, plus the overlay's own lines; each switch
+  starts a new file and the nine before it rotate to `last-switch.1` … `.9`). `contract-applied` lives in a second folder,
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
 - `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch.
 

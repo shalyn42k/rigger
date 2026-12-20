@@ -502,19 +502,17 @@ ShellRoot {
                 id: reveal
                 anchors.fill: parent
                 visible: root.phase === "transition"
+                settling: root.quitting
                 output: win.outputName
                 wallpaper: {
                     const r = Rigs.byName(root.target);
                     return r ? r.wallpaper : "";
                 }
-                stageState: root.stageState
-                stageOrder: root.stageOrder
                 style: root.toIdentity.style
                 direction: root.direction
                 accent: root.toIdentity.accent
                 relogin: root.targetRelogin
                 failed: root.anyFailed
-                finished: root.switchDone && !root.anyFailed && !root.targetRelogin
                 // A sibling of `surface`, so its opacity is not carried along by
                 // surface's own fade (opacity does not propagate across siblings) —
                 // it needs the exact same fade-out or the boundary is the last
@@ -536,6 +534,7 @@ ShellRoot {
                 // without grim.
                 color: Qt.rgba(0.03, 0.06, 0.06,
                                root.phase === "transition" && reveal.covered ? 0
+                               : root.phase === "transition" && root.anyFailed ? 0.55
                                : root.phase === "transition" && reveal.framePresent ? 0.25 : 0.55)
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
                 // Fades this window out in step with every other output when root
@@ -667,7 +666,8 @@ ShellRoot {
                     id: splash
                     anchors.fill: parent
                     visible: opacity > 0
-                    opacity: root.phase === "transition" ? 1 : 0
+                    // Hidden while the new wallpaper holds: the wallpaper is the show.
+                    opacity: root.phase === "transition" && !reveal.covered ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
 
                     Column {

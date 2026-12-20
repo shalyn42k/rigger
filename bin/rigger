@@ -21,7 +21,8 @@
 # State, in $XDG_STATE_HOME/rigger (default ~/.local/state/rigger): active, links,
 # autostart, env, last-error, and last-switch — where the last switch's time went,
 # one line per stage in milliseconds since it started (`<stage> ok|warn|fail|skip
-# <start> <end> <duration>`), plus the overlay's own lines. Overwritten each switch.
+# <start> <end> <duration>`), plus the overlay's own lines. Each switch starts a new file; the nine before it
+# are kept as last-switch.1 (the previous one) to last-switch.9.
 set -euo pipefail
 
 # Find the repo root by walking up to the marker instead of hard-coding a path:

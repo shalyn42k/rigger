@@ -239,7 +239,7 @@ rigger_state_dir() {
 #
 # `rigger switch` writes where its time went to <state dir>/last-switch, and the
 # overlay appends its own lines. It is a measuring tool, never part of the
-# switch: every write ignores failure, nothing here forks, and the lines the
+# switch: every write ignores failure, nothing here forks (but the rotation's mv calls), and the lines the
 # overlay parses on stdout are not touched. Without sw_begin (SW_FILE empty)
 # every function below does nothing.
 SW_FILE=""
@@ -255,11 +255,21 @@ sw_now() {
 }
 
 # Start a fresh file: `switch <old> -> <new> <local time>`. Names come from a
-# rig registry, so they are only ever printed as data, on one line.
+# rig registry, so they are only ever printed as data, on one line. The previous
+# files are kept first: last-switch becomes last-switch.1, that one .2, and so on
+# up to .9, so the last ten switches can be compared. A failed mv is ignored.
 sw_begin() {
     local old="${1//[$'\n\r']/ }" new="${2//[$'\n\r']/ }" t="${EPOCHREALTIME//[.,]/}"
     SW_T0=$(( 10#$t / 1000 ))
     SW_FILE="$(rigger_state_dir)/last-switch"
+    local i
+    for (( i = 8; i >= 0; i-- )); do
+        if (( i == 0 )); then
+            mv -f "$SW_FILE" "$SW_FILE.1" 2>/dev/null || true
+        else
+            mv -f "$SW_FILE.$i" "$SW_FILE.$(( i + 1 ))" 2>/dev/null || true
+        fi
+    done
     { printf 'switch %s -> %s %(%Y-%m-%dT%H:%M:%S%z)T\n' "$old" "$new" -1 > "$SW_FILE"; } 2>/dev/null || true
 }
 

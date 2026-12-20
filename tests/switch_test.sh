@@ -237,6 +237,11 @@ printf '%s\n' "$OUT" | grep -q '^stage daemons ok$' && ! printf '%s\n' "$OUT" | 
 "$REPO/bin/rigger" switch alpha --force >/dev/null 2>&1 || true
 grep -q '^health skip ' "$ls_file" && ok "--force: health skip" || bad "no health skip"
 
+# History: the switch before this one is last-switch.1 and names its own pair.
+head -n 1 "$ls_file.1" | grep -Eq '^switch alpha -> beta ' && ok "last-switch.1 is the previous switch" || bad "history: $(head -n 1 "$ls_file.1")"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true; "$REPO/bin/rigger" switch beta >/dev/null 2>&1 || true; done
+[ -f "$ls_file.9" ] && [ ! -e "$ls_file.10" ] && ok "ten timing files are kept, no more" || bad "history length: $(ls "$ls_file"*)"
+
 # A state directory that cannot be written to: the switch must still finish.
 rm -f "$ls_file"
 chmod 555 "$XDG_STATE_HOME/rigger"
