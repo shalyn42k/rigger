@@ -1,3 +1,5 @@
+import QtQuick
+
 // The transition: the desktop you are leaving, swept away to show the one you are
 // going to.
 //
