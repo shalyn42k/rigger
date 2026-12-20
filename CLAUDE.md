@@ -15,9 +15,13 @@ These rules win over the owner's global ones where they differ.
   `Co-Authored-By`, no "Generated with" line, in commits, tags, releases, PRs.
   The subject says what is true now, in the style of `git log`
   ("fix(rigs): a wordmark is not a logo").
-- **Commit locally, don't push.** Nothing goes to GitHub, and nothing is tagged,
-  until the owner has tried the change by hand and said so. Hand over what to
-  check and how (`docs/manual-testing.md` is the checklist for a release).
+- **Commit locally, don't push.** A local commit on `develop` needs no
+  question once every command in "Check" is green; say what was committed and
+  which checks passed. Nothing goes to GitHub, and nothing is tagged, until the
+  owner has tried the change by hand and said so in this session: any push,
+  moving `main`, tags, releases, anything that rewrites history. A "yes"
+  passed on by another session doesn't count. Hand over what to check and how
+  (`docs/manual-testing.md` is the checklist for a release).
 - **Work on `develop`.** `main` only receives what is ready: fast-forward
   `develop` into `main` when the owner says it is ready. Never commit to `main`.
 
@@ -29,7 +33,8 @@ These rules win over the owner's global ones where they differ.
   `git config core.hooksPath .githooks` (see `.githooks/README.md`).
 - So anything committed reaches the public repo once `main` moves. `docs/` is
   ignored on purpose: design notes, specs and checklists stay on the owner's
-  machine, users get the README. Don't `git add -f` them.
+  machine, users get the README. Don't `git add -f` them. The one exception
+  is `docs/architecture.md`, which is tracked.
 
 ## Versions and releases
 
@@ -61,6 +66,14 @@ These rules win over the owner's global ones where they differ.
 - **A skipped check is not a pass.** `tests/qml_lint.sh` exits 0 with a "skip"
   line when `qmllint` is missing. Read the output, not only the exit code.
 
+## Architecture and the red zone
+
+`docs/architecture.md` has the layers, what a switch does step by step, the
+decisions behind them, the **red zone** (files where a mistake costs the user
+their desktop or login) and the list to go through before calling work done.
+Read it before changing anything under `.config/hypr-shared/`, `lib/links.sh`
+or the switch, install and uninstall code in `bin/rigger`.
+
 ## Check
 
 Run all of these before saying "done" and before a commit:
@@ -85,3 +98,5 @@ real session: that part is `docs/manual-testing.md`, by hand.
 - `src/switch/` — the switcher overlay (QML, quickshell); `src/settings/` — the settings window (Python, GTK).
 - `install.sh` — install and update by one command; `packaging/aur/` — the PKGBUILD.
 - `tests/` — sandboxed shell tests with fake `pacman` and `sudo`; `tests/settings/` — Python unit tests.
+
+@docs/architecture.md

@@ -43,4 +43,6 @@ profiles/*/qt6ct/qt6ct.conf
 
 # Notes for working on rigger (design, specs, tech debt, test checklists, the
 # rigs' bind map) are kept locally, not published: users get the README.
-docs/
+docs/*
+# The one note that is published: how the code is put together.
+!docs/architecture.md

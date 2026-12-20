@@ -1,0 +1,147 @@
+# Architecture
+
+How rigger is put together, for whoever changes it next. What it does for a
+user is in `README.md`; the working rules are in `CLAUDE.md`. Every claim here
+was checked against the code; where a design note in `docs/design/` disagrees,
+the code is right and the note is old.
+
+## Three layers
+
+| Layer | Files | What it does |
+| :--- | :--- | :--- |
+| The command | `bin/rigger`, `lib/*.sh` | Registry, symlinks, state, daemons, install and uninstall |
+| Lua inside Hyprland | `.config/hypr-shared/*.lua` | The config Hyprland actually loads: it loads the active rig, then rigger's own binds |
+| Lua outside Hyprland | `lib/*.lua`, `bin/kbm`, `bin/rigbinds-dump` | Reads any rig's binds without a session, under a fake `hl` |
+
+The two windows sit on top and hold no logic of their own. The switcher
+(`src/switch/`, QML on quickshell) and the settings window (`src/settings/`,
+Python and GTK) start `bin/*` commands and read their output: lines of text,
+TSV or JSON. They never read `rigs.conf` themselves.
+
+`contract.lua` and `remap.lua` are shared: the compositor and the command-line
+tools load the same file, so a bind is parsed one way everywhere.
+
+## What rigger owns on disk
+
+- `~/.config/hypr` — rigger's. `hyprland.lua` there is a symlink to
+  `entry.lua`; the other entries are symlinks into the active rig. Whatever was
+  there before install is kept as `*.pre-rig` and comes back on uninstall.
+- `~/.config/<dir>` for each folder the active rig ships — symlinks, listed in
+  a manifest so the next switch removes exactly what the last one made.
+- `~/.config/hypr-shared` — a symlink to this repo's `.config/hypr-shared`,
+  whose `bin` is itself a symlink to `bin/`. Binds, the entry point and the QML
+  all call `~/.config/hypr-shared/bin/rigger`. Break either link and nothing
+  can find the command. The AUR package must copy the `bin` link as a link.
+- `~/.config/rigger/` — `rigs.conf`, `contract.conf`, and per rig
+  `rigs/<name>/` (excluded folders, changed binds, chosen logo and wallpaper).
+- `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
+  rig), `links` (the manifest), `autostart` and `env` (what the rig asked to
+  start), `last-error`. `contract-applied` lives in a second folder,
+  `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
+- `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch.
+
+A rig's own folder is read and never written. The one exception is
+`bin/rig-update`, which updates a rig's git submodules and runs the rig's own
+`update.sh`, on request.
+
+## A switch, step by step
+
+The switcher starts `rigger switch <name>` detached, with its output in a log,
+and follows the log. Each step prints `stage <name> ok|fail`; the last line is
+always `active: <name>`. The overlay ends its transition on that line and on
+nothing else, so it is printed on failure too, naming the rig the session is
+still on.
+
+1. **preflight** — everything the new rig will take in `~/.config` must be
+   free. If not, stop: nothing has changed yet.
+2. **links** — remove the old rig's symlinks by the manifest, make the new
+   ones, write the manifest and `active`. The only step whose failure aborts
+   the switch.
+3. **settings, animations, rules** — runtime chunks, if the rig has them.
+4. **reload** — `hyprctl reload`. Hyprland runs `entry.lua` again in a fresh
+   Lua state, so the old rig's binds are simply gone.
+5. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
+   told to re-read their colours.
+6. **daemons** — stop what only the old rig started, start what the new one
+   needs, leave running what both share.
+7. **hooks** — the user's `post-switch`.
+
+At login the same happens from the other end: `entry.lua` loads the rig, then
+`hypr-local/hyprland.lua` (this machine's own settings), then rigger's binds,
+and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
+
+## Decisions and why
+
+- **Reload, not unbind.** Removing binds one by one by their handles crashed
+  the compositor. A reload rebuilds the whole set from nothing.
+- **A rig's `exec` calls are caught, not run.** `entry.lua` records
+  `hl.exec_cmd` and `hl.on` while the config loads. Otherwise every reload
+  would start another copy of each daemon. `rigger` starts them once.
+- **Daemons are systemd scopes, not pids.** `qs -d` forks away, so a pid says
+  nothing. A scope is named after a hash of the command, which is how a daemon
+  both rigs use (keyring, polkit) is recognised and left alone.
+- **`hl.env` is recorded and exported to the daemons.** Without it a rig's
+  shell starts with its variables empty.
+- **Every shared module loads inside `pcall`.** A broken `rigbinds.lua` is
+  replaced by a stand-in that carries every function its callers use; a broken
+  rig still leaves the switcher and settings binds working. The user gets a
+  notification, not a session without keys.
+- **Config files are written through a temp file**: write, parse the result,
+  rename. A registry edit that would not parse is refused.
+- **Two registry parsers.** `lib/rigs.sh` and `lib/rigs.lua` both read
+  `rigs.conf` and must agree: the set of folders linked into `~/.config`
+  comes from them. Change one, change the other.
+- **`kbm apply` sends one line.** A chunk with a newline in it does not reach
+  the compositor.
+
+## Reading someone else's rig
+
+`lib/rigload.lua` runs the rig's `hyprland.lua` with `hl` replaced by
+`lib/hl_stub.lua`: binds are recorded, `exec` and `on` are recorded and not
+run, every other call returns a placeholder. `os` and `io` are the real ones,
+so the rig's code really runs. Reads under `~/.config/hypr` are redirected
+into the rig being read, so an inactive rig sees its own files; writes are not
+redirected. `rigger scan` also runs a rig's `theme/wallpaper` if it has one.
+
+So adding a rig runs its code, before any switch. Everything that comes out of
+a rig (its name, paths, commands) is untrusted input.
+
+## Red zone
+
+A mistake here costs the user their desktop, their login or their `~/.config`.
+Before editing one of these: say what can break and how it will be checked,
+then go through the matching part of `docs/manual-testing.md` by hand.
+
+| File | What breaks |
+| :--- | :--- |
+| `.config/hypr-shared/entry.lua` | An error at the top level: no binds, no switcher, no login into a rig |
+| `.config/hypr-shared/rigbinds.lua`, `contract-binds.lua`, `contract.lua`, `remap.lua` | Binds lose their owner, the contract binds vanish, or every changed bind is dropped |
+| `lib/links.sh` | A wrong release does not give `~/.config/hypr` back; the next login gets Hyprland's defaults |
+| `bin/rigger`: `cmd_switch`, `links_and_state`, `cmd_login`, `cmd_install`, `cmd_uninstall` | A desktop assembled from two rigs, or an uninstall that does not restore |
+| `lib/rigs.sh`, `lib/rigs.lua` | The wrong folders linked into `~/.config` |
+| `lib/daemons.sh` | Shared daemons (keyring, polkit) killed on a switch |
+| `bin/rigdo` | Every contract keypress |
+| `install.sh`, `packaging/aur/PKGBUILD` | Install and update on someone else's machine |
+
+## What the tests do not cover
+
+The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
+the installer and the settings models. Nothing automated covers `entry.lua`
+and the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
+release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
+daemons, `rigdo`, `rig-update`, the QML and the GTK window itself. For those
+the only check is a real session and `docs/manual-testing.md`.
+
+## Before calling it done
+
+- Every command in the "Check" section of `CLAUDE.md` is green, and the QML
+  lint printed no "skip".
+- Changed logic has a test, or the handover says plainly that it has none and
+  which lines of `docs/manual-testing.md` cover it.
+- A file from the red zone was touched: its risks were written down first, and
+  the owner knows what to try by hand.
+- Nothing from a rig reaches a shell or Lua unquoted. Nothing assumes one
+  machine's home, monitors or rigs.
+- A new command, option or file under `~/.config/rigger` is in `README.md` or
+  in the header of `bin/rigger`.
+- `rigs.sh` and `rigs.lua` still agree.
