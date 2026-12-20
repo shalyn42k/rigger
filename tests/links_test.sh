@@ -22,7 +22,9 @@ bad() { echo "  FAIL $1"; failed=1; }
 REAL_HOME="$HOME"
 real_snapshot() {
     { readlink "$REAL_HOME/.config/hypr/hyprland.lua" 2>/dev/null || echo "(no entry link)"
-      find "$REAL_HOME/.config" -maxdepth 1 -printf '%p -> %l\n' 2>/dev/null | LC_ALL=C sort
+      # No ~/.config at all (a fresh CI user) is a valid state, not a failure:
+      # under pipefail a failing find would end the test before its first line.
+      { find "$REAL_HOME/.config" -maxdepth 1 -printf '%p -> %l\n' 2>/dev/null || true; } | LC_ALL=C sort
     }
 }
 BEFORE="$(real_snapshot)"
