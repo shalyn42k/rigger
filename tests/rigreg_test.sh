@@ -87,6 +87,34 @@ r add "$TMP/rigs/beta" >/dev/null 2>&1
     && ok "an edit on top of an unparseable registry changes nothing" \
     || bad "the broken registry was overwritten: $(cat "$CONF")"
 
+# ── a failed rename of the registry is a failure, and moves nothing else ────
+# LUA_INIT makes the standalone lua fail the final rename of rigs.conf. It is set
+# only for these calls.
+FAIL_RENAME='local r = os.rename; os.rename = function(a, b) if tostring(b):match("rigs%.conf$") then return nil, "injected failure" end return r(a, b) end'
+r_failing_rename() { LUA_INIT="$FAIL_RENAME" "$REPO/bin/rigger" rigs "$@" 2>&1; }
+
+printf 'rigs = %s/rigs\n' "$TMP" > "$CONF"
+before="$(cat "$CONF")"
+mkrig gamma
+mkdir -p "$TMP/elsewhere/omega/hypr"; : > "$TMP/elsewhere/omega/hypr/hyprland.lua"
+out="$(r_failing_rename add "$TMP/elsewhere/omega")"; code=$?
+[[ $code -ne 0 ]] && ok "add with a failing rename exits non-zero" || bad "add with a failing rename exited 0"
+[[ "$out" == *"couldn't replace"* ]] && ok "add says the registry could not be replaced" || bad "add output: $out"
+[[ "$(cat "$CONF")" == "$before" ]] && ok "failed add left rigs.conf as it was" || bad "rigs.conf changed: $(cat "$CONF")"
+[[ ! -e "$CONF.rigreg-new" ]] && ok "failed add left no temp file" || bad "temp file left behind"
+
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/gamma"
+printf 'kitty\n' > "$XDG_CONFIG_HOME/rigger/rigs/gamma/exclude"
+printf 'gamma\n%s/rigs/gamma\n%s/rigs/gamma/hypr\n' "$TMP" "$TMP" > "$XDG_STATE_HOME/rigger/active"
+out="$(r_failing_rename rename gamma Delta)"; code=$?
+[[ $code -ne 0 ]] && ok "rename with a failing rename exits non-zero" || bad "rename with a failing rename exited 0"
+[[ "$(cat "$CONF")" == "$before" ]] && ok "failed rename left rigs.conf as it was" || bad "rigs.conf changed: $(cat "$CONF")"
+[[ -d "$XDG_CONFIG_HOME/rigger/rigs/gamma" && ! -e "$XDG_CONFIG_HOME/rigger/rigs/Delta" ]] \
+    && ok "failed rename left the per-rig directory under the old name" || bad "per-rig directory moved"
+[[ "$(head -1 "$XDG_STATE_HOME/rigger/active")" == gamma ]] \
+    && ok "failed rename left the active state alone" || bad "active now says $(head -1 "$XDG_STATE_HOME/rigger/active")"
+[[ ! -e "$CONF.rigreg-new" ]] && ok "failed rename left no temp file" || bad "temp file left behind"
+
 # ── nothing escaped ────────────────────────────────────────────────────────
 [[ ! -e "$REAL_HOME"/.config/rigger/rigs.conf.rigreg-test ]] && ok "nothing was written outside the sandbox" || bad "wrote outside the sandbox"
 

@@ -88,10 +88,24 @@ local function read_lines(path)
     return lines
 end
 
+-- A failed write or close (a full disk shows up at close) is raised, not
+-- ignored: the caller must never go on as if the file were whole.
 local function write_lines(path, lines)
-    local f = assert(io.open(path, "w"))
-    if #lines > 0 then f:write(table.concat(lines, "\n"), "\n") end
-    f:close()
+    local f, why = io.open(path, "w")
+    if not f then
+        error(("couldn't write %s: %s"):format(path, tostring(why)), 0)
+    end
+    if #lines > 0 then
+        local wrote, werr = f:write(table.concat(lines, "\n"), "\n")
+        if not wrote then
+            f:close()
+            error(("couldn't write %s: %s"):format(path, tostring(werr)), 0)
+        end
+    end
+    local closed, cerr = f:close()
+    if not closed then
+        error(("couldn't write %s: %s"):format(path, tostring(cerr)), 0)
+    end
 end
 
 -- Replace the registry as a whole, and only once the result parses.
@@ -100,7 +114,11 @@ end
 -- crosses a filesystem is a copy, and a copy can be interrupted halfway.
 local function commit(path, lines)
     local tmp = path .. ".rigreg-new"
-    write_lines(tmp, lines)
+    local wrote, werr = pcall(write_lines, tmp, lines)
+    if not wrote then
+        os.remove(tmp)
+        error(werr, 0)
+    end
 
     local ok, err = pcall(rigs.list, tmp)
     if not ok then
@@ -109,7 +127,14 @@ local function commit(path, lines)
             .. tostring(err):gsub("^.-:%d+: ", ""), 0)
     end
 
-    os.rename(tmp, path)
+    -- A failed rename used to look like success: the registry stayed as it was
+    -- while `rename` went on to move the rig's directory and the active state.
+    -- Raising here stops the caller before it touches anything else.
+    local moved, why = os.rename(tmp, path)
+    if not moved then
+        os.remove(tmp)
+        error(("couldn't replace %s: %s"):format(path, tostring(why)), 0)
+    end
 end
 
 -- The rig name a line declares, or nil for a comment, a blank or a directive.
