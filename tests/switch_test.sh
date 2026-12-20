@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# `rigger switch` end to end in a sandbox: every step prints its stage line, the
+# last line is always `active: <rig>` (the overlay ends its transition on it), and
+# a failed preflight or reload leaves the session on the rig it was on.
+#
+# This runs on a real laptop inside a live session, so the sandbox comes first and
+# a guard checks that every program that could reach the session is a stub that
+# only writes its arguments to a log. No rigger code runs before the guard passes.
+# Everything is exported from INSIDE this script, never as a `HOME=x cmd` prefix.
+set -euo pipefail
+
+# Repo root: walk up to rigs.conf.example.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+while [ "$REPO" != / ] && [ ! -f "$REPO/rigs.conf.example" ]; do REPO="$(dirname "$REPO")"; done
+[ -f "$REPO/rigs.conf.example" ] || { echo "FAIL: repo root not found"; exit 1; }
+
+failed=0
+ok()  { echo "  ok   $1"; }
+bad() { echo "  FAIL $1"; failed=1; }
+
+# ── sandbox ────────────────────────────────────────────────────────────────
+REAL_HOME="$HOME"
+real_snapshot() {
+    { readlink "$REAL_HOME/.config/hypr/hyprland.lua" 2>/dev/null || echo "(no entry link)"
+      find "$REAL_HOME/.config" -maxdepth 1 -printf '%p -> %l\n' 2>/dev/null | LC_ALL=C sort
+    }
+}
+BEFORE="$(real_snapshot)"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export HOME="$TMP/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_RUNTIME_DIR="$TMP/runtime"
+mkdir -p "$XDG_CONFIG_HOME/rigger" "$XDG_STATE_HOME/rigger" "$XDG_RUNTIME_DIR"
+unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+
+FAKEBIN="$TMP/fakebin"
+mkdir -p "$FAKEBIN"
+STUBS="hyprctl gsettings pkill systemctl systemd-run notify-send grim kitty"
+for s in $STUBS; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\nexit 0\n' "$s" "$TMP" > "$FAKEBIN/$s"
+    chmod +x "$FAKEBIN/$s"
+done
+# hyprctl fails on `reload` while the flag file exists.
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nexit 0\n' "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+export PATH="$FAKEBIN:$PATH"
+export RIGGER_UNIT_PREFIX="rigger-test-$$-"
+
+# The guard: if any of these resolves outside the fakebin, nothing below may run.
+for s in $STUBS; do
+    if [ "$(command -v "$s")" != "$FAKEBIN/$s" ]; then
+        echo "FAIL guard: $s not stubbed"
+        exit 1
+    fi
+done
+ok "guard: every program that could reach the session is a stub"
+
+
+# ── fake rigs ──────────────────────────────────────────────────────────────
+mkdir -p "$TMP/rigs/alpha/hypr" "$TMP/rigs/alpha/kitty" "$TMP/rigs/alpha/foot" "$TMP/rigs/beta/hypr" "$TMP/rigs/beta/kitty"
+: > "$TMP/rigs/alpha/hypr/hyprland.lua"
+: > "$TMP/rigs/alpha/hypr/extra.conf"
+: > "$TMP/rigs/beta/hypr/hyprland.lua"
+printf 'alpha = %s/rigs/alpha\nbeta = %s/rigs/beta\n' "$TMP" "$TMP" > "$XDG_CONFIG_HOME/rigger/rigs.conf"
+
+cfg="$XDG_CONFIG_HOME"
+alpha="$TMP/rigs/alpha"; beta="$TMP/rigs/beta"
+state="$XDG_STATE_HOME/rigger/active"
+OUT=""; RC=0
+run() { RC=0; OUT="$("$REPO/bin/rigger" switch "$1" 2>&1)" || RC=$?; }
+last() { printf '%s\n' "$OUT" | tail -n 1; }
+points_into() { [ -L "$1" ] && case "$(readlink "$1")" in "$2"/*) true ;; *) false ;; esac; }
+
+# ── 1. from nothing ────────────────────────────────────────────────────────
+echo "1. switch alpha from nothing"
+run alpha
+[ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage links ok' && ok "stage links ok" || bad "no 'stage links ok': $OUT"
+[ "$(last)" = "active: alpha" ] && ok "the last line is 'active: alpha'" || bad "last line: $(last)"
+[ "$(head -1 "$state" 2>/dev/null)" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state" 2>/dev/null)"
+points_into "$cfg/kitty" "$alpha" && ok "kitty links into alpha" || bad "kitty not linked into alpha"
+
+# ── 2. to the other rig ────────────────────────────────────────────────────
+echo "2. switch beta"
+run beta
+[ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
+[ "$(last)" = "active: beta" ] && ok "the last line is 'active: beta'" || bad "last line: $(last)"
+[ ! -e "$cfg/foot" ] && [ ! -L "$cfg/foot" ] && ok "foot (alpha only) is gone" || bad "foot is still there"
+[ "$(head -1 "$state")" = beta ] && ok "state says beta" || bad "state: $(cat "$state")"
+
+# ── 3. preflight failure ───────────────────────────────────────────────────
+echo "3. preflight failure"
+mkdir -p "$cfg/foot" "$cfg/foot.pre-rig"
+manifest_before="$(cat "$XDG_STATE_HOME/rigger/links")"
+listing_before="$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)"
+run alpha
+[ "$RC" -ne 0 ] && ok "exit non-zero" || bad "exit 0 on a clash"
+printf '%s\n' "$OUT" | grep -qx 'stage preflight fail' && ok "stage preflight fail" || bad "no 'stage preflight fail': $OUT"
+[ "$(last)" = "active: beta" ] && ok "the last line names the rig the session is still on" || bad "last line: $(last)"
+[ "$(head -1 "$state")" = beta ] && ok "state still says beta" || bad "state: $(cat "$state")"
+[ "$(cat "$XDG_STATE_HOME/rigger/links")" = "$manifest_before" ] && ok "manifest unchanged" || bad "manifest changed"
+[ "$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)" = "$listing_before" ] && ok "nothing on disk moved" || bad "the listing changed"
+rm -rf "$cfg/foot" "$cfg/foot.pre-rig"
+
+# ── 4. reload failure ──────────────────────────────────────────────────────
+echo "4. reload failure"
+: > "$TMP/fail-reload"
+: > "$TMP/calls.log"
+RC=0
+OUT="$(HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch alpha 2>&1)" || RC=$?
+rm -f "$TMP/fail-reload"
+[ "$RC" -ne 0 ] && ok "exit non-zero" || bad "exit 0 although reload failed"
+printf '%s\n' "$OUT" | grep -qx 'stage reload fail' && ok "stage reload fail" || bad "no 'stage reload fail': $OUT"
+[ "$(last)" = "active: alpha" ] && ok "the last line is 'active: alpha' (the links step succeeded)" || bad "last line: $(last)"
+[ "$(head -1 "$state")" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state")"
+grep -qx 'hyprctl reload' "$TMP/calls.log" && ok "hyprctl reload went to the stub" || bad "calls.log: $(cat "$TMP/calls.log")"
+
+# ── 5. nothing escaped ─────────────────────────────────────────────────────
+echo "5. stubs"
+grep -q '^gsettings ' "$TMP/calls.log" && ok "gsettings (theme refresh) went to the stub" || bad "gsettings never called: $(cat "$TMP/calls.log")"
+stray="$(grep -vE '^(hyprctl|gsettings|pkill|systemctl|systemd-run|notify-send|grim|kitty)( |$)' "$TMP/calls.log" || true)"
+[ -z "$stray" ] && ok "calls.log holds only stub calls" || bad "unexpected lines: $stray"
+[ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"
+
+[ "$failed" -eq 0 ] && echo "switch: all ok" || { echo "switch: FAILED"; exit 1; }
