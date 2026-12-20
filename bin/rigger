@@ -134,7 +134,21 @@ apply_daemons() {
         "$script" stop || true
     fi
     if script="$(rig_file "$new" session.sh)" && [[ -x "$script" ]]; then
-        "$script" start || return 1
+        # Its stderr is kept for the log line and still forwarded as before.
+        local errf rc=0 last
+        errf="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/rigger-session.XXXXXX")" || errf=/dev/null
+        "$script" start 2>"$errf" || rc=$?
+        [[ -s "$errf" ]] && cat "$errf" >&2
+        if (( rc != 0 )); then
+            last="$(grep -v '^[[:space:]]*$' "$errf" 2>/dev/null | tail -n 1 | cut -c1-200)"
+            if [[ -n "$last" ]]; then
+                echo "daemons: session.sh start exited $rc: $last"
+            else
+                echo "daemons: session.sh start exited $rc"
+            fi
+        fi
+        [[ "$errf" == /dev/null ]] || rm -f "$errf"
+        (( rc == 0 )) || return 1
     fi
     return 0
 }

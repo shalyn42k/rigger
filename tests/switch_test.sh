@@ -190,6 +190,29 @@ printf '%s\n' "$OUT" | grep -qx 'stage reload fail' && ok "stage reload fail" ||
 [ "$(head -1 "$state")" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state")"
 grep -qx 'hyprctl reload' "$TMP/calls.log" && ok "hyprctl reload went to the stub" || bad "calls.log: $(cat "$TMP/calls.log")"
 
+# ── 4b. a failing session.sh start ─────────────────────────────────────────
+echo "4b. session.sh start fails"
+mkdir -p "$TMP/rigs/gamma/hypr"
+: > "$TMP/rigs/gamma/hypr/hyprland.lua"
+printf '#!/bin/sh\n[ "$1" = start ] || exit 0\necho boom >&2\nexit 3\n' > "$TMP/rigs/gamma/session.sh"
+chmod +x "$TMP/rigs/gamma/session.sh"
+printf 'gamma = %s/rigs/gamma\n' "$TMP" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+RC=0
+OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || RC=$?
+[ "$RC" -ne 0 ] && ok "exit non-zero" || bad "exit 0 although session.sh start failed"
+printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 3: boom' && ok "the log says why" || bad "no daemons line: $OUT"
+printf '%s\n' "$OUT" | grep -A1 -x 'daemons: session.sh start exited 3: boom' | tail -n 1 | grep -qx 'stage daemons fail' \
+    && ok "stage daemons fail follows it" || bad "order: $OUT"
+[ "$(last)" = "active: gamma" ] && ok "the last line is 'active: gamma'" || bad "last line: $(last)"
+
+# A silent failure: no stderr, so the line has no reason after the code, and
+# an empty grep under pipefail must not end the switch early.
+printf '#!/bin/sh\n[ "$1" = start ] || exit 0\nexit 5\n' > "$TMP/rigs/gamma/session.sh"
+"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true   # leave gamma, so the next switch is a real one
+OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
+printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 5' && ok "a silent failure still gets its line" || bad "silent: $OUT"
+[ "$(last)" = "active: gamma" ] && ok "and the last line is still 'active: gamma'" || bad "silent last line: $(last)"
+
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"
 grep -q '^gsettings ' "$TMP/calls.log" && ok "gsettings (theme refresh) went to the stub" || bad "gsettings never called: $(cat "$TMP/calls.log")"

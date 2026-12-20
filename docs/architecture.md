@@ -77,6 +77,11 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
 
 - **Reload, not unbind.** Removing binds one by one by their handles crashed
   the compositor. A reload rebuilds the whole set from nothing.
+- **`rigdo` watches an action for two seconds.** It runs the action as a
+  child with its stderr in a temp file. An action that fails inside the window
+  gets a notification with its last stderr line; one still running after it
+  (a launcher, a screenshot) is left alone. `RIGDO_WATCH` changes the window.
+  With `exec`, a dead shell meant a key that silently did nothing.
 - **A rig's `exec` calls are caught, not run.** `entry.lua` records
   `hl.exec_cmd` and `hl.on` while the config loads. Otherwise every reload
   would start another copy of each daemon. `rigger` starts them once.
