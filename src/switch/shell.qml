@@ -22,6 +22,13 @@ import QtQuick
 ShellRoot {
     id: root
 
+    // The script `select()` hands to `sh -c`. It is a constant: every value it
+    // uses (runtime dir, log path, rigger path, rig name) arrives as a positional
+    // argument, so nothing that came from a rig is ever parsed by the shell.
+    // switch-launch-script: begin (tests/switch_launch_test.sh reads this line)
+    readonly property string switchLaunchScript: 'rm -f "$1"/rigswitch-*.log; : > "$2"; exec "$3" switch "$4" > "$2" 2>&1'
+    // switch-launch-script: end
+
     property string phase: "picker"       // "picker" | "transition"
     property string target: ""
     property string fromName: ""          // the rig we're leaving (Rigs.active at click time)
@@ -95,17 +102,17 @@ ShellRoot {
         const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
         root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
         const rigger = Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger";
-        // "rm -f .../rigswitch-*.log" — old logs from previous overlay runs (every
+        // "rm -f $1/rigswitch-*.log" — old logs from previous overlay runs (every
         // select() takes a new unique path and nobody cleaned the old ones up).
-        // The pattern is tied to our prefix and to this exact runtimeDir — the glob
-        // can't touch anything that isn't ours.
-        // It goes BEFORE the "> log" below, so the freshly created file can't be
+        // The pattern is tied to our prefix and to this exact runtimeDir ($1) — the
+        // glob can't touch anything that isn't ours.
+        // It goes BEFORE the ": > $2" below, so the freshly created file can't be
         // caught by the removal — it doesn't exist yet at rm time.
-        // ": > log" as the next step guarantees the file is created/empty before the
+        // ": > $2" as the next step guarantees the file is created/empty before the
         // switch writes into it (and before our tail -F even gets a chance to start).
-        Quickshell.execDetached(["sh", "-c",
-            "rm -f '" + runtimeDir + "'/rigswitch-*.log; " +
-            ": > '" + root.logPath + "'; exec '" + rigger + "' switch '" + name + "' > '" + root.logPath + "' 2>&1"]);
+        // The values are positional ($1..$4), not pasted into the script: a rig name
+        // with a quote or $(...) in it must not be parsed by the shell.
+        Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name]);
 
         // -F (not -f): if our tail does start before the shell above manages to
         // create the file, -F waits and reopens instead of failing with an error.
