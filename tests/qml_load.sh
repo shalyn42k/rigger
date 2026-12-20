@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Load the switcher's QML for real, not just lint it.
+#
+# qmllint passed a Reveal.qml with no `import QtQuick` and the switcher stopped
+# loading: "Failed to load configuration" on the next keypress. A linter reads a
+# file; only the engine knows whether it loads. So this runs quickshell's own
+# loader, offscreen, in a sandbox, and fails on anything that is not a clean load.
+#
+# Two runs, both on a copy of src/switch (symlinks followed, as quickshell sees it)
+# in a temporary directory:
+#   1. The real shell.qml. There is no compositor here, so a clean run ends with
+#      "No PanelWindow backend loaded" when it gets to the first window. Getting
+#      that far means every file the shell uses compiled. Any other error fails.
+#   2. A harness in place of shell.qml: it makes one Reveal per file in
+#      src/switch/transitions/ and checks that the transition it asked for is the
+#      one that loaded (not the `sweep` fallback), with no errors or warnings about
+#      missing types, unresolved names or bad assignments.
+#
+# A missing quickshell prints a "skip" line and exits 0. That is NOT a pass.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+QS="$(command -v qs || command -v quickshell || true)"
+
+if [[ -z "$QS" ]]; then
+    echo "  skip  quickshell (qs) not found — this is NOT a pass"
+    exit 0
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" XDG_STATE_HOME="$tmp/home/.state" XDG_CONFIG_HOME="$tmp/home/.config"
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME"
+chmod 700 "$XDG_RUNTIME_DIR"
+export QT_QPA_PLATFORM=offscreen
+unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+
+failed=0
+ok()  { echo "  ok   $1"; }
+bad() { echo "  FAIL $1"; shift; printf '       %s\n' "$@"; failed=1; }
+
+strip() { sed 's/\x1b\[[0-9;]*m//g'; }
+
+# What counts as a problem in the loader's output: every ERROR line, and the
+# warnings that mean something in the QML did not resolve or did not apply. The
+# Qt version warning and the missing still of the old desktop are normal here.
+problems() {
+    strip | grep -E 'ERROR|is not a type|unavailable|not defined|Unable to assign|Cannot assign|Invalid property|read-only|Failed to load|Cannot anchor|is not installed|File not found|has no property|Binding loop|TypeError|ReferenceError' || true
+}
+
+mapfile -t top < <(cd "$REPO/src/switch" && ls ./*.qml | sed 's|^\./||; s|\.qml$||' | grep -vx shell)
+mapfile -t trans < <(cd "$REPO/src/switch/transitions" 2>/dev/null && ls ./*.qml 2>/dev/null | sed 's|^\./||; s|\.qml$||')
+
+if (( ${#trans[@]} == 0 )); then
+    bad "src/switch/transitions has no transition files"
+    exit 1
+fi
+
+# 0. Every top-level file is used by another one, so run 1 really loads it.
+for n in "${top[@]}"; do
+    if ! grep -lE "(^|[^A-Za-z0-9_.\"])${n}[[:space:]]*(\{|\.)" "$REPO"/src/switch/*.qml | grep -qv "/$n.qml$"; then
+        bad "src/switch/$n.qml is not used by any other file, so nothing here loads it"
+    fi
+done
+
+# 1. The real shell.qml.
+cp -rL "$REPO/src/switch" "$tmp/shell"
+out="$(timeout 30 "$QS" -p "$tmp/shell" 2>&1)"
+rc=$?
+rest="$(printf '%s\n' "$out" | problems | grep -vE 'No PanelWindow backend loaded|Failed to load configuration')"
+if [[ -n "$rest" ]]; then
+    bad "src/switch/shell.qml (and what it uses)" "$rest"
+elif ! printf '%s\n' "$out" | grep -q 'No PanelWindow backend loaded'; then
+    bad "src/switch/shell.qml did not get as far as its first window (exit $rc)" "$(printf '%s\n' "$out" | strip | tail -5)"
+else
+    ok "src/switch/shell.qml and ${#top[@]} files it uses: compiled"
+fi
+
+# 2. Every transition, through Reveal's own Loader.
+cp -rL "$REPO/src/switch" "$tmp/harness"
+{
+    echo 'import Quickshell'
+    echo 'import QtQuick'
+    echo 'ShellRoot {'
+    for n in "${trans[@]}"; do
+        id="r_${n//-/_}"
+        echo "    Reveal { id: $id; visible: true; width: 200; height: 120; output: \"t\"; wallpaper: \"\""
+        echo "        stageState: ({a: \"ok\", b: \"pending\"}); stageOrder: [\"a\", \"b\"]; name: \"$n\" }"
+    done
+    echo '    Timer { interval: 700; running: true; onTriggered: {'
+    for n in "${trans[@]}"; do
+        id="r_${n//-/_}"
+        echo "        console.log(\"HARNESS $n loaded=\" + $id.loaded + \" progress=\" + $id.progress);"
+    done
+    echo '        Qt.quit(); } }'
+    echo '}'
+} > "$tmp/harness/shell.qml"
+out="$(timeout 30 "$QS" -p "$tmp/harness" 2>&1)"
+rc=$?
+probs="$(printf '%s\n' "$out" | problems)"
+for n in "${trans[@]}"; do
+    line="$(printf '%s\n' "$out" | strip | grep -E "HARNESS $n loaded=" || true)"
+    if [[ "$line" == *"loaded=true"* ]]; then
+        ok "src/switch/transitions/$n.qml: loads"
+    else
+        bad "src/switch/transitions/$n.qml did not load (exit $rc)" "${line:-no answer from the harness}"
+    fi
+done
+if [[ -n "$probs" ]]; then
+    bad "the loader reported problems" "$probs"
+fi
+
+exit $failed

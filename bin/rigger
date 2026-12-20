@@ -13,7 +13,16 @@
 #   rigger check <rig> [--json] what a rig asks for (its requires and check) that is
 #                               missing; exit 0 nothing, 1 warnings, 2 something fatal
 #   rigger rigs <cmd>           the registry: add, rename, exclude, include, list,
-#                               logo, wallpaper
+#                               logo, wallpaper, transition (choose a look for a
+#                               rig or, with --global, for all; - forgets it)
+#   rigger transition <rig>     the look the switcher plays when switching to <rig>
+#                               and how long that usually takes: "<name> <ms>".
+#                               The name is one of sweep, snap, stages, none (the
+#                               files in src/switch/transitions/). First found
+#                               wins: ~/.config/rigger/rigs/<rig>/transition, the
+#                               rig's own `transition` file, ~/.config/rigger/
+#                               transition, then sweep. One word per file; blank
+#                               lines and # comments are ignored.
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
@@ -36,12 +45,13 @@ source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/daemons.sh"
 source "$RIGGER/lib/rigart.sh"
 source "$RIGGER/lib/health.sh"
+source "$RIGGER/lib/transition.sh"
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 1
 }
 
@@ -541,9 +551,19 @@ cmd_rigs() {
                 || { echo "usage: rigger rigs $sub <rig> <image file | ->" >&2; exit 1; }
             rigart_set "$2" "$sub" "$3" || exit 1
             ;;
+        transition)
+            [[ -n "${2:-}" && -n "${3:-}" ]] \
+                || { echo "usage: rigger rigs transition <rig | --global> <name | ->" >&2; exit 1; }
+            if [[ "$2" == "--global" ]]; then
+                transition_set "" "$3" || exit 1
+            else
+                transition_set "$2" "$3" || exit 1
+            fi
+            ;;
         *)
             echo "usage: rigger rigs add <path> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
             echo "       rigger rigs logo|wallpaper <rig> <image file | ->" >&2
+            echo "       rigger rigs transition <rig | --global> <name | ->" >&2
             exit 1
             ;;
     esac
@@ -897,6 +917,48 @@ cmd_check() {
     return 0
 }
 
+# The look for a switch to <rig> and how long such a switch usually takes. One
+# line on stdout, "<name> <expected_ms>"; a value that is not the name of a
+# transition file is reported on stderr and replaced by sweep (exit 0): a typo in
+# a settings file must never stand in the way of a switch.
+cmd_transition() {
+    local name="${1:-}"
+    [[ -n "$name" && $# -eq 1 && "$name" != -* ]] || usage
+    local path
+    path="$(rigs_path "$name")" || {
+        echo "rigger: no rig named \"$name\" — see rigger doctor" >&2
+        exit 1
+    }
+
+    # Where the user's own choice for this rig lives, then the rig author's (read
+    # in the rig's folder, never written), then the user's global one.
+    local file value="" found=0 chosen=""
+    for file in "$RIGGER_CONFIG/rigs/$name/transition" "$path/transition" "$RIGGER_CONFIG/transition"; do
+        [[ -e "$file" ]] || continue
+        if ! value="$(transition_read "$file")"; then
+            chosen="$file"; found=1; break
+        fi
+        if [[ -n "$value" ]]; then
+            chosen="$file"; found=1; break
+        fi
+    done
+
+    local result="sweep"
+    if (( found )); then
+        # Not `transition_names | grep -q`: under pipefail grep's early exit would
+        # fail the pipeline even on a match.
+        local known
+        known="$(transition_names)"
+        if [[ -n "$value" ]] && grep -qxF -- "$value" <<< "$known"; then
+            result="$value"
+        else
+            printf 'rigger: unknown transition "%s" in %s, using sweep\n' \
+                "$(transition_show "$value")" "$chosen" >&2
+        fi
+    fi
+    printf '%s %s\n' "$result" "$(transition_expected_ms "$name")"
+}
+
 # ── install and uninstall ──────────────────────────────────────────────────
 cmd_install() {
     local missing=() tool
@@ -984,6 +1046,7 @@ case "${1:-}" in
     status)    cmd_status ;;
     doctor)    shift; cmd_doctor "$@" ;;
     check)     shift; cmd_check "$@" ;;
+    transition) shift; cmd_transition "$@" ;;
     rigs)      shift; cmd_rigs "$@" ;;
     login)     cmd_login ;;
     daemons)   cmd_daemons ;;

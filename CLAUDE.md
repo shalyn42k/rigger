@@ -64,7 +64,9 @@ These rules win over the owner's global ones where they differ.
 - **`rigger install` installs nothing.** It checks for its tools and stops. One
   check is a fixed path, `/usr/bin/qs`, so a fake on `PATH` doesn't satisfy it.
 - **A skipped check is not a pass.** `tests/qml_lint.sh` exits 0 with a "skip"
-  line when `qmllint` is missing. Read the output, not only the exit code.
+  line when `qmllint` is missing, and `tests/qml_load.sh` when `qs` is. Read the
+  output, not only the exit code. Lint passed a QML file with no imports once;
+  only loading it showed the switcher was dead.
 
 ## Architecture and the red zone
 
@@ -81,12 +83,13 @@ Run all of these before saying "done" and before a commit:
 ```bash
 for t in tests/*_test.sh; do bash "$t" || echo "FAILED: $t"; done
 bash tests/qml_lint.sh          # needs qmllint and quickshell; a "skip" line means it did not run
+bash tests/qml_load.sh          # loads the switcher's QML for real, offscreen; needs qs; a "skip" line means it did not run
 git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error
 ```
 
 CI (`.github/workflows/ci.yml`) runs the first and the third in a clean Arch
 container as an ordinary user, with empty stand-ins for `hyprctl`,
-`notify-send` and `/usr/bin/qs`. It does not run the QML lint and cannot test a
+`notify-send` and `/usr/bin/qs`. It does not run the QML lint or the QML load and cannot test a
 real session: that part is `docs/manual-testing.md`, by hand.
 `shellcheck` still reports about twenty warnings; only errors fail the check.
 
@@ -95,7 +98,8 @@ real session: that part is `docs/manual-testing.md`, by hand.
 - `bin/rigger` — the command; `bin/kbm`, `bin/rig-update` — keybind map, updater.
 - `lib/*.sh`, `lib/*.lua` — registry, links, daemons, rig loading and bind reading.
 - `.config/hypr-shared/` — what Hyprland loads: the entry point and the contract binds.
-- `src/switch/` — the switcher overlay (QML, quickshell); `src/settings/` — the settings window (Python, GTK).
+- `src/switch/` — the switcher overlay (QML, quickshell); `src/switch/transitions/` —
+  one file per look of a switch, chosen by `rigger transition`; `src/settings/` — the settings window (Python, GTK).
 - `install.sh` — install and update by one command; `packaging/aur/` — the PKGBUILD.
 - `tests/` — sandboxed shell tests with fake `pacman` and `sudo`; `tests/settings/` — Python unit tests.
 

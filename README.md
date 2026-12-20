@@ -47,7 +47,8 @@ To undo everything, run `rigger uninstall`. It restores your original
 ![The switcher](assets/screenshots/switcher.png)
 
 **Switching** takes a few seconds. The old desktop stays on screen as a still
-image until the new rig is ready, so you never watch it half-built.
+image until the new rig is ready, so you never watch it half-built. How it
+looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-looks).
 
 ![The settings window](assets/screenshots/settings.png)
 
@@ -60,10 +61,45 @@ image until the new rig is ready, so you never watch it half-built.
 - **Keyboard button (⌨).** Shows which keys are free and which are taken, for
   the modifiers you select.
 - **Folder button.** Add a rig by picking its folder, rename it, or switch to it.
+  Also here: the transition for every rig, and one per rig.
 - **Health button.** Shows whether anything is wrong with your setup. It turns
   into a warning sign when something needs attention.
 
 The window follows your GTK theme.
+
+## Choosing how a switch looks
+
+The switcher plays one of four transitions while a switch runs:
+
+| Name | What you see |
+| :--- | :--- |
+| `sweep` (default) | The old desktop is swept away from one side. The edge moves fast at first and slows down, and arrives about when the new desktop is drawn; the new wallpaper then holds until the new shell has drawn the same one |
+| `snap` | A quick sweep (about 0.6 s), then the new wallpaper drifts slowly with a thin progress mark until the new shell is up |
+| `stages` | The edge advances one step each time a stage of the switch finishes, and never moves on its own |
+| `none` | No sweep: the new wallpaper cuts in at once and holds |
+
+Write the name, alone, in a file called `transition`. The first file found wins:
+
+1. `~/.config/rigger/rigs/<rig>/transition`, your choice for switching to that rig;
+2. `transition` in the rig's own folder, the rig author's choice (rigger only
+   reads it);
+3. `~/.config/rigger/transition`, your choice for every rig;
+4. otherwise `sweep`.
+
+Blank lines and lines starting with `#` are ignored. A word that is not one of
+the four is reported on stderr by `rigger transition`, and the switch plays
+`sweep`. The settings window's Rigs dialog sets the per-rig and the global file
+for you (`Default` removes the file); `rigger rigs transition <rig | --global>
+<name | ->` does the same from a shell.
+
+`rigger transition <rig>` prints what the switcher will do for a switch to that
+rig, as `<name> <milliseconds>`. The number is how long such a switch usually
+takes to put the new wallpaper on screen (the median over your last ten
+switches to that rig, from `~/.local/state/rigger/last-switch*`; 0 with no
+history), which `sweep` uses to set its pace.
+
+Whatever the transition, the overlay leaves only when the new rig's wallpaper is
+on every screen; that part is not a choice.
 
 ## Telling rigger what a rig needs
 
@@ -112,6 +148,8 @@ rigger switch <name>    switch to a rig
 rigger switch <name> --force   switch without checking what the rig asks for
 rigger status           show the active rig
 rigger rigs add <path>  add a rig
+rigger transition <rig> the look a switch to that rig plays, and its usual duration
+rigger rigs transition <rig | --global> <name | ->   choose that look
 rigger doctor           check what's wrong, if anything
 rigger check <name>     list what a rig asks for and this machine lacks
 rigger uninstall        undo everything

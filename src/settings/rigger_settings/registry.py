@@ -4,6 +4,9 @@ Ported from the QML panes. The registry itself — rigs.conf, the exclude files 
 belongs to lib/rigreg.lua; this only says which `rigger rigs` command an act is.
 """
 
+import re
+from pathlib import Path
+
 
 def dirs(rig):
     """Every directory a rig could hand to ~/.config: (name, handed over?)."""
@@ -61,3 +64,71 @@ def chosen(path, rig, kind, config_home):
     """Whether `path` is the person's own choice rather than something found in
     the rig — only then is there a choice to reset."""
     return bool(path) and path.startswith(f"{config_home}/rigger/rigs/{rig}/{kind}.")
+
+
+# ── the switcher's transition ─────────────────────────────────────────────
+#
+# One word in a file: ~/.config/rigger/rigs/<rig>/transition for a rig,
+# ~/.config/rigger/transition for all of them. `rigger transition <rig>` is what
+# resolves them (the rig author's own file sits between the two); this only reads
+# the two the person owns, to show the choice, and says which command writes it.
+
+_KNOWN_TRANSITIONS = ("sweep", "snap", "stages", "none")
+
+
+def transition_names(root):
+    """The transitions that exist: the plain-word names of the files in
+    src/switch/transitions/, the known four first and in their usual order."""
+    found = set()
+    folder = Path(root) / "src" / "switch" / "transitions"
+    if folder.is_dir():
+        for f in folder.glob("*.qml"):
+            if re.fullmatch(r"[a-z0-9-]+", f.stem):
+                found.add(f.stem)
+    known = [n for n in _KNOWN_TRANSITIONS if n in found]
+    return known + sorted(found - set(known))
+
+
+def parse_transition(text):
+    """The first line that is neither blank nor a # comment, trimmed; "" if none.
+    The same reading as `rigger transition`."""
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            return line
+    return ""
+
+
+def transition_file(rig, config_home):
+    """Where a rig's own choice lives; with rig=None, the one for all rigs.
+    None for a name that is not a plain folder name."""
+    base = Path(config_home) / "rigger"
+    if rig is None:
+        return base / "transition"
+    if rig in ("", ".", "..") or "/" in rig:
+        return None
+    return base / "rigs" / rig / "transition"
+
+
+def read_transition(rig, config_home):
+    """The word chosen in that file, or "" when there is none or it can't be read."""
+    path = transition_file(rig, config_home)
+    if path is None:
+        return ""
+    try:
+        return parse_transition(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+
+
+def transition_cmd(rig, name):
+    """Choose a transition for a rig, or with rig=None for all of them; name=None
+    ("Default") removes the file. `rigger` writes it through a temporary file."""
+    return ["rigger", "rigs", "transition", rig if rig is not None else "--global",
+            name if name else "-"]
+
+
+def transition_index(value, names):
+    """Where `value` sits in the choices [Default, *names]; 0 (Default) for none
+    or for a word that is not a transition."""
+    return names.index(value) + 1 if value in names else 0

@@ -49,3 +49,94 @@ class Art(unittest.TestCase):
         self.assertFalse(r.chosen("/rigs/a/logo.svg", "a", "logo", cfg))
         self.assertFalse(r.chosen(cfg + "/rigger/rigs/b/logo.png", "a", "logo", cfg))
         self.assertFalse(r.chosen("", "a", "logo", cfg))
+
+
+class Transition(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cfg = self.tmp.name + "/config"
+
+    def put(self, rig, text):
+        path = r.transition_file(rig, self.cfg)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_names_are_the_files(self):
+        from pathlib import Path
+        folder = Path(self.tmp.name) / "src" / "switch" / "transitions"
+        folder.mkdir(parents=True)
+        for n in ("none", "zoom", "sweep", "snap", "Bad", "has space", "a.b"):
+            (folder / f"{n}.qml").write_text("")
+        (folder / "notes.txt").write_text("")
+        self.assertEqual(r.transition_names(self.tmp.name), ["sweep", "snap", "none", "zoom"])
+        self.assertEqual(r.transition_names(self.tmp.name + "/missing"), [])
+
+    def test_the_real_repo_has_the_four(self):
+        from rigger_settings import commands
+        self.assertEqual(r.transition_names(commands._root())[:4],
+                         ["sweep", "snap", "stages", "none"])
+
+    def test_parse(self):
+        self.assertEqual(r.parse_transition("snap\n"), "snap")
+        self.assertEqual(r.parse_transition("\n# why\n\n  stages  \n# more\nnone\n"), "stages")
+        self.assertEqual(r.parse_transition("# only a comment\n\n"), "")
+        self.assertEqual(r.parse_transition(""), "")
+
+    def test_files(self):
+        self.assertEqual(str(r.transition_file(None, "/c")), "/c/rigger/transition")
+        self.assertEqual(str(r.transition_file("a", "/c")), "/c/rigger/rigs/a/transition")
+        for bad in ("", ".", "..", "a/b", "../x"):
+            with self.subTest(rig=bad):
+                self.assertIsNone(r.transition_file(bad, "/c"))
+
+    def test_read(self):
+        self.assertEqual(r.read_transition("a", self.cfg), "")      # no file
+        self.put("a", "# mine\nsnap\n")
+        self.assertEqual(r.read_transition("a", self.cfg), "snap")
+        self.assertEqual(r.read_transition("b", self.cfg), "")      # another rig
+        self.put(None, "none\n")
+        self.assertEqual(r.read_transition(None, self.cfg), "none")
+        self.assertEqual(r.read_transition("..", self.cfg), "")     # not a folder name
+        self.put("c", "")
+        self.assertEqual(r.read_transition("c", self.cfg), "")
+        # A directory where the file should be reads as no choice, not as a crash.
+        r.transition_file("d", self.cfg).mkdir(parents=True)
+        self.assertEqual(r.read_transition("d", self.cfg), "")
+
+    def test_cmd(self):
+        self.assertEqual(r.transition_cmd("a", "snap"), ["rigger", "rigs", "transition", "a", "snap"])
+        self.assertEqual(r.transition_cmd("a", None), ["rigger", "rigs", "transition", "a", "-"])
+        self.assertEqual(r.transition_cmd(None, "none"), ["rigger", "rigs", "transition", "--global", "none"])
+        self.assertEqual(r.transition_cmd(None, None), ["rigger", "rigs", "transition", "--global", "-"])
+
+    def test_index(self):
+        names = ["sweep", "snap", "stages", "none"]
+        self.assertEqual(r.transition_index("", names), 0)
+        self.assertEqual(r.transition_index("sweep", names), 1)
+        self.assertEqual(r.transition_index("none", names), 4)
+        self.assertEqual(r.transition_index("bogus", names), 0)
+
+    def test_written_by_rigger_and_read_back(self):
+        """The window's write command and its read agree, through the real bin."""
+        import os, subprocess
+        from rigger_settings import commands
+        env = {**os.environ, "HOME": self.tmp.name, "XDG_CONFIG_HOME": self.cfg,
+               "XDG_STATE_HOME": self.tmp.name + "/state"}
+        os.makedirs(self.cfg + "/rigger", exist_ok=True)
+        rig = self.tmp.name + "/rig"
+        os.makedirs(rig + "/hypr")
+        open(rig + "/hypr/hyprland.lua", "w").close()
+        with open(self.cfg + "/rigger/rigs.conf", "w") as f:
+            f.write(f"a = {rig}\n")
+
+        def run(cmd):
+            return subprocess.run([str(commands.BIN / cmd[0]), *cmd[1:]], env=env,
+                                  capture_output=True, text=True)
+        self.assertEqual(run(r.transition_cmd("a", "snap")).returncode, 0)
+        self.assertEqual(r.read_transition("a", self.cfg), "snap")
+        self.assertEqual(run(r.transition_cmd(None, "none")).returncode, 0)
+        self.assertEqual(r.read_transition(None, self.cfg), "none")
+        self.assertEqual(run(r.transition_cmd("a", None)).returncode, 0)
+        self.assertEqual(r.read_transition("a", self.cfg), "")

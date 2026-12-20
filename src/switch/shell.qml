@@ -52,6 +52,22 @@ ShellRoot {
     property int askCode: 0               // 1: warnings, Enter may go on; 2: fatal
     property var askNeeds: []
 
+    // Which look the switch plays and how long a switch to this rig usually takes,
+    // from `rigger transition <rig>` (one line: "<name> <expected_ms>"). Until the
+    // answer arrives, or if it never does, it is `sweep` with no expectation.
+    property string transitionName: "sweep"
+    property real transitionMs: 0
+
+    function transitionAnswer(text) {
+        if (root.quitting)
+            return;
+        const m = /^([a-z0-9-]+) ([0-9]{1,9})$/.exec(text.trim());
+        if (!m)
+            return;
+        root.transitionName = m[1];
+        root.transitionMs = parseInt(m[2], 10);
+    }
+
     property string phase: "picker"       // "picker" | "transition"
     property string target: ""
     property string fromName: ""          // the rig we're leaving (Rigs.active at click time)
@@ -173,6 +189,8 @@ ShellRoot {
         root.anyFailed = false;
         root.switchDone = false;
         root.switchT0 = Date.now();
+        root.transitionName = "sweep";
+        root.transitionMs = 0;
         phase = "transition";
 
         // The Background surfaces before the switch, per output. The new rig's
@@ -211,6 +229,11 @@ ShellRoot {
         // The values are positional ($1..$4), not pasted into the script: a rig name
         // with a quote or $(...) in it must not be parsed by the shell.
         Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name, force ? "--force" : ""]);
+
+        // Which look to play. A separate short-lived process with the rig name as an
+        // argument (never through a shell); the switch above does not wait for it.
+        transitionProc.command = [rigger, "transition", name];
+        transitionProc.running = true;
 
         // -F (not -f): if our tail does start before the shell above manages to
         // create the file, -F waits and reopens instead of failing with an error.
@@ -276,6 +299,14 @@ ShellRoot {
         root.wallReady = false;
         layersPoll.start();
         settleCeiling.start();
+    }
+
+    Process {
+        id: transitionProc
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: root.transitionAnswer(this.text)
+        }
     }
 
     Process {
@@ -503,6 +534,12 @@ ShellRoot {
                 anchors.fill: parent
                 visible: root.phase === "transition"
                 settling: root.quitting
+                name: root.transitionName
+                expectedMs: root.transitionMs
+                startedAt: root.switchT0
+                stageState: root.stageState
+                stageOrder: root.stageOrder
+                finished: root.switchDone && !root.anyFailed && !root.targetRelogin
                 output: win.outputName
                 wallpaper: {
                     const r = Rigs.byName(root.target);

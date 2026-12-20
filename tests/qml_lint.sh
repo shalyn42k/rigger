@@ -21,7 +21,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIRS=("shared" "switch")
+DIRS=("shared" "switch" "switch/transitions")
 # PATH first, the Qt6 location as the fallback. Hard-coding the path made the
 # repository's only automated check fail OPEN on any machine that puts qmllint
 # somewhere else: it printed a skip line and exited 0, and a skip nobody reads is
