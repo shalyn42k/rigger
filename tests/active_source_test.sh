@@ -55,9 +55,16 @@ err="$("$REPO/bin/kbm" list 2>&1 >/dev/null)"; code=$?
 [[ $code -ne 0 && -n "$err" ]] && ok "kbm list with no active rig fails with a message" || bad "no state: code $code, stderr '$err'"
 
 # ── nothing reads the old link any more ────────────────────────────────────
-# Allowed: the definitions, the fallback inside rigger_active, and cmd_install.
+# Allowed: the definitions, the fallback inside rigger_active, and the one
+# fallback line in cmd_install. Outside a git checkout (a release tarball) this
+# check can't see the tree, and a check that can't run must not pass.
+if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    bad "not a git checkout: can't list who reads the old active link"
+fi
 unexpected="$(cd "$REPO" && git grep -n -E 'rigs_active_link|rigs_active\b|active_link' -- . ':!tests' \
-    | grep -v -E '^lib/rigs\.(sh|lua):' | grep -v -E '^bin/rigger:[0-9]+:.*rigs_active ' || true)"
+    | grep -v -E '^lib/rigs\.sh:' \
+    | grep -v -E '^lib/rigs\.lua:[0-9]+:function M\.active_link\(' \
+    | grep -v -E '^bin/rigger:[0-9]+:        name="\$\(rigs_active 2>/dev/null \|\| true\)"$' || true)"
 if [[ -z "$unexpected" ]]; then
     ok "no caller reads the old active link outside the fallbacks"
 else
