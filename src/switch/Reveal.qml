@@ -8,10 +8,14 @@ import QtQuick
 // On top, the frozen photograph of the current desktop, clipped to the part the
 // reveal has not reached yet.
 //
-// The boundary moves ONE STEP PER STAGE THAT REPORTED. There is no timer in here
-// at all: if the switch stalls, the boundary stalls, and that is the honest thing
-// for it to do. A progress bar that keeps moving while nothing happens is a lie
-// the old chip animation was careful not to tell either.
+// The boundary never stands still, and it never gets ahead of the switch. A stage
+// that reports moves the target one step forward; between reports the boundary
+// creeps toward the next step with an easing that slows down and never arrives
+// (it stops at 90% of the step), so a slow stage looks like slow work, not a
+// freeze, and a stage that has not reported is never shown as done. When the
+// switch is finished the boundary runs to the end in ~400 ms and the target
+// rig's wallpaper stays full-screen until the overlay fades, which happens only
+// once the new shell has drawn the very same wallpaper: wallpaper to wallpaper.
 Item {
     id: reveal
 
@@ -24,6 +28,9 @@ Item {
     property color accent: Tokens.c.primary
     property bool relogin: false
     property bool failed: false
+    // The switch printed `active:` and nothing failed: run to the end and hold.
+    // Never on a relogin (there the session goes away by itself).
+    property bool finished: false
 
     // Whether this output actually got a photograph. Everything below is composed
     // around there being one; shell.qml reads it too, to keep the scrim at full
@@ -56,27 +63,55 @@ Item {
     // at creation time. qmllint does not see it.
     property real progress: reveal.relogin
         ? (reveal.stageOrder.length > 0 ? 1 / reveal.total : 0)
-        : reveal.landed / reveal.total
+        : reveal.finished && !reveal.failed
+            ? 1
+            : (reveal.landed + reveal.creep) / reveal.total
+
+    // How far into the next step the boundary has crept, 0..0.9 of one step.
+    // Each tick covers a tenth of the remaining distance, so it slows down and
+    // the limit is never reached. A new stage report resets it: the target then
+    // jumps by whole steps and the Behavior below eases the boundary there.
+    // Nothing creeps after a failure, on a relogin, or once finished.
+    property real creep: 0
+    readonly property bool creeping: reveal.visible && !reveal.relogin && !reveal.finished
+        && reveal.firstFail === -1 && reveal.landed < reveal.total
+    onLandedChanged: reveal.creep = 0
+    Timer {
+        interval: 100
+        repeat: true
+        running: reveal.creeping
+        onTriggered: reveal.creep += (0.9 - reveal.creep) * 0.1
+    }
 
     Behavior on progress {
         NumberAnimation {
-            duration: Tokens.durDecel
+            duration: reveal.finished ? 400 : Tokens.durDecel
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Tokens.decelCurve
         }
     }
 
+    // Whether the target wallpaper is drawn full-screen as the final picture.
+    // The scrim in shell.qml reads it and gets out of the way, so the last frame
+    // is the wallpaper at its own brightness, the same as the real one.
+    readonly property bool covered: reveal.finished && !reveal.failed && !reveal.relogin
+        && reveal.wallpaper !== "" && wall.status === Image.Ready
+
     // ── under: where you are going ────────────────────────────────────────
     //
-    // Only drawn when there is a photograph on top of it to sweep away. Without a
+    // Drawn while there is a photograph on top of it to sweep away. Without a
     // frame — no grim on the system, or a capture that failed on this output —
-    // this would otherwise be the target rig's wallpaper full-screen, opaque and
+    // it would otherwise be the target rig's wallpaper full-screen, opaque and
     // unclipped from progress 0, which says the new rig has arrived before any of
-    // it has. The spec's fallback is today's translucent look: the real, live
-    // desktop through the scrim, not a wallpaper standing in for a screenshot
-    // nobody took.
+    // it has. So with no frame the spec's fallback stays: today's translucent look,
+    // the real, live desktop through the scrim. Only once the switch is finished
+    // does the wallpaper fade in (400 ms), so the end looks like the new desktop
+    // either way.
     Image {
+        id: wall
         anchors.fill: parent
+        opacity: reveal.framePresent || reveal.covered ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 400 } }
         source: reveal.wallpaper
         fillMode: Image.PreserveAspectCrop
         // Bounded on purpose: one of the rigs on this machine ships a 2880x1800
@@ -84,7 +119,7 @@ Item {
         // memory for nothing.
         sourceSize.width: reveal.width
         sourceSize.height: reveal.height
-        visible: reveal.wallpaper !== "" && reveal.framePresent
+        visible: reveal.wallpaper !== "" && opacity > 0
     }
 
     // ── over: where you are leaving ───────────────────────────────────────

@@ -71,6 +71,12 @@ still on.
    needs, leave running what both share.
 7. **hooks** — the user's `post-switch`.
 
+The switcher shows the new rig's wallpaper full-screen once `active:` arrives and
+fades out only when the new shell has drawn its own Background surface on every
+monitor (and the layer set has settled), or after 8 s, so the last frame is the
+same wallpaper with nothing popping in; between stage reports the sweep keeps
+creeping toward the next step and never gets ahead of the switch.
+
 At login the same happens from the other end: `entry.lua` loads the rig, then
 `hypr-local/hyprland.lua` (this machine's own settings), then rigger's binds,
 and on `hyprland.start` calls `rigger login` for daemons, theme and hook.

@@ -175,6 +175,18 @@ ShellRoot {
         root.switchT0 = Date.now();
         phase = "transition";
 
+        // The Background surfaces before the switch, per output. The new rig's
+        // wallpaper is whatever shows up there afterwards. Started before the
+        // switch is launched below; hyprctl answers in milliseconds and the old
+        // shell's wallpaper stays until the daemons stage, so the sample is the
+        // old desktop's. Without an answer the overlay falls back to the stable
+        // layer set alone.
+        root.baseBg = ({});
+        root.baseOk = false;
+        root.wallSeen = ({});
+        root.wallReady = false;
+        baseProc.running = true;
+
         // The switch runs COMPLETELY separately from us (execDetached, not
         // Process) — the overlay can die at any moment (Escape; pressing the bind
         // again sends us a pkill FROM OUTSIDE, which no QML handler can catch; our
@@ -260,6 +272,8 @@ ShellRoot {
         }
         root.layersStable = 0;
         root.layersSeen = "";
+        root.wallSeen = ({});
+        root.wallReady = false;
         layersPoll.start();
         settleCeiling.start();
     }
@@ -289,11 +303,81 @@ ShellRoot {
         onTriggered: root.fadeOutAndQuit()
     }
 
-    // When the new shell is up. NOT a progress timer: the reveal is already
-    // finished by the time this matters — this only decides when the overlay
-    // stops standing in front of a desktop that has finished arriving.
+    // When the new shell is up. NOT a progress timer: the reveal is finished by
+    // the time this matters — this only decides when the overlay stops standing
+    // in front of a desktop that has not arrived yet. Two conditions, both needed:
+    //   - the new rig's wallpaper is on screen: every output that existed before
+    //     the switch has a Background surface that was not there before it;
+    //   - the layer set is stable: two equal non-empty samples in a row.
+    // If the baseline could not be taken, only the second one counts.
     property string layersSeen: ""
     property int layersStable: 0
+    property var baseBg: ({})        // output -> [addresses] before the switch
+    property bool baseOk: false
+    property var wallSeen: ({})      // output -> ms (since switch start) a new surface was first seen
+    property bool wallReady: false
+
+    // "<output> <addr> <addr> ..." per line -> { output: [addr, ...] }. Data from
+    // hyprctl is only compared, never run.
+    function parseBg(text) {
+        const map = ({});
+        text.split("\n").forEach(line => {
+            const p = line.trim().split(/\s+/).filter(x => x !== "");
+            if (p.length > 0)
+                map[p[0]] = p.slice(1);
+        });
+        return map;
+    }
+
+    function maybeFade() {
+        const stable = root.layersStable >= 2;
+        if (root.baseOk) {
+            if (stable && root.wallReady)
+                root.fadeOutAndQuit("wallpaper");
+        } else if (stable) {
+            root.fadeOutAndQuit("stable");
+        }
+    }
+
+    Process {
+        id: baseProc
+        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers", "--background"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const map = root.parseBg(this.text);
+                root.baseBg = map;
+                root.baseOk = Object.keys(map).length > 0;
+            }
+        }
+    }
+
+    Process {
+        id: bgProc
+        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers", "--background"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.baseOk || root.quitting)
+                    return;
+                const now = root.parseBg(this.text);
+                const outs = Object.keys(root.baseBg);
+                for (const o of outs) {
+                    if (o in root.wallSeen)
+                        continue;
+                    const before = root.baseBg[o];
+                    if ((now[o] || []).some(a => before.indexOf(a) === -1)) {
+                        const ms = Date.now() - root.switchT0;
+                        const next = Object.assign({}, root.wallSeen);
+                        next[o] = ms;
+                        root.wallSeen = next;
+                        root.noteTiming("overlay wallpaper " + o.replace(/[^A-Za-z0-9._:@-]/g, "_") + " " + ms);
+                    }
+                }
+                root.wallReady = outs.every(o => o in root.wallSeen);
+                root.maybeFade();
+            }
+        }
+    }
 
     Process {
         id: layersProc
@@ -308,8 +392,7 @@ ShellRoot {
                 root.layersSeen = now;
                 // Two consecutive equal samples 250 ms apart is the ~500 ms of
                 // quiet the spec asks for.
-                if (root.layersStable >= 2)
-                    root.fadeOutAndQuit("stable");
+                root.maybeFade();
             }
         }
     }
@@ -321,7 +404,10 @@ ShellRoot {
         // Guarded: a probe that has not come back yet must not be started again.
         // hyprctl under load can take longer than the interval, and stacking runs
         // would both waste work and feed the comparison samples out of order.
-        onTriggered: if (!layersProc.running) layersProc.running = true
+        onTriggered: {
+            if (!layersProc.running) layersProc.running = true;
+            if (root.baseOk && !bgProc.running) bgProc.running = true;
+        }
     }
 
     // The ceiling. A rig whose shell raises no layers at all must not leave the
@@ -329,8 +415,9 @@ ShellRoot {
     //
     // The spec measures it from the `daemons` stage; this starts it at `active:`,
     // which is the line after every stage has reported. Later by a fraction of a
-    // second, and it needs no second clock.
-    Timer { id: settleCeiling; interval: 5000; onTriggered: root.fadeOutAndQuit("ceiling") }
+    // second, and it needs no second clock. 8 s: a shell can take that long to
+    // draw its wallpaper, and a rig that draws none ends here.
+    Timer { id: settleCeiling; interval: 8000; onTriggered: root.fadeOutAndQuit("ceiling") }
 
     // A relogin cuts the hot switch off at the first stage — the session will go
     // away by itself, and this is a short backstop in case systemctl/hyprctl exit
@@ -427,6 +514,7 @@ ShellRoot {
                 accent: root.toIdentity.accent
                 relogin: root.targetRelogin
                 failed: root.anyFailed
+                finished: root.switchDone && !root.anyFailed && !root.targetRelogin
                 // A sibling of `surface`, so its opacity is not carried along by
                 // surface's own fade (opacity does not propagate across siblings) —
                 // it needs the exact same fade-out or the boundary is the last
@@ -447,7 +535,8 @@ ShellRoot {
                 // the live desktop, which is what the spec promises for a machine
                 // without grim.
                 color: Qt.rgba(0.03, 0.06, 0.06,
-                               root.phase === "transition" && reveal.framePresent ? 0.25 : 0.55)
+                               root.phase === "transition" && reveal.covered ? 0
+                               : root.phase === "transition" && reveal.framePresent ? 0.25 : 0.55)
                 Behavior on color { ColorAnimation { duration: Tokens.durEffects } }
                 // Fades this window out in step with every other output when root
                 // asks all of them to quit (root.quitTimer then fires Qt.quit() once,
