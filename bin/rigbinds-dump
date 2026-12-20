@@ -32,7 +32,7 @@ rig="${1:-}"
 if [[ "${2:-}" == "--verify" ]]; then
     # Only the active rig can be verified: hyprctl shows the set of the rig you're
     # sitting in, not the one you're asking about.
-    active="$(rigs_active || true)"
+    active="$(rigger_active 2>/dev/null || true)"
     [[ "$active" == "$rig" ]] \
         || { echo "rigbinds-dump: --verify only works for the active rig (currently '$active')" >&2; exit 1; }
 

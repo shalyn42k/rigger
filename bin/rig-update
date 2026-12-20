@@ -220,7 +220,7 @@ sync_version_state "$rig" "$shell_dir"
 # The shell keeps QML in memory: without a restart the update "didn't arrive"
 # visually, and the fresh button patch doesn't take effect.
 echo
-if [[ "$(basename "$(readlink -f "$(rigs_active_link)")")" == "$rig" ]]; then
+if [[ "$(rigger_active 2>/dev/null || true)" == "$rig" ]]; then
     echo "restarting the shell so the new version and patches take effect…"
     "$RIGGER/bin/rigdo" shell >/dev/null 2>&1 || true
 else

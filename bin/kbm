@@ -83,7 +83,7 @@ cmd_contract() {
 
 cmd_list() {
     local rig="${1:-}"
-    [[ -n "$rig" ]] || rig="$(rigs_active)"
+    [[ -n "$rig" ]] || rig="$(rigger_active)" || { echo "kbm: no active rig; name one: kbm list <rig>" >&2; exit 1; }
     "$RIGGER/bin/rigbinds-dump" "$rig" \
         | env RIGGER_ROOT="$RIGGER" lua -e '
             local home = os.getenv("RIGGER_ROOT") .. "/"

@@ -28,8 +28,8 @@
 # over to ~/.config while it's active. Nothing has to be listed here.
 
 # ── Left over from the layout before rigger owned its own state ──────────────
-# Still read by dotprofile until the switch pipeline moves them into
-# ~/.local/state/rigger. New installs don't need them.
+# Rigger reads `active` only as a fallback, when its own state file
+# (~/.local/state/rigger/active) is missing. New installs don't need either line.
 #
 #   active   = ~/dotfiles/rigs/active
 #   dotfiles = ~/dotfiles

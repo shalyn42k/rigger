@@ -8,7 +8,8 @@ Singleton {
 
     // The overlay is painted with the ACTIVE rig's palette, not one hard-coded
     // rig's. Palettes reads every rig's palette (each has its own file format);
-    // this only picks the right one by the profiles/active symlink.
+    // this only picks the right one by the active rig, which rig-active reads from
+    // rigger's state file.
     //
     // This used to be caelestia's scheme.json, hard-coded — which made the switcher
     // look the same in every rig, even though the rigs themselves had long differed.
