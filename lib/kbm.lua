@@ -59,9 +59,21 @@ function M.set(action, keys, path)
     end
 
     local tmp = path .. ".kbm-new"
-    local out = assert(io.open(tmp, "w"))
-    out:write(table.concat(lines, "\n"), "\n")
-    out:close()
+    local out, why = io.open(tmp, "w")
+    if not out then
+        error(("couldn't write %s: %s"):format(tmp, tostring(why)), 0)
+    end
+    local wrote, werr = out:write(table.concat(lines, "\n"), "\n")
+    if not wrote then
+        out:close()
+        os.remove(tmp)
+        error(("couldn't write %s: %s"):format(tmp, tostring(werr)), 0)
+    end
+    local closed, cerr = out:close()
+    if not closed then
+        os.remove(tmp)
+        error(("couldn't write %s: %s"):format(tmp, tostring(cerr)), 0)
+    end
 
     -- Check the result BEFORE replacing: parsing a copy is cheaper than fixing a
     -- session.
@@ -71,7 +83,13 @@ function M.set(action, keys, path)
         error("the edit would make the file unreadable: " .. tostring(err), 0)
     end
 
-    os.rename(tmp, path)
+    -- A failed rename used to look like success: `kbm set` printed the new combo
+    -- over a file that never changed.
+    local moved, rwhy = os.rename(tmp, path)
+    if not moved then
+        os.remove(tmp)
+        error(("couldn't replace %s: %s"):format(path, tostring(rwhy)), 0)
+    end
     return wanted
 end
 

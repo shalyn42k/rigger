@@ -37,4 +37,20 @@ out="$("$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || true
 check "without a user contract the shipped one is used (and refuses)" '[[ "$out" == *"no action"* ]]'
 check "the shipped contract is still untouched" '[[ "$(sha1sum "$shipped")" == "$before" ]]'
 
+# A failed rename of the contract is a failure, not a printed success. LUA_INIT
+# makes the standalone lua fail the final rename of contract.conf; it is set for
+# this one call only.
+FAIL_RENAME='local r = os.rename; os.rename = function(a, b) if tostring(b):match("contract%.conf$") then return nil, "injected failure" end return r(a, b) end'
+printf 'launcher = SHIFT + TAB\n' > "$user"
+kept="$(sha1sum "$user")"
+code=0
+out="$(LUA_INIT="$FAIL_RENAME" "$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || code=$?
+check "set with a failing rename exits non-zero" '[[ $code -ne 0 ]]'
+check "set with a failing rename says it couldn't replace" '[[ "$out" == *"couldn'"'"'t replace"* ]]'
+check "set with a failing rename does not claim to be done" '[[ "$out" != *done* ]]'
+check "the user's contract is byte-identical" '[[ "$(sha1sum "$user")" == "$kept" ]]'
+check "no temp file is left behind" '[[ ! -e "$user.kbm-new" ]]'
+out="$("$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || true
+check "without LUA_INIT set works again" '[[ "$out" == *done* ]]'
+
 exit $fail
