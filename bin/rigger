@@ -3,7 +3,9 @@
 #
 #   rigger install              install / finish installing
 #   rigger uninstall            take back everything rigger created
-#   rigger switch <name>        switch to a rig
+#   rigger switch <name> [--force]
+#                               switch to a rig; --force skips the check of what
+#                               the rig asks for (see rigger check)
 #   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
 #   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
@@ -235,7 +237,14 @@ active_name() {
 }
 
 cmd_switch() {
-    local name="${1:-}"
+    local name="" force=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --force) force=1 ;;
+            -*)      usage ;;
+            *)       [[ -z "$name" ]] || usage; name="$arg" ;;
+        esac
+    done
     [[ -n "$name" ]] || usage
     rigs_path "$name" >/dev/null || {
         echo "rigger: no rig named \"$name\" — see rigger doctor" >&2
@@ -244,6 +253,34 @@ cmd_switch() {
 
     local old
     old="$(active_name || true)"
+
+    # What the rig says it needs (rigger check), before anything else and before
+    # anything moves. health_scan always succeeds: a broken requires file or a
+    # failing check comes back as a warning, so only a need the rig itself marked
+    # with "!" can stop the switch. --force skips this stage and prints nothing.
+    if (( ! force )); then
+        local needs line total=0 fatal=0 needlines=()
+        needs="$(health_scan "$name" || true)"
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ -n "$line" ]] || continue
+            total=$((total + 1))
+            [[ "$line" == 1$'\t'* ]] && fatal=$((fatal + 1))
+            health_unpack "$line"
+            needlines+=("need $(health_text "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL")")
+        done <<< "$needs"
+        if (( fatal )); then
+            echo "stage health fail"
+            printf '%s\n' "${needlines[@]}"
+            echo "rigger: nothing was changed" >&2
+            echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+            exit 1
+        elif (( total )); then
+            echo "stage health warn"
+            printf '%s\n' "${needlines[@]}"
+        else
+            echo "stage health ok"
+        fi
+    fi
 
     # Everything the new rig will take has to be free BEFORE anything moves: a
     # switch that stops halfway leaves a desktop assembled from two rigs.

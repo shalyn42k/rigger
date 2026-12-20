@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `rigger switch` end to end in a sandbox: every step prints its stage line, the
 # last line is always `active: <rig>` (the overlay ends its transition on it), and
-# a failed preflight or reload leaves the session on the rig it was on.
+# a failed health check, preflight or reload leaves the session on the rig it was on.
 #
 # This runs on a real laptop inside a live session, so the sandbox comes first and
 # a guard checks that every program that could reach the session is a stub that
@@ -78,6 +78,7 @@ echo "1. switch alpha from nothing"
 run alpha
 [ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
 printf '%s\n' "$OUT" | grep -qx 'stage links ok' && ok "stage links ok" || bad "no 'stage links ok': $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage health ok' && ok "stage health ok (the rig declares nothing)" || bad "no 'stage health ok': $OUT"
 [ "$(last)" = "active: alpha" ] && ok "the last line is 'active: alpha'" || bad "last line: $(last)"
 [ "$(head -1 "$state" 2>/dev/null)" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state" 2>/dev/null)"
 points_into "$cfg/kitty" "$alpha" && ok "kitty links into alpha" || bad "kitty not linked into alpha"
@@ -103,6 +104,78 @@ printf '%s\n' "$OUT" | grep -qx 'stage preflight fail' && ok "stage preflight fa
 [ "$(cat "$XDG_STATE_HOME/rigger/links")" = "$manifest_before" ] && ok "manifest unchanged" || bad "manifest changed"
 [ "$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)" = "$listing_before" ] && ok "nothing on disk moved" || bad "the listing changed"
 rm -rf "$cfg/foot" "$cfg/foot.pre-rig"
+
+# ── 3b. what a rig says it needs ───────────────────────────────────────────
+# Rigs for this section: sick (a fatal need), soft (a warning), bad (a malformed
+# "!" line), slow (a check past its timeout), good (all there). alpha and beta
+# declare nothing.
+echo "3b. the health stage"
+for r in sick soft bad slow good; do
+    mkdir -p "$TMP/rigs/$r/hypr"
+    : > "$TMP/rigs/$r/hypr/hyprland.lua"
+    printf '%s = %s/rigs/%s\n' "$r" "$TMP" "$r" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+done
+printf '!bin no-such-tool-for-rigger-test | install it | nothing starts\nbin no-such-other-tool\n' > "$TMP/rigs/sick/requires"
+printf 'bin no-such-tool-for-rigger-test | install it | icons are boxes\n' > "$TMP/rigs/soft/requires"
+printf '!bogus line here\n!bin\n' > "$TMP/rigs/bad/requires"
+printf '#!/bin/sh\nsleep 10\n' > "$TMP/rigs/slow/check"; chmod +x "$TMP/rigs/slow/check"
+printf 'bin sh\n' > "$TMP/rigs/good/requires"
+export RIGGER_CHECK_TIMEOUT=1
+
+run beta
+manifest_before="$(cat "$XDG_STATE_HOME/rigger/links")"
+active_before="$(cat "$state")"
+listing_before="$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)"
+run sick
+[ "$RC" -eq 1 ] && ok "a fatal need: exit 1" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage health fail' && ok "stage health fail" || bad "no 'stage health fail': $OUT"
+printf '%s\n' "$OUT" | grep -qF 'need command "no-such-tool-for-rigger-test" is not on PATH — nothing starts (fix: install it)' && ok "the fatal need is printed" || bad "need line missing: $OUT"
+printf '%s\n' "$OUT" | grep -qF 'need command "no-such-other-tool" is not on PATH' && ok "the warning need is printed too" || bad "second need missing: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'rigger: nothing was changed' && ok "says nothing was changed" || bad "no 'nothing was changed': $OUT"
+printf '%s\n' "$OUT" | grep -q '^stage preflight' && bad "preflight ran after a failed health stage" || ok "preflight did not run"
+[ "$(last)" = "active: beta" ] && ok "the last line names the rig the session is still on" || bad "last line: $(last)"
+[ "$(cat "$state")" = "$active_before" ] && ok "state unchanged" || bad "state changed"
+[ "$(cat "$XDG_STATE_HOME/rigger/links")" = "$manifest_before" ] && ok "manifest unchanged" || bad "manifest changed"
+[ "$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)" = "$listing_before" ] && ok "nothing on disk moved" || bad "the listing changed"
+
+run soft
+[ "$RC" -eq 0 ] && ok "warnings only: the switch completes" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage health warn' && ok "stage health warn" || bad "no 'stage health warn': $OUT"
+printf '%s\n' "$OUT" | grep -qF 'need command "no-such-tool-for-rigger-test" is not on PATH — icons are boxes (fix: install it)' && ok "the need is printed" || bad "need line missing: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage links ok' && ok "links stage ran" || bad "no links stage: $OUT"
+[ "$(last)" = "active: soft" ] && ok "the last line is 'active: soft'" || bad "last line: $(last)"
+
+run good
+printf '%s\n' "$OUT" | grep -qx 'stage health ok' && ok "a healthy rig: stage health ok" || bad "no 'stage health ok': $OUT"
+[ "$(last)" = "active: good" ] && ok "the last line is 'active: good'" || bad "last line: $(last)"
+run alpha
+printf '%s\n' "$OUT" | grep -qx 'stage health ok' && ok "a rig that declares nothing: stage health ok" || bad "no 'stage health ok': $OUT"
+printf '%s\n' "$OUT" | grep -q '^need ' && bad "need lines for a rig that declares nothing" || ok "no need lines"
+
+run bad
+[ "$RC" -eq 0 ] && ok "a malformed ! line does not block" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage health warn' && ok "it is a warning" || bad "no 'stage health warn': $OUT"
+[ "$(last)" = "active: bad" ] && ok "the last line is 'active: bad'" || bad "last line: $(last)"
+
+started="$(date +%s)"
+run slow
+took=$(( $(date +%s) - started ))
+[ "$RC" -eq 0 ] && ok "a check past its timeout does not block" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'stage health warn' && ok "a timeout is a warning" || bad "no 'stage health warn': $OUT"
+[ "$took" -lt 8 ] && ok "the switch did not wait for the sleep" || bad "took ${took}s"
+[ "$(last)" = "active: slow" ] && ok "the last line is 'active: slow'" || bad "last line: $(last)"
+
+run beta
+RC=0; OUT="$("$REPO/bin/rigger" switch --force sick 2>&1)" || RC=$?
+[ "$RC" -eq 0 ] && ok "--force before the name switches despite a fatal need" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -q '^stage health' && bad "--force printed a health stage" || ok "--force skips the stage"
+[ "$(last)" = "active: sick" ] && ok "the last line is 'active: sick'" || bad "last line: $(last)"
+run beta
+RC=0; OUT="$("$REPO/bin/rigger" switch sick --force 2>&1)" || RC=$?
+[ "$RC" -eq 0 ] && ok "--force after the name switches despite a fatal need" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -q '^stage health' && bad "--force printed a health stage" || ok "--force skips the stage"
+[ "$(head -1 "$state")" = sick ] && ok "state says sick" || bad "state: $(cat "$state")"
+unset RIGGER_CHECK_TIMEOUT
 
 # ── 4. reload failure ──────────────────────────────────────────────────────
 echo "4. reload failure"

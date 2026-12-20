@@ -52,6 +52,9 @@ always `active: <name>`. The overlay ends its transition on that line and on
 nothing else, so it is printed on failure too, naming the rig the session is
 still on.
 
+0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
+   marked `!` stops the switch here, before anything has changed; the rest are
+   printed as `need` lines and the switch goes on. `--force` skips the stage.
 1. **preflight** — everything the new rig will take in `~/.config` must be
    free. If not, stop: nothing has changed yet.
 2. **links** — remove the old rig's symlinks by the manifest, make the new

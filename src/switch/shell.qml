@@ -26,8 +26,17 @@ ShellRoot {
     // uses (runtime dir, log path, rigger path, rig name) arrives as a positional
     // argument, so nothing that came from a rig is ever parsed by the shell.
     // switch-launch-script: begin (tests/switch_launch_test.sh reads this line)
-    readonly property string switchLaunchScript: 'rm -f "$1"/rigswitch-*.log; : > "$2"; exec "$3" switch "$4" > "$2" 2>&1'
+    readonly property string switchLaunchScript: 'rm -f "$1"/rigswitch-*.log; : > "$2"; exec "$3" switch "$4" ${5:+"$5"} > "$2" 2>&1'
     // switch-launch-script: end
+
+    // `rigger check <name> --json` for the question asked before a switch. Same
+    // rule: a constant script, the rigger path and the rig name as arguments. It
+    // prints the exit code on the first line and the JSON after it.
+    readonly property string checkScript: 'out=$(timeout 20 "$1" check "$2" --json 2>/dev/null); printf "%s\\n%s\\n" "$?" "$out"'
+    property bool checking: false
+    property bool asking: false           // the picker is showing what a rig is missing
+    property int askCode: 0               // 1: warnings, Enter may go on; 2: fatal
+    property var askNeeds: []
 
     property string phase: "picker"       // "picker" | "transition"
     property string target: ""
@@ -35,7 +44,9 @@ ShellRoot {
     property bool targetRelogin: false
     property int direction: 1             // +1/-1 — by target's position relative to fromName in Rigs.list
 
-    // The contract with the stages of `rigger switch` (`stage <name> ok|fail`).
+    // The contract with the stages of `rigger switch` (`stage <name> ok|warn|fail`;
+    // `warn` counts as ok). The `health` stage before preflight is not drawn: the
+    // overlay asks `rigger check` itself before it starts a switch.
     //
     // preflight comes first and can refuse the whole switch: if a place the new rig
     // needs is occupied, nothing is changed at all. The layer stages only do
@@ -73,9 +84,69 @@ ShellRoot {
         return i2 > i1 ? 1 : -1;
     }
 
+    // What one missing thing looks like on screen: what is missing, what breaks,
+    // how to fix it. All of it comes from a rig and is shown as plain text.
+    function needText(n) {
+        const head = n.kind === "libs" ? "libs " + n.value + ": " + n.detail : n.detail;
+        return (n.fatal ? "! " : "  ") + head
+            + (n.effect ? "\n    " + n.effect : "")
+            + (n.how ? "\n    fix: " + n.how : "");
+    }
+
+    // Ask `rigger check` first. Anything unexpected from the check itself (no
+    // output, not JSON, a crash) means: switch as before. The switch has its own
+    // health stage, so a broken check never blocks anything and never lets a
+    // fatal need through either.
     function select(name) {
+        if (phase !== "picker" || asking || checking)
+            return;
+        root.target = name;
+        checking = true;
+        checkProc.command = ["sh", "-c", root.checkScript, "sh",
+                             Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger", name];
+        checkProc.running = true;
+        checkCeiling.restart();
+    }
+
+    function checkDone(text) {
+        if (!checking)
+            return;
+        checking = false;
+        const nl = text.indexOf("\n");
+        const code = nl < 0 ? -1 : parseInt(text.slice(0, nl));
+        let needs = [];
+        if (code === 1 || code === 2) {
+            try {
+                needs = JSON.parse(text.slice(nl + 1));
+            } catch (e) {
+                needs = [];
+            }
+        }
+        // A clean check (exit 0) was just done here; running it again in the
+        // switch would only add its time (~0.3 s for a rig with a check script)
+        // to a desktop with no bar. Anything else: let the switch check itself.
+        if (code === 0) {
+            root.startSwitch(root.target, true);
+            return;
+        }
+        if (!Array.isArray(needs) || needs.length === 0) {
+            root.startSwitch(root.target, false);
+            return;
+        }
+        root.askCode = code;
+        root.askNeeds = needs;
+        root.asking = true;
+    }
+
+    function cancelAsk() {
+        root.asking = false;
+        root.askNeeds = [];
+    }
+
+    function startSwitch(name, force) {
         if (phase !== "picker")
             return;
+        root.asking = false;
         const rig = Rigs.list.find(r => r.name === name);
         root.fromName = Rigs.active;
         root.target = name;
@@ -112,7 +183,7 @@ ShellRoot {
         // switch writes into it (and before our tail -F even gets a chance to start).
         // The values are positional ($1..$4), not pasted into the script: a rig name
         // with a quote or $(...) in it must not be parsed by the shell.
-        Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name]);
+        Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name, force ? "--force" : ""]);
 
         // -F (not -f): if our tail does start before the shell above manages to
         // create the file, -F waits and reopens instead of failing with an error.
@@ -136,16 +207,17 @@ ShellRoot {
 
     function handleLogLine(line) {
         const trimmed = line.trim();
-        const m = /^stage (\S+) (ok|fail)$/.exec(trimmed);
+        const m = /^stage (\S+) (ok|warn|fail)$/.exec(trimmed);
         if (m) {
             const key = m[1], status = m[2];
             if (key in root.stageState) {
                 const next = Object.assign({}, root.stageState);
                 next[key] = status;
                 root.stageState = next;
-                if (status === "fail")
-                    root.anyFailed = true;
             }
+            // A stage the overlay doesn't draw (health) can still fail the switch.
+            if (status === "fail")
+                root.anyFailed = true;
             return;
         }
         // Completion is detected by content, not by the process exiting (we don't
@@ -175,6 +247,18 @@ ShellRoot {
         layersPoll.start();
         settleCeiling.start();
     }
+
+    Process {
+        id: checkProc
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: root.checkDone(this.text)
+        }
+    }
+
+    // The check has its own 20 s limit; this only keeps the picker from waiting
+    // for a process that never started.
+    Timer { id: checkCeiling; interval: 25000; onTriggered: root.checkDone("") }
 
     Process {
         id: tailProc
@@ -350,17 +434,24 @@ ShellRoot {
                 opacity: root.quitting ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: 300 } }
                 focus: true
-                Keys.onEscapePressed: root.requestDismiss()
-                Keys.onUpPressed: if (root.phase === "picker") root.currentIndex = Math.max(0, root.currentIndex - 1)
-                Keys.onDownPressed: if (root.phase === "picker") root.currentIndex = Math.min(Rigs.list.length - 1, root.currentIndex + 1)
-                Keys.onReturnPressed: if (root.phase === "picker" && Rigs.list.length) root.select(Rigs.list[root.currentIndex].name)
+                Keys.onEscapePressed: root.asking ? root.cancelAsk() : root.requestDismiss()
+                Keys.onUpPressed: if (root.phase === "picker" && !root.asking) root.currentIndex = Math.max(0, root.currentIndex - 1)
+                Keys.onDownPressed: if (root.phase === "picker" && !root.asking) root.currentIndex = Math.min(Rigs.list.length - 1, root.currentIndex + 1)
+                Keys.onReturnPressed: {
+                    if (root.asking) {
+                        if (root.askCode === 1)
+                            root.startSwitch(root.target, true);
+                    } else if (root.phase === "picker" && Rigs.list.length) {
+                        root.select(Rigs.list[root.currentIndex].name);
+                    }
+                }
 
                 // ── Phase 1: the framed-panel picker ──
                 Rectangle {
                     id: panel
                     anchors.centerIn: parent
                     visible: opacity > 0
-                    opacity: root.phase === "picker" ? 1 : 0
+                    opacity: root.phase === "picker" && !root.asking ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
                     width: pickerCol.width + 40
                     height: pickerCol.height + 40
@@ -408,6 +499,53 @@ ShellRoot {
                                     NumberAnimation { target: tr; property: "y"; to: 0; duration: Tokens.durDecel; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.decelCurve }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // ── The question: this rig is missing something ──
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: root.asking
+                    width: 560
+                    height: askCol.height + 40
+                    radius: Tokens.radPanel
+                    color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
+                                   Qt.color(Tokens.c.surfaceContainerLow).g,
+                                   Qt.color(Tokens.c.surfaceContainerLow).b, 0.85)
+                    border.width: 1.5
+                    border.color: Tokens.c.outline
+
+                    Column {
+                        id: askCol
+                        anchors.centerIn: parent
+                        width: parent.width - 40
+                        spacing: 9
+
+                        Text {
+                            text: root.target + " is missing something"
+                            color: Tokens.c.primary
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                        }
+                        Repeater {
+                            model: root.asking ? root.askNeeds : []
+                            Text {
+                                required property var modelData
+                                width: askCol.width
+                                text: root.needText(modelData)
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: Tokens.c.onSurface
+                                font.pixelSize: 12
+                            }
+                        }
+                        Text {
+                            text: root.askCode === 1 ? "Enter: switch anyway · Esc: stay" : "Esc: stay"
+                            color: Tokens.c.onSurface
+                            opacity: 0.7
+                            font.pixelSize: 11
+                            topPadding: 6
                         }
                     }
                 }

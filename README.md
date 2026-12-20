@@ -98,10 +98,18 @@ Health button show the same needs. Rigger never installs anything and never
 runs the "how to get it" text. A rig's `check` is code from the rig, like the
 rest of it.
 
+`rigger switch` runs the same check first. A missing thing the rig marked with
+`!` stops the switch before anything is changed; anything else is printed as a
+warning and the switch goes on. The switcher asks you before it switches to a
+rig with something missing: Enter switches anyway (only when nothing fatal is
+missing), Esc stays. `rigger switch <name> --force` skips the check, for example
+to get back to a rig whose check is wrong.
+
 ## Commands
 
 ```
 rigger switch <name>    switch to a rig
+rigger switch <name> --force   switch without checking what the rig asks for
 rigger status           show the active rig
 rigger rigs add <path>  add a rig
 rigger doctor           check what's wrong, if anything
