@@ -48,6 +48,14 @@ class HealthDialog(Adw.Dialog):
             g.add(_row("hands over", "  ".join(rig.get("links") or []) or "nothing besides its config"))
             for w in rig.get("warnings") or []:
                 g.add(_row("warning", w))
+            for n in rig.get("needs") or []:
+                # What is missing, then what breaks and how to get it.
+                title = "needs (blocks a switch)" if n.get("fatal") else "needs"
+                parts = [n.get("effect"), "fix: " + n["how"] if n.get("how") else ""]
+                head = n.get("detail", "")
+                if n.get("kind") == "libs":
+                    head = "libs {}: {}".format(n.get("value", ""), head)
+                g.add(_row(title, "\n".join([head] + [p for p in parts if p])))
             page.add(g)
 
         if report and report.get("stray"):

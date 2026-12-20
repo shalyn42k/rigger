@@ -8,6 +8,8 @@
 #   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
+#   rigger check <rig> [--json] what a rig asks for (its requires and check) that is
+#                               missing; exit 0 nothing, 1 warnings, 2 something fatal
 #   rigger rigs <cmd>           the registry: add, rename, exclude, include, list,
 #                               logo, wallpaper
 #
@@ -25,12 +27,13 @@ source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/daemons.sh"
 source "$RIGGER/lib/rigart.sh"
+source "$RIGGER/lib/health.sh"
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 1
 }
 
@@ -491,7 +494,7 @@ cmd_status() {
 #
 # Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
 doctor__gather() {
-    local name path hypr problems link stray
+    local name path hypr problems link stray need
 
     printf 'config\t%s\n' "$(rigs_config)"
 
@@ -535,6 +538,15 @@ doctor__gather() {
             [[ -n "$sub" ]] || continue
             printf 'rigwarn\t%s\t%s\n' "$name" "submodule $sub is not checked out — the rig is incomplete; run: git -C $path submodule update --init --recursive"
         done < <(rig_empty_submodules "$path")
+        # What the rig says it needs and the machine lacks. Text first (what the
+        # terminal shows), then the parts, which the JSON keeps apart.
+        while IFS= read -r need; do
+            [[ -n "$need" ]] || continue
+            health_unpack "$need"
+            printf 'rigneed\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$N_FATAL" \
+                "$(health_text "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL")" \
+                "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL"
+        done < <(health_scan "$name")
     done < <(rigs_names)
 
     (( found )) || printf 'norigs\t%s\n' "$(rigs_config)"
@@ -604,6 +616,14 @@ doctor__text() {
             # with `tr '\n' ' '`, which left one, and the golden file has it.
             riglink) b="${rest#*$'\t'}"; links+="$b " ;;
             rigwarn) b="${rest#*$'\t'}"; printf '%-16s   %s\n' "" "$b" ;;
+            # name, fatal, text; the parts after the text are for the JSON.
+            rigneed) tail="${rest#*$'\t'}"; a="${tail%%$'\t'*}"; b="${tail#*$'\t'}"
+                     b="${b%%$'\t'*}"
+                     if [[ "$a" == 1 ]]; then
+                         printf '%-16s   needs (blocks a switch): %s\n' "" "$b"
+                     else
+                         printf '%-16s   needs: %s\n' "" "$b"
+                     fi ;;
             hypr)    echo
                      if [[ "$rest" == ours ]]; then
                          echo "~/.config/hypr: rigger's entry point is in place"
@@ -636,6 +656,7 @@ doctor__json() {
         local home = os.getenv("RIGGER_ROOT") .. "/"
         package.path = home .. "lib/?.lua;" .. package.path
         local json = require("json")
+        local health = require("health")
 
         local out = { problems = {}, rigs = {}, stray = {} }
         local by_name = {}
@@ -666,7 +687,7 @@ doctor__json() {
             elseif kind == "rig" then
                 local name, tail = split1(rest)
                 local path, hypr = split1(tail)
-                local rig = { name = name, path = path, hypr = hypr, links = {}, warnings = {} }
+                local rig = { name = name, path = path, hypr = hypr, links = {}, warnings = {}, needs = {} }
                 by_name[name] = rig
                 out.rigs[#out.rigs + 1] = rig
             elseif kind == "riglink" then
@@ -677,6 +698,12 @@ doctor__json() {
                 local name, text = split1(rest)
                 local rig = by_name[name]
                 if rig then rig.warnings[#rig.warnings + 1] = text end
+            elseif kind == "rigneed" then
+                -- name, fatal, text, then the six parts; the text is only for
+                -- the terminal, so it is skipped here.
+                local f = health.fields(rest)
+                local rig = by_name[f[1]]
+                if rig then rig.needs[#rig.needs + 1] = health.need({ f[2], f[4], f[5], f[6], f[7], f[8] }, 1) end
             elseif kind == "hypr" then
                 out.hyprIsOurs = (rest == "ours")
             elseif kind == "stray" then
@@ -712,6 +739,8 @@ cmd_doctor() {
     # so `doctor` and `doctor --json` can never disagree about it.
     grep -q $'^problem\t' <<< "$facts" && rc=1
     grep -q $'^norigs\t'  <<< "$facts" && rc=1
+    # A fatal need: the rig cannot start on this machine.
+    grep -q $'^rigneed\t[^\t]*\t1\t' <<< "$facts" && rc=1
     grep -qx $'hypr\ttheirs' <<< "$facts" && rc=1
 
     if (( json )); then
@@ -720,6 +749,72 @@ cmd_doctor() {
         doctor__text <<< "$facts"
     fi
     return $rc
+}
+
+# ── check ──────────────────────────────────────────────────────────────────
+
+# What a rig asks for that this machine doesn't have. Reads and runs the rig's
+# own `requires` and `check`; installs nothing and never runs the "fix" text.
+# Exit 0: nothing missing. 1: warnings only. 2: something the rig can't start
+# without.
+cmd_check() {
+    local name="" json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            -*)     usage ;;
+            *)      [[ -z "$name" ]] || usage; name="$arg" ;;
+        esac
+    done
+    [[ -n "$name" ]] || usage
+    rigs_path "$name" >/dev/null || {
+        echo "rigger: no rig named \"$name\" — see rigger doctor" >&2
+        exit 1
+    }
+
+    local needs total=0 fatal=0 line
+    needs="$(health_scan "$name")"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        total=$((total + 1))
+        [[ "$line" == 1$'\t'* ]] && fatal=$((fatal + 1))
+    done <<< "$needs"
+
+    if (( json )); then
+        env RIGGER_ROOT="$RIGGER" lua -e '
+            package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
+            local json, health = require("json"), require("health")
+            local out = {}
+            for line in io.lines() do
+                if line ~= "" then out[#out + 1] = health.need(health.fields(line), 1) end
+            end
+            print(json.encode(out))
+        ' <<< "$needs"
+    elif (( total == 0 )); then
+        if health_declares "$name"; then
+            echo "$name: everything it asks for is here"
+        else
+            echo "$name: declares nothing to check"
+        fi
+    else
+        if (( fatal )); then
+            printf '%s: %d missing, %d of them blocks the switch\n' "$name" "$total" "$fatal"
+        else
+            printf '%s: %d missing\n' "$name" "$total"
+        fi
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            health_unpack "$line"
+            if [[ "$N_FATAL" == 1 ]]; then printf '  ! '; else printf '    '; fi
+            printf '%s\n' "$(health_headline "$N_KIND" "$N_VALUE" "$N_DETAIL")"
+            [[ -z "$N_EFFECT" ]] || printf '      %s\n' "$N_EFFECT"
+            [[ -z "$N_HOW" ]] || printf '      fix: %s\n' "$N_HOW"
+        done <<< "$needs"
+    fi
+
+    (( fatal )) && return 2
+    (( total )) && return 1
+    return 0
 }
 
 # ── install and uninstall ──────────────────────────────────────────────────
@@ -808,6 +903,7 @@ case "${1:-}" in
     settings)  cmd_settings ;;
     status)    cmd_status ;;
     doctor)    shift; cmd_doctor "$@" ;;
+    check)     shift; cmd_check "$@" ;;
     rigs)      shift; cmd_rigs "$@" ;;
     login)     cmd_login ;;
     daemons)   cmd_daemons ;;

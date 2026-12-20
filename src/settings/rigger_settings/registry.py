@@ -36,7 +36,7 @@ def has_problems(report):
         return True
     if "norigs" in report or report.get("lastError"):
         return True
-    return any(rig.get("warnings") for rig in report.get("rigs") or [])
+    return any(rig.get("warnings") or rig.get("needs") for rig in report.get("rigs") or [])
 
 
 # ── a rig's logo and wallpaper ────────────────────────────────────────────

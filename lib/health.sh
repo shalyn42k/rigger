@@ -1,0 +1,229 @@
+# Rig health: what a rig says it needs, and what of that is missing.
+#
+# A rig may carry two files, looked up with rig_file (rigger's side first, then
+# the rig's own folder):
+#
+#   requires  one line per need:  [!]<kind> <value> [| how to get it] [| what breaks]
+#             kinds: bin, font, file, libs. A leading "!" marks a need the rig
+#             cannot start without. "#" starts a comment.
+#   check     an optional executable for what a list cannot say. It gets the
+#             rig's path as $1 and prints "need <text> [| how] [| effect]" or
+#             "!need ..." for each thing that is wrong.
+#
+# Everything in both files comes from a rig, so it is untrusted: values are only
+# ever quoted, never eval'd, and printed with printf '%s'.
+#
+# Needs rig_file() and rigs_path(); bin/rigger defines the first and lib/rigs.sh
+# the second, and this file is sourced after both.
+
+# How long a rig's `check` may run. RIGGER_CHECK_TIMEOUT exists only so the
+# tests need not sleep for five seconds; nothing else should set it.
+health__timeout() { echo "${RIGGER_CHECK_TIMEOUT:-5}"; }
+
+# One missing thing, as one tab-separated line:
+#   fatal(0|1) kind value how effect detail
+# A tab or newline inside a field would break the record, so they become spaces.
+health__emit() {
+    local f=() v
+    for v in "$@"; do
+        v="${v//$'\t'/ }"; v="${v//$'\n'/ }"; v="${v//$'\r'/ }"
+        f+=("$v")
+    done
+    local IFS=$'\t'
+    printf '%s\n' "${f[*]}"
+}
+
+# Trim leading and trailing blanks into the variable named by $2.
+health__trim() {
+    local s="$1"
+    s="${s#"${s%%[![:space:]]*}"}"
+    s="${s%"${s##*[![:space:]]}"}"
+    printf -v "$2" '%s' "$s"
+}
+
+# Split "<value> | <how> | <effect>" into H_VALUE, H_HOW, H_EFFECT.
+# Fails when there are more than three fields or the value is empty.
+health__split() {
+    local parts=() p
+    IFS='|' read -r -a parts <<< "$1"
+    (( ${#parts[@]} <= 3 )) || return 1
+    health__trim "${parts[0]:-}" H_VALUE
+    health__trim "${parts[1]:-}" H_HOW
+    health__trim "${parts[2]:-}" H_EFFECT
+    [[ -n "$H_VALUE" ]]
+}
+
+# "~/x" is $HOME/x, by hand. The value is never given to a shell to expand.
+health__path() {
+    local p="$1"
+    [[ "$p" == "~/"* ]] && p="$HOME/${p#"~/"}"
+    printf '%s' "$p"
+}
+
+# Is this font family known to fontconfig? Exact family name, any letter case.
+#
+# Not `grep -q`: it stops at the first match, and under bin/rigger's pipefail
+# the SIGPIPE that kills fc-list then fails the whole pipeline. With a real
+# font list (hundreds of lines) every installed font read as missing.
+health__have_font() {
+    command -v fc-list >/dev/null 2>&1 || return 1
+    fc-list : family 2>/dev/null | tr ',' '\n' \
+        | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -Fxi -e "$1" >/dev/null
+}
+
+# The libraries `ldd` cannot find for every *.so under a folder (three levels
+# deep at most). One "<file> needs <library>" per line.
+health__missing_libs() {
+    local dir="$1" f out lib
+    while IFS= read -r -d '' f; do
+        out="$(ldd "$f" 2>&1 || true)"
+        while IFS= read -r lib; do
+            [[ "$lib" == *"not found"* ]] || continue
+            health__trim "${lib%%=>*}" lib
+            printf '%s needs %s\n' "${f##*/}" "$lib"
+        done <<< "$out"
+    done < <(find -L "$dir" -maxdepth 3 -name '*.so' -print0 2>/dev/null | sort -z)
+}
+
+# One `requires` line that parsed: is the thing there? Prints a need if not.
+# $1 line number, $2 fatal, $3 kind, then H_VALUE/H_HOW/H_EFFECT.
+health__test_one() {
+    local lineno="$1" fatal="$2" kind="$3" v="$H_VALUE" detail p
+    case "$kind" in
+        bin)
+            if [[ "$v" == */* || "$v" == *[[:space:]]* ]]; then
+                health__emit 0 requires "requires:$lineno" "" "" \
+                    "requires:$lineno: bin \"$v\" must be a plain command name (no / or spaces)"
+            elif ! type -P -- "$v" >/dev/null 2>&1; then
+                health__emit "$fatal" bin "$v" "$H_HOW" "$H_EFFECT" "command \"$v\" is not on PATH"
+            fi ;;
+        font)
+            health__have_font "$v" \
+                || health__emit "$fatal" font "$v" "$H_HOW" "$H_EFFECT" "font \"$v\" is not installed" ;;
+        file|libs)
+            p="$(health__path "$v")"
+            if [[ "$p" != /* ]]; then
+                health__emit 0 requires "requires:$lineno" "" "" \
+                    "requires:$lineno: $kind \"$v\" must start with / or ~/"
+            elif [[ "$kind" == file ]]; then
+                [[ -e "$p" ]] \
+                    || health__emit "$fatal" file "$v" "$H_HOW" "$H_EFFECT" "file $v does not exist"
+            elif [[ ! -d "$p" ]]; then
+                health__emit "$fatal" libs "$v" "$H_HOW" "$H_EFFECT" "folder $v does not exist"
+            else
+                detail="$(health__missing_libs "$p" | paste -sd ';' - | sed 's/;/; /g')"
+                [[ -z "$detail" ]] || health__emit "$fatal" libs "$v" "$H_HOW" "$H_EFFECT" "$detail"
+            fi ;;
+    esac
+}
+
+health__read_requires() {
+    local file="$1" line lineno=0 fatal kind rest
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        lineno=$((lineno + 1))
+        line="${line%$'\r'}"
+        health__trim "$line" line
+        [[ -z "$line" || "$line" == "#"* ]] && continue
+        fatal=0
+        if [[ "$line" == "!"* ]]; then fatal=1; line="${line#!}"; fi
+        kind="${line%%[[:space:]]*}"
+        health__trim "${line#"$kind"}" rest
+        case "$kind" in
+            bin|font|file|libs) ;;
+            *) health__emit 0 requires "requires:$lineno" "" "" \
+                   "requires:$lineno: unknown kind \"$kind\""
+               continue ;;
+        esac
+        if ! health__split "$rest"; then
+            health__emit 0 requires "requires:$lineno" "" "" \
+                "requires:$lineno: expected \"$kind <value> [| how] [| effect]\""
+            continue
+        fi
+        health__test_one "$lineno" "$fatal" "$kind"
+    done < "$file"
+}
+
+health__run_check() {
+    local name="$1" script path out rc=0 line fatal text found=0 secs
+    script="$(rig_file "$name" check)" || return 0
+    if [[ ! -x "$script" || -d "$script" ]]; then
+        health__emit 0 check check "" "" "check is not executable"
+        return 0
+    fi
+    path="$(rigs_path "$name")" || return 0
+    secs="$(health__timeout)"
+    # Into a file, not a pipe: if the script is killed on the timeout, a child
+    # it started (a sleep, say) would keep a pipe open and hold us here anyway.
+    out="$(mktemp)"
+    timeout "$secs" "$script" "$path" < /dev/null > "$out" 2>/dev/null || rc=$?
+    if (( rc == 124 )); then
+        health__emit 0 check check "" "" "check did not finish in $secs s"
+        rm -f "$out"
+        return 0
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        fatal=0
+        if [[ "$line" == "!need "* ]]; then fatal=1; text="${line#'!need '}"
+        elif [[ "$line" == "need "* ]]; then text="${line#'need '}"
+        else continue
+        fi
+        health__split "$text" || continue
+        found=1
+        health__emit "$fatal" check "$H_VALUE" "$H_HOW" "$H_EFFECT" "$H_VALUE"
+    done < "$out"
+    rm -f "$out"
+    if (( rc != 0 && ! found )); then
+        health__emit 0 check check "" "" "check failed (exit $rc)"
+    fi
+    return 0
+}
+
+# Everything missing for one rig, one line each:
+#   fatal<TAB>kind<TAB>value<TAB>how<TAB>effect<TAB>detail
+# Prints nothing when all is well. Always succeeds: a broken requires file or a
+# failing check is itself reported as a need, never as an error.
+# To tell "clean" from "declares nothing", ask health_declares.
+health_scan() {
+    local name="$1" file
+    if file="$(rig_file "$name" requires)" && [[ -f "$file" ]]; then
+        health__read_requires "$file"
+    fi
+    health__run_check "$name"
+    return 0
+}
+
+# Does the rig declare anything to check?
+health_declares() {
+    rig_file "$1" requires >/dev/null 2>&1 || rig_file "$1" check >/dev/null 2>&1
+}
+
+# The first line of a need, for a person: what is missing.
+# $1 kind, $2 value, $3 detail.
+health_headline() {
+    if [[ "$1" == libs ]]; then
+        printf 'libs %s: %s' "$2" "$3"
+    else
+        printf '%s' "$3"
+    fi
+}
+
+# Split one line of health_scan into N_FATAL N_KIND N_VALUE N_HOW N_EFFECT
+# N_DETAIL. By hand, because `read` would fold the empty fields away.
+health_unpack() {
+    local rest="$1" f
+    for f in N_FATAL N_KIND N_VALUE N_HOW N_EFFECT; do
+        printf -v "$f" '%s' "${rest%%$'\t'*}"
+        rest="${rest#*$'\t'}"
+    done
+    N_DETAIL="$rest"
+}
+
+# A need on one line, for doctor: what is missing, what breaks, how to fix it.
+# $1 kind, $2 value, $3 how, $4 effect, $5 detail.
+health_text() {
+    local t
+    t="$(health_headline "$1" "$2" "$5")"
+    [[ -z "$4" ]] || t+=" — $4"
+    [[ -z "$3" ]] || t+=" (fix: $3)"
+    printf '%s' "$t"
+}

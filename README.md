@@ -65,6 +65,39 @@ image until the new rig is ready, so you never watch it half-built.
 
 The window follows your GTK theme.
 
+## Telling rigger what a rig needs
+
+A rig can say what it needs, and rigger tells you what is missing. Put a file
+called `requires` in the rig's folder, or in
+`~/.config/rigger/rigs/<name>/` if the rig isn't yours (rigger's copy wins):
+
+```
+# <kind> <value> [| how to get it] [| what breaks without it]
+bin  matugen | sudo pacman -S matugen | colours don't follow the wallpaper
+font Material Symbols Rounded | sudo pacman -S ttf-material-symbols-variable | icons show as boxes
+file ~/.config/quickshell/shell/shell.qml
+!libs /usr/lib/qt6/qml/MyPlugin | rebuild the plugin | the shell doesn't start
+```
+
+- `bin` is a command on your `PATH` (a name only, no `/`), `font` a font family,
+  `file` a path (`~/` works), and `libs` a folder whose `*.so` files, up to
+  three levels down, must find all their libraries.
+- A `!` in front means the rig can't run without it. Anything else is a warning.
+- Lines starting with `#` are comments. A line rigger can't read is reported
+  with its line number, and never stops anything.
+
+For what a list can't say, add an executable file called `check` next to it.
+Rigger runs it with the rig's folder as its first argument and gives it five
+seconds. Each line it prints as `need <what> | <how> | <effect>` (or `!need ...`
+for a fatal one) is reported; other output is ignored.
+
+`rigger check <name>` prints what is missing. It exits 0 when nothing is,
+1 when there are only warnings, and 2 when something fatal is missing; add
+`--json` for a machine-readable list. `rigger doctor` and the settings window's
+Health button show the same needs. Rigger never installs anything and never
+runs the "how to get it" text. A rig's `check` is code from the rig, like the
+rest of it.
+
 ## Commands
 
 ```
@@ -72,6 +105,7 @@ rigger switch <name>    switch to a rig
 rigger status           show the active rig
 rigger rigs add <path>  add a rig
 rigger doctor           check what's wrong, if anything
+rigger check <name>     list what a rig asks for and this machine lacks
 rigger uninstall        undo everything
 ```
 

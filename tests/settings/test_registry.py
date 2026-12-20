@@ -24,7 +24,8 @@ class Health(unittest.TestCase):
               "rigs": [{"warnings": []}], "stray": ["x.lua"]}
         self.assertFalse(r.has_problems(ok))
         for change in ({"problems": ["p"]}, {"hyprIsOurs": False}, {"norigs": True},
-                       {"lastError": "boom"}, {"rigs": [{"warnings": ["w"]}]}):
+                       {"lastError": "boom"}, {"rigs": [{"warnings": ["w"]}]},
+                       {"rigs": [{"warnings": [], "needs": [{"kind": "bin"}]}]}):
             with self.subTest(change=change):
                 self.assertTrue(r.has_problems({**ok, **change}))
         self.assertTrue(r.has_problems(None))
