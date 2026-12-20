@@ -87,6 +87,10 @@ if [[ -x "$cmd" ]]; then
     else
         msg="$action in $rig failed: exit $rc"
     fi
+    # Notification bodies are Pango markup: a "<" or "&" from a rig's error
+    # line would garble or swallow the text. Escaped, it reads as written.
+    # The replacements are quoted: since bash 5.2 a bare "&" there means the match.
+    msg="${msg//&/"&amp;"}"; msg="${msg//</"&lt;"}"; msg="${msg//>/"&gt;"}"
     notify-send -u normal "rigger" "$msg"
     exit "$rc"
 fi

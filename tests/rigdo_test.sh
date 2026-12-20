@@ -81,6 +81,10 @@ run evil
 [ ! -e "$TMP/pwned" ] && ok "nothing was run" || bad "pwned was created"
 grep -qF '$(touch' "$TMP/notes.log" && grep -qF '`touch' "$TMP/notes.log" && ok "shown as written" || bad "notes: $(cat "$TMP/notes.log")"
 
+action markup "echo 'a <b>bold</b> & co' >&2; exit 1"
+run markup
+grep -qF 'a &lt;b&gt;bold&lt;/b&gt; &amp; co' "$TMP/notes.log" && ok "markup in the line is escaped" || bad "markup: $(cat "$TMP/notes.log")"
+
 echo "7. stdin and arguments reach the action"
 action echoer 'read -r l; echo "$l $1" > "'"$TMP"'/echo.out"'
 printf 'hello\n' | "$REPO/bin/rigdo" echoer world

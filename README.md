@@ -117,6 +117,11 @@ rigger check <name>     list what a rig asks for and this machine lacks
 rigger uninstall        undo everything
 ```
 
+When a contract key's action fails within two seconds (its shell isn't
+running, a program it needs is missing), rigger shows a notification with the
+action's last error line instead of doing nothing. `RIGDO_WATCH` sets that
+window in seconds; an action still running after it is left alone.
+
 ## License
 
 [MIT](LICENSE).
