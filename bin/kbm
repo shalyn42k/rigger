@@ -85,7 +85,7 @@ cmd_list() {
     local rig="${1:-}"
     [[ -n "$rig" ]] || rig="$(rigs_active)"
     "$RIGGER/bin/rigbinds-dump" "$rig" \
-        | lua -e '
+        | env RIGGER_ROOT="$RIGGER" lua -e '
             local home = os.getenv("RIGGER_ROOT") .. "/"
             package.path = home .. "lib/?.lua;" .. package.path
             -- No need to parse the JSON: print line by line in the same order.
