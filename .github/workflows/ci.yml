@@ -32,7 +32,8 @@ jobs:
           chmod +x /usr/local/bin/hyprctl /usr/local/bin/notify-send /usr/bin/qs
 
       - name: shellcheck (errors only)
-        run: su ci -c 'git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error'
+        run: |
+          su ci -c 'git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error'
 
       # tests/qml_lint.sh is left out: it needs Qt and quickshell, run it locally.
       - name: Tests
