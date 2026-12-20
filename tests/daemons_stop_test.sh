@@ -33,6 +33,9 @@ export PATH="$TMP/bin:$PATH"
 # shellcheck source=/dev/null
 source "$REPO/lib/rigs.sh"
 # shellcheck source=/dev/null
+# A prefix no live unit carries, so even if the stubs above were ever removed
+# this test could not name, and so stop, one of the session's rigger units.
+export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 source "$REPO/lib/daemons.sh"
 
 fail=0
