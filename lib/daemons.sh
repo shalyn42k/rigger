@@ -39,10 +39,20 @@ daemons_running() {
 # whole life of the command, so waiting for it would mean waiting for the shell to
 # exit. The environment is inherited — that's how the process gets WAYLAND_DISPLAY
 # and the instance signature.
+#
+# The stop is bounded. On a switch the old rig's scopes are stopped with
+# `systemctl stop`, which sends SIGTERM and waits for the scope to empty. One
+# rig's daemon took about 13 s to clean up after SIGTERM, and the whole switch
+# waited for it. TimeoutStopSec makes systemd SIGKILL whatever is left in the
+# cgroup after that many seconds: the old rig is still fully gone before the
+# new one starts, but a switch never waits longer than the bound. The variable
+# exists for the tests; anything that is not a positive integer means 4.
 daemons_start() {
-    local cmd="$1" unit
+    local cmd="$1" unit stop="${RIGGER_STOP_TIMEOUT:-4}"
+    [[ "$stop" =~ ^[1-9][0-9]*$ ]] || stop=4
     unit="$(daemons_unit "$cmd")"
-    systemd-run --user --scope --collect --quiet --unit="$unit" -- sh -c "$cmd" \
+    systemd-run --user --scope --collect --quiet --unit="$unit" \
+        --property=TimeoutStopSec="$stop" -- sh -c "$cmd" \
         >/dev/null 2>&1 &
     disown 2>/dev/null || true
 }
@@ -98,6 +108,8 @@ daemons_sync() {
 
     for unit in "${!is_running[@]}"; do
         [[ -n "${want_units[$unit]:-}" ]] && continue
+        # Bounded by TimeoutStopSec, set in daemons_start: a slow daemon is
+        # killed after a few seconds instead of holding the switch up.
         systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
     done
 

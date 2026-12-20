@@ -94,6 +94,10 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   replaced by a stand-in that carries every function its callers use; a broken
   rig still leaves the switcher and settings binds working. The user gets a
   notification, not a session without keys.
+- **A daemon's stop is bounded.** Each scope is started with
+  `TimeoutStopSec=4`, so a daemon that is slow to exit after SIGTERM is killed
+  by systemd after 4 s. The old rig is still completely gone before the new one
+  starts; a switch just never waits longer than that.
 - **Config files are written through a temp file**: write, parse the result,
   rename. A registry edit that would not parse is refused.
 - **Two registry parsers.** `lib/rigs.sh` and `lib/rigs.lua` both read
