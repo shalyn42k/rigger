@@ -17,6 +17,11 @@
 #
 # Internal, called by the entry point and the overlay:
 #   rigger login | rigger daemons | rigger scan
+#
+# State, in $XDG_STATE_HOME/rigger (default ~/.local/state/rigger): active, links,
+# autostart, env, last-error, and last-switch — where the last switch's time went,
+# one line per stage in milliseconds since it started (`<stage> ok|warn|fail|skip
+# <start> <end> <duration>`), plus the overlay's own lines. Overwritten each switch.
 set -euo pipefail
 
 # Find the repo root by walking up to the marker instead of hard-coding a path:
@@ -83,10 +88,13 @@ have_session() {
 # animates the rig assembling itself from real events rather than a timer.
 SWITCH_FAILED=0
 stage() {
-    local name="$1"; shift
+    local name="$1" t0; shift
+    sw_now; t0=$SW_NOW
     if "$@"; then
+        sw_span "$name" ok "$t0"
         echo "stage $name ok"
     else
+        sw_span "$name" fail "$t0"
         echo "stage $name fail"
         SWITCH_FAILED=1
     fi
@@ -117,7 +125,7 @@ apply_reload() {
 # line with it. The collection has to happen inside the compositor, because that's
 # where the rig's config was read.
 apply_daemons() {
-    local old="$1" new="$2" script
+    local old="$1" new="$2" script t0
     # A switch from a TTY or over ssh: the links have moved, and the next login
     # starts the new rig's daemons. Nothing failed — like the runtime chunks,
     # this stage simply has no session to act on.
@@ -130,9 +138,14 @@ apply_daemons() {
 
     # A rig may still carry a session.sh for what its autostart doesn't cover
     # (seeding a shell's colors on a first run, for example).
+    sw_now; t0=$SW_NOW
     if [[ -n "$old" ]] && script="$(rig_file "$old" session.sh)" && [[ -x "$script" ]]; then
         "$script" stop || true
+        sw_span session.stop ok "$t0"
+    else
+        sw_span session.stop skip "$t0"
     fi
+    sw_now; t0=$SW_NOW
     if script="$(rig_file "$new" session.sh)" && [[ -x "$script" ]]; then
         # Its stderr is kept for the log line and still forwarded as before.
         local errf rc=0 last
@@ -148,7 +161,10 @@ apply_daemons() {
             fi
         fi
         [[ "$errf" == /dev/null ]] || rm -f "$errf"
+        if (( rc == 0 )); then sw_span session.start ok "$t0"; else sw_span session.start fail "$t0"; fi
         (( rc == 0 )) || return 1
+    else
+        sw_span session.start skip "$t0"
     fi
     return 0
 }
@@ -265,14 +281,18 @@ cmd_switch() {
         exit 1
     }
 
-    local old
+    local old t0
     old="$(active_name || true)"
+    sw_begin "${old:-<none>}" "$name"
 
     # What the rig says it needs (rigger check), before anything else and before
     # anything moves. health_scan always succeeds: a broken requires file or a
     # failing check comes back as a warning, so only a need the rig itself marked
     # with "!" can stop the switch. --force skips this stage and prints nothing.
-    if (( ! force )); then
+    if (( force )); then
+        sw_now; sw_span health skip "$SW_NOW"
+    else
+        sw_now; t0=$SW_NOW
         local needs line total=0 fatal=0 needlines=()
         needs="$(health_scan "$name" || true)"
         while IFS= read -r line || [[ -n "$line" ]]; do
@@ -283,22 +303,27 @@ cmd_switch() {
             needlines+=("need $(health_text "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL")")
         done <<< "$needs"
         if (( fatal )); then
+            sw_span health fail "$t0"; sw_end "${old:-<none>}"
             echo "stage health fail"
             printf '%s\n' "${needlines[@]}"
             echo "rigger: nothing was changed" >&2
             echo "active: ${old:-<none>}"   # same reason as the preflight exit below
             exit 1
         elif (( total )); then
+            sw_span health warn "$t0"
             echo "stage health warn"
             printf '%s\n' "${needlines[@]}"
         else
+            sw_span health ok "$t0"
             echo "stage health ok"
         fi
     fi
 
     # Everything the new rig will take has to be free BEFORE anything moves: a
     # switch that stops halfway leaves a desktop assembled from two rigs.
+    sw_now; t0=$SW_NOW
     if ! links_preflight "$name"; then
+        sw_span preflight fail "$t0"; sw_end "${old:-<none>}"
         echo "stage preflight fail"
         echo "rigger: nothing was changed" >&2
         # The overlay ends its transition on `active:` and on nothing else. Without
@@ -311,11 +336,13 @@ cmd_switch() {
         echo "active: ${old:-<none>}"
         exit 1
     fi
+    sw_span preflight ok "$t0"
     echo "stage preflight ok"
 
     stage links links_and_state "$name"
     if (( SWITCH_FAILED )); then
         echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
+        sw_end "${old:-<none>}"
         echo "active: ${old:-<none>}"   # same reason as the preflight exit above
         exit 1
     fi
@@ -328,6 +355,7 @@ cmd_switch() {
     stage daemons    apply_daemons "$old" "$name"
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
+    sw_end "$name"
     echo "active: $name"
     return $SWITCH_FAILED
 }

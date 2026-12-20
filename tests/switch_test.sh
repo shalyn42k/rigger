@@ -215,6 +215,38 @@ OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
 printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 5' && ok "a silent failure still gets its line" || bad "silent: $OUT"
 [ "$(last)" = "active: gamma" ] && ok "and the last line is still 'active: gamma'" || bad "silent last line: $(last)"
 
+# ── 4c. the timing file ────────────────────────────────────────────────────
+echo "4c. last-switch"
+ls_file="$XDG_STATE_HOME/rigger/last-switch"
+"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
+OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch beta 2>&1)" || true
+[ -f "$ls_file" ] && ok "last-switch exists" || bad "no last-switch"
+head -n 1 "$ls_file" | grep -Eq '^switch alpha -> beta [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4}$' \
+    && ok "the header names old and new and the time" || bad "header: $(head -n 1 "$ls_file")"
+stages="$(awk '$1 ~ /^(health|preflight|links|settings|animations|rules|reload|theme|daemons|hooks)$/ {printf "%s ", $1}' "$ls_file")"
+[ "$stages" = "health preflight links settings animations rules reload theme daemons hooks " ] \
+    && ok "one line per stage, in order" || bad "stages: $stages"
+badlines="$(grep -vE '^(switch |active )' "$ls_file" | grep -vE '^[a-z.]+ (ok|warn|fail|skip) [0-9]+ [0-9]+ [0-9]+$' || true)"
+[ -z "$badlines" ] && ok "every stage line has five fields with integer ms" || bad "malformed: $badlines"
+for sub in daemons.stop daemons.start session.stop session.start; do
+    grep -q "^$sub " "$ls_file" && ok "$sub is timed" || bad "no $sub line"
+done
+tail -n 1 "$ls_file" | grep -Eq '^active beta [0-9]+$' && ok "active <name> <ms> is last" || bad "last: $(tail -n 1 "$ls_file")"
+printf '%s\n' "$OUT" | grep -q '^stage daemons ok$' && ! printf '%s\n' "$OUT" | grep -Eq '[0-9]{3,} ?ms|last-switch' \
+    && ok "stdout carries no timings" || bad "stdout: $OUT"
+"$REPO/bin/rigger" switch alpha --force >/dev/null 2>&1 || true
+grep -q '^health skip ' "$ls_file" && ok "--force: health skip" || bad "no health skip"
+
+# A state directory that cannot be written to: the switch must still finish.
+rm -f "$ls_file"
+chmod 555 "$XDG_STATE_HOME/rigger"
+RC=0
+OUT="$("$REPO/bin/rigger" switch beta 2>&1)" || RC=$?
+chmod 755 "$XDG_STATE_HOME/rigger"
+[ "$RC" -eq 0 ] && ok "unwritable state dir: exit 0" || bad "exit $RC with an unwritable state dir: $OUT"
+[ "$(last)" = "active: beta" ] && ok "unwritable state dir: last line is 'active: beta'" || bad "last: $(last)"
+[ ! -e "$ls_file" ] && ok "no file made" || bad "file appeared"
+
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"
 grep -q '^gsettings ' "$TMP/calls.log" && ok "gsettings (theme refresh) went to the stub" || bad "gsettings never called: $(cat "$TMP/calls.log")"

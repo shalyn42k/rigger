@@ -29,6 +29,20 @@ ShellRoot {
     readonly property string switchLaunchScript: 'rm -f "$1"/rigswitch-*.log; : > "$2"; exec "$3" switch "$4" ${5:+"$5"} > "$2" 2>&1'
     // switch-launch-script: end
 
+    // One line appended to the switch's timing file (see last-switch in bin/rigger).
+    // $1 is the state directory, $2 the whole line; both are arguments, and the
+    // line is built from numbers and sanitized names only. Failure is ignored: a
+    // measurement must never get in the way of a switch.
+    readonly property string timingScript: 'printf "%s\\n" "$2" >> "$1/last-switch" 2>/dev/null; exit 0'
+    property double switchT0: 0           // Date.now() at startSwitch, 0 outside a switch
+
+    function noteTiming(text) {
+        if (root.switchT0 === 0)
+            return;
+        const state = Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state");
+        Quickshell.execDetached(["sh", "-c", root.timingScript, "sh", state + "/rigger", text]);
+    }
+
     // `rigger check <name> --json` for the question asked before a switch. Same
     // rule: a constant script, the rigger path and the rig name as arguments. It
     // prints the exit code on the first line and the JSON after it.
@@ -158,6 +172,7 @@ ShellRoot {
         };
         root.anyFailed = false;
         root.switchDone = false;
+        root.switchT0 = Date.now();
         phase = "transition";
 
         // The switch runs COMPLETELY separately from us (execDetached, not
@@ -234,6 +249,7 @@ ShellRoot {
         if (root.switchDone)
             return;   // `active:` is guaranteed to be a single line, but better safe than sorry
         root.switchDone = true;
+        root.noteTiming("overlay active " + (Date.now() - root.switchT0));
         tailProc.running = false;   // this is our disposable tail, not the switch itself — stopping it breaks nothing
 
         // A failure is held on screen for a moment and then dismissed: there is no
@@ -293,7 +309,7 @@ ShellRoot {
                 // Two consecutive equal samples 250 ms apart is the ~500 ms of
                 // quiet the spec asks for.
                 if (root.layersStable >= 2)
-                    root.fadeOutAndQuit();
+                    root.fadeOutAndQuit("stable");
             }
         }
     }
@@ -314,7 +330,7 @@ ShellRoot {
     // The spec measures it from the `daemons` stage; this starts it at `active:`,
     // which is the line after every stage has reported. Later by a fraction of a
     // second, and it needs no second clock.
-    Timer { id: settleCeiling; interval: 5000; onTriggered: root.fadeOutAndQuit() }
+    Timer { id: settleCeiling; interval: 5000; onTriggered: root.fadeOutAndQuit("ceiling") }
 
     // A relogin cuts the hot switch off at the first stage — the session will go
     // away by itself, and this is a short backstop in case systemctl/hyprctl exit
@@ -325,22 +341,29 @@ ShellRoot {
     // hang forever" in case active:/relogin -> somehow never arrived (for example,
     // the tail couldn't open the file). It doesn't affect the switch at all — we no
     // longer hold it by the tail, so we're free to close at any moment.
-    Timer { id: watchdog; interval: 20000; onTriggered: root.requestDismiss() }
+    Timer { id: watchdog; interval: 20000; onTriggered: root.requestDismiss("watchdog") }
 
     // The switch is no longer our child (execDetached), so closing the overlay —
     // Escape, pressing the bind again (an external pkill), the watchdog — risks
     // nothing: there's no need to hide the window and wait anymore, we can just go.
-    function requestDismiss() {
+    function requestDismiss(reason) {
         if (root.dismissed)
             return;
         root.dismissed = true;
-        root.fadeOutAndQuit();
+        root.fadeOutAndQuit(reason || "dismiss");
     }
 
     property bool quitting: false
-    function fadeOutAndQuit() {
+    function fadeOutAndQuit(reason) {
         if (quitting) return;
         quitting = true;
+        if (root.switchT0 !== 0) {
+            root.noteTiming("overlay fade " + (Date.now() - root.switchT0) + " " + (reason || "result"));
+            // The layers it saw last: any character outside [A-Za-z0-9._:@-] becomes _,
+            // names stay space-separated.
+            const names = root.layersSeen.split(/\s+/).filter(n => n !== "").map(n => n.replace(/[^A-Za-z0-9._:@-]/g, "_"));
+            root.noteTiming("overlay layers " + names.join(" "));
+        }
         quitTimer.start();
     }
 

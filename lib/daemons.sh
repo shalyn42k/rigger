@@ -78,8 +78,14 @@ daemons_sync() {
         return 1
     fi
 
+    local t0 rc0 st
+    sw_now; t0=$SW_NOW
     file="$(rigger_state_dir)/autostart"
-    [[ -f "$file" ]] || return 0
+    if [[ ! -f "$file" ]]; then
+        sw_span daemons.stop skip "$t0"
+        sw_span daemons.start skip "$SW_NOW"
+        return 0
+    fi
     mapfile -d '' -t wanted < "$file"
 
     # The rig's hl.env, recorded by the entry point next to the autostart list.
@@ -102,6 +108,7 @@ daemons_sync() {
         want_units["$(daemons_unit "$cmd")"]="$cmd"
     done
 
+    sw_now; t0=$SW_NOW; rc0=$rc
     while read -r unit; do
         [[ -n "$unit" ]] && is_running["$unit"]=1
     done < <(daemons_running)
@@ -112,13 +119,18 @@ daemons_sync() {
         # killed after a few seconds instead of holding the switch up.
         systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
     done
+    st=ok; (( rc == rc0 )) || st=fail
+    sw_span daemons.stop "$st" "$t0"
 
+    sw_now; t0=$SW_NOW; rc0=$rc
     for cmd in "${wanted[@]}"; do
         [[ -n "$cmd" ]] || continue
         unit="$(daemons_unit "$cmd")"
         [[ -n "${is_running[$unit]:-}" ]] && continue
         daemons_start "$cmd" || rc=1
     done
+    st=ok; (( rc == rc0 )) || st=fail
+    sw_span daemons.start "$st" "$t0"
 
     return $rc
 }

@@ -235,6 +235,48 @@ rigger_state_dir() {
     echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigger"
 }
 
+# ── switch timings ─────────────────────────────────────────────────────────
+#
+# `rigger switch` writes where its time went to <state dir>/last-switch, and the
+# overlay appends its own lines. It is a measuring tool, never part of the
+# switch: every write ignores failure, nothing here forks, and the lines the
+# overlay parses on stdout are not touched. Without sw_begin (SW_FILE empty)
+# every function below does nothing.
+SW_FILE=""
+SW_T0=0
+SW_NOW=0
+
+# Milliseconds since the switch started, in SW_NOW. EPOCHREALTIME is a bash
+# variable, so there is no process to start; its decimal separator follows the
+# locale, hence both . and , are stripped.
+sw_now() {
+    local t="${EPOCHREALTIME//[.,]/}"
+    SW_NOW=$(( 10#$t / 1000 - SW_T0 ))
+}
+
+# Start a fresh file: `switch <old> -> <new> <local time>`. Names come from a
+# rig registry, so they are only ever printed as data, on one line.
+sw_begin() {
+    local old="${1//[$'\n\r']/ }" new="${2//[$'\n\r']/ }" t="${EPOCHREALTIME//[.,]/}"
+    SW_T0=$(( 10#$t / 1000 ))
+    SW_FILE="$(rigger_state_dir)/last-switch"
+    { printf 'switch %s -> %s %(%Y-%m-%dT%H:%M:%S%z)T\n' "$old" "$new" -1 > "$SW_FILE"; } 2>/dev/null || true
+}
+
+# One line: <name> <status> <start_ms> <end_ms> <duration_ms>, the end being now.
+sw_span() {
+    [[ -n "$SW_FILE" ]] || return 0
+    sw_now
+    { printf '%s %s %s %s %s\n' "$1" "$2" "$3" "$SW_NOW" "$(( SW_NOW - $3 ))" >> "$SW_FILE"; } 2>/dev/null || true
+}
+
+# The last line: `active <name> <total_ms>`.
+sw_end() {
+    [[ -n "$SW_FILE" ]] || return 0
+    sw_now
+    { printf 'active %s %s\n' "${1//[$'\n\r']/ }" "$SW_NOW" >> "$SW_FILE"; } 2>/dev/null || true
+}
+
 # The active rig's name.
 #
 # The state file is the source of truth — the switch writes it and the entry point
