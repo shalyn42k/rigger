@@ -9,7 +9,8 @@
 # The store, ${XDG_DATA_HOME:-~/.local/share}/rigger-rigs/<name>/, mode 700:
 #   hypr     the copy, or the link
 #   .origin  three lines: the source path, the source's fingerprint, and the
-#            fingerprint of hypr right after adopting
+#            fingerprint of hypr right after adopting ("link" for both when hypr
+#            is a link: that folder is the user's and changes as they work)
 # No entry is ever removed; only the .adopt-* temporaries made here are.
 
 ADOPT_TMP=""
@@ -275,9 +276,13 @@ adopt_config() {
     problem="$(rigs_entries 2>&1 >/dev/null)" || adopt__fail "$problem"
 
     local special fp
-    special="$(adopt__special "$src")"
-    [[ -z "$special" ]] || adopt__fail "$(adopt__short "$src/${special#./}") is not a file, folder or link"
-    fp="$(adopt_fingerprint "$src")" || adopt__fail "can't read all of $(adopt__short "$src")"
+    if [[ "$kind" == link ]]; then
+        fp="link"
+    else
+        special="$(adopt__special "$src")"
+        [[ -z "$special" ]] || adopt__fail "$(adopt__short "$src/${special#./}") is not a file, folder or link"
+        fp="$(adopt_fingerprint "$src")" || adopt__fail "can't read all of $(adopt__short "$src")"
+    fi
 
     # Adopted before? The same source with the same content.
     local entry from had name found="" older=""
@@ -346,6 +351,11 @@ adopt_report() {
         [[ -f "$entry/.origin" && -d "$entry/hypr" ]] || continue
         (( said )) || echo "  your adopted configs, kept:"
         said=1
+        if [[ -L "$entry/hypr" ]]; then
+            printf '    %s (a link to %s)\n' "$(adopt__short "$entry/hypr")" \
+                "$(adopt__short "$(readlink -- "$entry/hypr")")"
+            continue
+        fi
         printf '    %s\n' "$(adopt__short "$entry/hypr")"
         adopted=""
         { IFS= read -r from; IFS= read -r had; IFS= read -r adopted; } < "$entry/.origin" || true

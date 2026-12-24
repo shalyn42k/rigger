@@ -90,6 +90,12 @@ class RigsDialog(Adw.Dialog):
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=5))
 
+    def tell(self, heading, text):
+        """For what has to be read to the end: a toast is one line, cut off."""
+        dialog = Adw.AlertDialog(heading=heading, body=text)
+        dialog.add_response("ok", "OK")
+        dialog.present(self)
+
     def reload(self):
         # The list first, then what scan found for each rig's logo and wallpaper.
         def listed(code, out, err):
@@ -279,9 +285,13 @@ class RigsDialog(Adw.Dialog):
         def done(ok, message):
             self.busy, self.wrote = False, True
             if ok:
-                self.toast(said or (registry.added_toast(message) if argv[2] == "add" else message))
+                adopted = registry.adopted(message) if argv[2] == "add" else None
+                if adopted:
+                    self.tell("Your config is a rig now", adopted)
+                else:
+                    self.toast(said or (("added: " if argv[2] == "add" else "") + message))
             else:
-                self.toast(message)
+                self.tell("That didn't work", message.removeprefix("rigger: "))
             self._pump()
         commands.write(argv, done)
 

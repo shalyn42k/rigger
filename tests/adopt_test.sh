@@ -143,6 +143,16 @@ added "a linked ~/.config/hypr is adopted" my
 check "the store holds a link to the target" test "$(readlink "$STORE/my/hypr")" = "$HOME/dot files/hypr"
 check "the target was only read" test "$before" = "$(strict "$HOME/dot files/hypr")"
 run install; run switch my; check "the user's bind loads through the link" loaded
+# The folder is the user's own and changes as they work: still the same rig, and
+# the changes are not "only" in the store.
+echo '-- edited in the dotfiles' >> "$HOME/dot files/hypr/hyprland.lua"
+content="$(fp "$HOME/dot files/hypr")"
+add "$C/hypr"; added "a linked config edited since is still the same rig" my
+check "and no second entry is made" test ! -e "$STORE/my-2"
+LINKED="$("$RIGGER" uninstall 2>&1)"
+[[ "$LINKED" == *"my/hypr (a link to ~/dot files/hypr)"* && "$LINKED" != *"only there"* ]] \
+    && ok "uninstall says the entry is a link, not a changed copy" || bad "linked report: $LINKED"
+run install
 check "no ~/.config/scripts appears" test ! -e "$C/scripts"
 run switch other; run switch my; check "and after another rig and back" loaded
 add "$C/hypr"; added "a second add after install, from hypr-was-symlink" my

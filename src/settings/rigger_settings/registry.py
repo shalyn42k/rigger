@@ -19,13 +19,13 @@ def add_cmd(path):
     return ["rigger", "rigs", "add", path]
 
 
-def added_toast(said):
-    """`rigs add` answers with the new name, or, when it took the running config,
-    with a few lines of its own: a toast is one line."""
+def adopted(said):
+    """What `rigs add` said when it took the running config: a few lines of its
+    own instead of the bare name. None for an ordinary add."""
     lines = [line.strip() for line in said.splitlines() if line.strip()]
     if lines and lines[0].startswith(("copied your config", "linked to ", "already added as ")):
-        return "; ".join(lines)
-    return "added: " + said
+        return "\n".join(lines)
+    return None
 
 
 def rename_cmd(old, new):

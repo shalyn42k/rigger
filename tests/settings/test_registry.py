@@ -10,19 +10,20 @@ class Dirs(unittest.TestCase):
         self.assertEqual(r.dirs({"links": [], "exclude": []}), [])
 
 
-class AddedToast(unittest.TestCase):
-    def test_a_name(self):
-        self.assertEqual(r.added_toast("work"), "added: work")
+class Adopted(unittest.TestCase):
+    def test_an_ordinary_add_is_only_a_name(self):
+        self.assertIsNone(r.adopted("work"))
+        self.assertIsNone(r.adopted(""))
 
     def test_the_running_config_taken_as_a_copy(self):
         said = ("copied your config to ~/x/my/hypr\n"
-                "  from now on edit it there; ~/.config/hypr itself was not changed")
-        self.assertEqual(r.added_toast(said),
-                         "copied your config to ~/x/my/hypr; from now on edit it there; "
+                "  from now on edit it there; ~/.config/hypr itself was not changed\n")
+        self.assertEqual(r.adopted(said),
+                         "copied your config to ~/x/my/hypr\nfrom now on edit it there; "
                          "~/.config/hypr itself was not changed")
 
     def test_already_added(self):
-        self.assertEqual(r.added_toast("already added as my"), "already added as my")
+        self.assertEqual(r.adopted("already added as my"), "already added as my")
 
 
 class Commands(unittest.TestCase):
