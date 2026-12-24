@@ -25,7 +25,10 @@ tools load the same file, so a bind is parsed one way everywhere.
 
 - `~/.config/hypr` — rigger's. `hyprland.lua` there is a symlink to
   `entry.lua`; the other entries are symlinks into the active rig. Whatever was
-  there before install is kept as `*.pre-rig` and comes back on uninstall.
+  there before install is kept as `*.pre-rig` and comes back on uninstall (a
+  link that was there is written down in the state folder instead). Uninstall
+  works through `~/.config/.hypr-rigger-*`, its own temporary names, and moves
+  files it didn't make to `~/.config/hypr.leftover`.
 - `~/.config/<dir>` for each folder the active rig ships — symlinks, listed in
   a manifest so the next switch removes exactly what the last one made.
 - `~/.config/hypr-shared` — a symlink to this repo's `.config/hypr-shared`,
@@ -91,6 +94,12 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
 
 ## Decisions and why
 
+- **Uninstall exchanges the folder, it doesn't empty it.** The user's config
+  and rigger's folder swap places in one step (`mv --exchange`, or two renames
+  where that isn't supported), so Hyprland never finds `hyprland.lua` missing.
+  Rigger's folder is cleaned after that, away from where Hyprland looks. Only
+  symlinks and empty folders are removed, and a run cut off anywhere can be
+  repeated.
 - **Reload, not unbind.** Removing binds one by one by their handles crashed
   the compositor. A reload rebuilds the whole set from nothing.
 - **`rigdo` watches an action for two seconds.** It runs the action as a
@@ -159,10 +168,11 @@ then go through the matching part of `docs/manual-testing.md` by hand.
 ## What the tests do not cover
 
 The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
-the installer, adopting a config and the settings models. `entry.lua` has a sandbox test of its
+the installer, adopting a config, uninstall and the settings models. `entry.lua` has a sandbox test of its
 load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
-real Hyprland). Nothing automated covers the other Lua that runs inside Hyprland, `lib/links.sh` (preflight
-beyond its refusal of `~/.config/hypr`, release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
+real Hyprland). `lib/links.sh` and uninstall have sandbox tests
+(`tests/links_test.sh`, `tests/uninstall_test.sh`), with no live session.
+Nothing automated covers the other Lua that runs inside Hyprland, `cmd_switch` and its stages, stopping and keeping
 daemons, `rigdo`, the QML and the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
 

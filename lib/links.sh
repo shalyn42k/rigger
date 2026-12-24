@@ -40,13 +40,28 @@ links_entry_target() {
     echo "$here/.config/hypr-shared/entry.lua"
 }
 
-# Is ~/.config/hypr already rigger's own directory?
+# Is this folder (~/.config/hypr if none is given) rigger's own: a real directory
+# whose hyprland.lua links to the entry point? A link ending in
+# hypr-shared/entry.lua counts even when it leads nowhere: the repository it was
+# made from may have moved.
 links__hypr_is_ours() {
-    local cfg link
-    cfg="$(links__config_home)"
-    link="$cfg/hypr/hyprland.lua"
-    [[ -L "$link" ]] || return 1
+    local dir="${1:-$(links__config_home)/hypr}" link
+    link="$dir/hyprland.lua"
+    [[ -d "$dir" && ! -L "$dir" && -L "$link" ]] || return 1
+    [[ "$(readlink "$link")" == */hypr-shared/entry.lua ]] && return 0
     [[ "$(readlink -f "$link")" == "$(readlink -f "$(links_entry_target)")" ]]
+}
+
+# Where the link that ~/.config/hypr used to be is written down.
+links__was() {
+    echo "$(rigger_state_dir)/hypr-was-symlink"
+}
+
+# Set that record aside once it no longer speaks of the latest install.
+links__retire_was() {
+    local was
+    was="$(links__was)"
+    [[ ! -e "$was" ]] || mv -f -T -- "$was" "$was.old"
 }
 
 # Every symlink this rig needs, as <target>TAB<link>. Printed before anything is
@@ -120,17 +135,20 @@ links__claim() {
         mv "$link" "$backup" || return 1
     fi
     mkdir -p "$(dirname "$link")"
-    ln -sfn "$target" "$link"
+    # -T: a link is replaced, never made inside a folder that is in the way.
+    ln -sfnT "$target" "$link"
 }
 
 # Take our symlink away and give back whatever was there before the switcher.
+# Non-zero when what was there before couldn't be given back.
 links__release() {
     local link="$1" backup="$1.pre-rig"
-    [[ -L "$link" ]] && rm -f "$link"
-    if [[ ! -e "$link" && ! -L "$link" && -e "$backup" ]]; then
-        mv "$backup" "$link"
+    if [[ -L "$link" ]]; then
+        rm -f "$link" || return 1
     fi
-    return 0
+    [[ -e "$backup" || -L "$backup" ]] || return 0
+    [[ ! -e "$link" && ! -L "$link" ]] || return 1
+    mv -T -- "$backup" "$link"
 }
 
 # Lay out one rig: rigger's entry point, the rig's hypr entry by entry, and the
@@ -150,14 +168,18 @@ links_apply() {
     # where it pointed is written down instead — otherwise uninstall would have
     # nothing to put back, and the previous setup would be gone for good.
     if [[ -L "$cfg/hypr" ]]; then
-        mkdir -p "$(rigger_state_dir)"
-        readlink "$cfg/hypr" > "$(rigger_state_dir)/hypr-was-symlink"
+        mkdir -p "$(rigger_state_dir)" && readlink "$cfg/hypr" > "$(links__was)" || return 1
         rm -f "$cfg/hypr"
-    elif [[ -d "$cfg/hypr" ]] && ! links__hypr_is_ours; then
-        mv "$cfg/hypr" "$cfg/hypr.pre-rig" || return 1
+    elif [[ -d "$cfg/hypr" ]]; then
+        if ! links__hypr_is_ours; then
+            mv -T -- "$cfg/hypr" "$cfg/hypr.pre-rig" || return 1
+            links__retire_was || return 1
+        fi
+    else
+        links__retire_was || return 1
     fi
     mkdir -p "$cfg/hypr"
-    ln -sfn "$(links_entry_target)" "$cfg/hypr/hyprland.lua"
+    ln -sfnT "$(links_entry_target)" "$cfg/hypr/hyprland.lua"
 
     local -A wanted=()
     while IFS=$'\t' read -r target link; do
@@ -169,7 +191,7 @@ links_apply() {
             [[ -n "$link" ]] || continue
             [[ -n "${wanted[$link]:-}" ]] && continue
             [[ "$link" == "$cfg/hypr/hyprland.lua" ]] && continue
-            links__release "$link"
+            links__release "$link" || true
         done < "$(links_manifest)"
     fi
 
@@ -189,34 +211,232 @@ links_apply() {
     return $rc
 }
 
-# Take everything back: every link from the manifest, rigger's entry point, and
-# ~/.config/hypr itself if nothing else is left in it.
-links_release_all() {
-    local cfg link
-    cfg="$(links__config_home)"
+# ── uninstall ──────────────────────────────────────────────────────────────
+# Every move here is a rename inside one folder, and nothing with content is
+# deleted: only symlinks are removed, and only empty folders. It can be cut off
+# anywhere and run again. Nothing relies on set -e.
 
-    if [[ -f "$(links_manifest)" ]]; then
-        while IFS= read -r link; do
-            [[ -n "$link" ]] || continue
-            [[ "$link" == "$cfg/hypr/hyprland.lua" ]] && continue
-            links__release "$link"
-        done < "$(links_manifest)"
-        : > "$(links_manifest)"
+# A path as a person writes it.
+links__short() {
+    local path="$1"
+    [[ "$path" == "$HOME"/* ]] && path="~${path#"$HOME"}"
+    printf '%s' "$path"
+}
+
+# <path>, or <path>-2, -3 …: the first name nothing has.
+links__free_name() {
+    local name="$1" n=2
+    while [[ -e "$name" || -L "$name" ]]; do
+        name="$1-$n"; n=$((n + 1))
+    done
+    echo "$name"
+}
+
+# Move <path> to a free name of the kind rigger cleans up.
+links__set_aside() {
+    local old
+    old="$(links__free_name "$(links__config_home)/.hypr-rigger-old")"
+    mv -T -- "$1" "$old" && return 0
+    LINKS_FAILED+=("$(links__short "$1"): couldn't be renamed to $(links__short "$old")")
+    return 1
+}
+
+# What a cut-off run or a moved repository may have left beside ~/.config/hypr.
+links__tidy() {
+    local cfg new
+    cfg="$(links__config_home)"
+    new="$cfg/.hypr-rigger-new"
+    if [[ -L "$new" ]]; then
+        rm -f "$new" || { LINKS_FAILED+=("$(links__short "$new"): couldn't be removed"); return 1; }
+    elif [[ -d "$new" ]]; then
+        links__set_aside "$new" || return 1
+    fi
+    if links__hypr_is_ours "$cfg/hypr.pre-rig"; then
+        links__set_aside "$cfg/hypr.pre-rig" || return 1
+    fi
+}
+
+# Put <source> where the folder ~/.config/hypr is, and set that folder aside.
+# With "exchange" the two swap places in one step, so Hyprland never finds
+# nothing there; without it (or where mv or the filesystem can't) two renames.
+links__take_place() {  # <source> <exchange|rename>
+    local src="$1" hypr old
+    hypr="$(links__config_home)/hypr"
+    if [[ "$2" == exchange ]] && mv --exchange -T -- "$src" "$hypr" 2>/dev/null; then
+        # The config is in place; a folder left under <source> is reported.
+        links__set_aside "$src" || LINKS_UNCLEAN=1
+        return 0
+    fi
+    old="$(links__free_name "$(links__config_home)/.hypr-rigger-old")"
+    mv -T -- "$hypr" "$old" || return 1
+    mv -T -- "$src" "$hypr" && return 0
+    mv -T -- "$old" "$hypr"
+    return 1
+}
+
+# The same for the link ~/.config/hypr used to be.
+links__take_place_link() {  # <link text> <exchange|rename>
+    local new
+    new="$(links__config_home)/.hypr-rigger-new"
+    ln -sT -- "$1" "$new" || return 1
+    links__take_place "$new" "$2" && return 0
+    rm -f "$new"
+    return 1
+}
+
+# Step 1: put the user's ~/.config/hypr back. Sets LINKS_HYPR to back (it is the
+# user's config), none (there was none before rigger) or kept (nothing to say).
+# Non-zero: it could not be done, and nothing else may be touched.
+links__restore_hypr() {
+    local cfg hypr pre had_pre=0 text="" failed
+    cfg="$(links__config_home)"
+    hypr="$cfg/hypr"
+    pre="$cfg/hypr.pre-rig"
+    [[ -e "$pre" || -L "$pre" ]] && had_pre=1
+    [[ -s "$(links__was)" ]] && text="$(cat "$(links__was)")"
+    failed="$(links__short "$hypr"): your config couldn't be put back there"
+
+    if links__hypr_is_ours; then
+        if (( had_pre )); then
+            links__take_place "$pre" exchange || { LINKS_FAILED+=("$failed"); return 1; }
+        elif [[ -n "$text" ]]; then
+            links__take_place_link "$text" exchange || { LINKS_FAILED+=("$failed"); return 1; }
+        else
+            LINKS_HYPR=none
+            return 0
+        fi
+    elif [[ ! -e "$hypr" && ! -L "$hypr" ]]; then
+        if (( had_pre )); then
+            mv -T -- "$pre" "$hypr" || { LINKS_FAILED+=("$failed"); return 1; }
+        elif [[ -n "$text" ]]; then
+            ln -sT -- "$text" "$hypr" || { LINKS_FAILED+=("$failed"); return 1; }
+        else
+            LINKS_HYPR=none
+            return 0
+        fi
+    elif [[ -d "$hypr" && ! -L "$hypr" && ( $had_pre == 1 || -n "$text" ) \
+            && ! -e "$hypr/hyprland.lua" && ! -L "$hypr/hyprland.lua" \
+            && ! -e "$hypr/hyprland.conf" && ! -L "$hypr/hyprland.conf" ]]; then
+        # A folder with no config in it, while the user's is elsewhere. Two
+        # renames, not an exchange: cut off after an exchange, this folder would
+        # sit in hypr.pre-rig and pass for the user's config.
+        if (( had_pre )); then
+            links__take_place "$pre" rename || { LINKS_FAILED+=("$failed"); return 1; }
+        else
+            links__take_place_link "$text" rename || { LINKS_FAILED+=("$failed"); return 1; }
+        fi
+    elif (( had_pre )); then
+        LINKS_FAILED+=("$(links__short "$hypr") holds a config that isn't rigger's, and the one from before rigger is in $(links__short "$pre"); neither was touched")
+        return 1
+    else
+        # The user's own already; a record of an older link says nothing now.
+        links__retire_was
+        if [[ -L "$hypr" || -e "$hypr/hyprland.lua" || -e "$hypr/hyprland.conf" ]]; then
+            LINKS_HYPR=back
+        fi
+        return 0
     fi
 
-    rm -f "$cfg/hypr/hyprland.lua"
-    rmdir "$cfg/hypr" 2>/dev/null
-
-    if [[ ! -e "$cfg/hypr" && ! -L "$cfg/hypr" ]]; then
-        local was="$(rigger_state_dir)/hypr-was-symlink"
-        if [[ -e "$cfg/hypr.pre-rig" ]]; then
-            mv "$cfg/hypr.pre-rig" "$cfg/hypr"
-        elif [[ -s "$was" ]]; then
-            # What was there before rigger was a symlink — the old layout, where
-            # ~/.config/hypr pointed straight at the active rig.
-            ln -sfn "$(cat "$was")" "$cfg/hypr"
-            rm -f "$was"
-        fi
+    LINKS_HYPR=back
+    # The record goes only once what it says is true, or the folder came back.
+    if (( had_pre )) || [[ -L "$hypr" && "$(readlink "$hypr")" == "$text" ]]; then
+        links__retire_was
+    fi
+    if [[ -L "$hypr" && ! -e "$hypr" ]]; then
+        LINKS_NOTES+=("$(links__short "$hypr") is a link to $(links__short "$(readlink "$hypr")") again, but nothing is there now")
     fi
     return 0
+}
+
+# Step 2: take rigger's things out of a folder that was (or is) rigger's: the
+# links it made into the rig, then the entry point. A link is rigger's only while
+# it still says what rigger wrote; anything else stays.
+links__clean_folder() {  # <folder>
+    local dir="$1" hypr link name rig=""
+    hypr="$(links__config_home)/hypr"
+    [[ -f "$(rigger_state_dir)/active" ]] && rig="$(sed -n 3p "$(rigger_state_dir)/active")"
+    if [[ -f "$(links_manifest)" ]]; then
+        while IFS= read -r link; do
+            [[ "$link" == "$hypr"/* ]] || continue
+            name="${link#"$hypr"/}"
+            [[ -n "$name" && "$name" != */* && "$name" != hyprland.lua ]] || continue
+            if [[ -L "$dir/$name" ]]; then
+                [[ -n "$rig" && "$(readlink "$dir/$name")" == "$rig/$name" ]] || continue
+            elif [[ -e "$dir/$name" ]]; then
+                continue
+            fi
+            links__release "$dir/$name" || true   # what stays is kept with the folder
+        done < "$(links_manifest)"
+    fi
+    if links__hypr_is_ours "$dir"; then
+        rm -f "$dir/hyprland.lua" || true         # and then the folder isn't empty
+    fi
+}
+
+# Every folder set aside: emptied ones go, the rest become hypr.leftover.
+links__clean_old() {
+    local cfg dir to
+    cfg="$(links__config_home)"
+    for dir in "$cfg"/.hypr-rigger-old*; do
+        [[ -d "$dir" && ! -L "$dir" ]] || continue
+        links__clean_folder "$dir"
+        rmdir "$dir" 2>/dev/null && continue
+        to="$(links__free_name "$cfg/hypr.leftover")"
+        if mv -T -- "$dir" "$to"; then
+            LINKS_LEFTOVER+=("$to")
+        else
+            LINKS_FAILED+=("$(links__short "$dir"): couldn't be renamed to $(links__short "$to")")
+            LINKS_UNCLEAN=1
+        fi
+    done
+}
+
+# Take everything back, the config first. For the caller to report:
+#   LINKS_HYPR      back, none or kept (see links__restore_hypr)
+#   LINKS_STAYS     1: ~/.config/hypr stays, with files rigger didn't make
+#   LINKS_LEFTOVER  folders that now hold such files
+#   LINKS_NOTES     things to say
+#   LINKS_FAILED    what is not done; then this returns 1
+links_release_all() {
+    local cfg manifest link
+    local -a left=()
+    cfg="$(links__config_home)"
+    manifest="$(links_manifest)"
+    LINKS_HYPR=kept LINKS_STAYS=0 LINKS_UNCLEAN=0
+    LINKS_LEFTOVER=() LINKS_NOTES=() LINKS_FAILED=()
+
+    links__tidy || return 1
+    links__restore_hypr || return 1
+
+    links__clean_old
+    if [[ "$LINKS_HYPR" == none && -d "$cfg/hypr" ]]; then
+        # Nothing to put there: rigger's folder is emptied where it is.
+        links__clean_folder "$cfg/hypr"
+        rmdir "$cfg/hypr" 2>/dev/null || LINKS_STAYS=1
+    fi
+
+    if [[ -f "$manifest" ]]; then
+        while IFS= read -r link; do
+            [[ -n "$link" ]] || continue
+            if [[ "$link" == "$cfg/hypr/"* ]]; then
+                # Still needed if a folder of rigger's couldn't be cleaned.
+                (( LINKS_UNCLEAN )) && left+=("$link")
+                continue
+            fi
+            links__release "$link" && continue
+            left+=("$link")
+            if [[ -d "$link" && ! -L "$link" ]]; then
+                LINKS_FAILED+=("$(links__short "$link"): a folder is there, and your old one is in $(links__short "$link.pre-rig")")
+            else
+                LINKS_FAILED+=("$(links__short "$link"): your old one in $(links__short "$link.pre-rig") couldn't be put back")
+            fi
+        done < "$manifest"
+
+        if ! { { (( ${#left[@]} == 0 )) || printf '%s\n' "${left[@]}"; } > "$manifest.new" \
+                && mv -T -- "$manifest.new" "$manifest"; }; then
+            LINKS_FAILED+=("$(links__short "$manifest"): couldn't be rewritten")
+        fi
+    fi
+
+    (( ${#LINKS_FAILED[@]} == 0 ))
 }

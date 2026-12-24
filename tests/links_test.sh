@@ -122,6 +122,8 @@ reset
 mkdir -p "$cfg/hypr" "$cfg/kitty"; echo h > "$cfg/hypr/own.conf"; echo k > "$cfg/kitty/own.conf"
 links_apply alpha
 [ "$(cat "$cfg/hypr.pre-rig/own.conf" 2>/dev/null)" = h ] && ok "the user's hypr became hypr.pre-rig" || bad "hypr.pre-rig missing"
+# What `rigger install` writes next: release goes by it to know the rig's links.
+printf 'alpha\n%s\n%s\n' "$alpha" "$alpha/hypr" > "$XDG_STATE_HOME/rigger/active"
 links_release_all
 [ "$(cat "$cfg/hypr/own.conf" 2>/dev/null)" = h ] && ok "hypr is back with its file" || bad "hypr not restored"
 [ ! -e "$cfg/hypr.pre-rig" ] && ok "hypr.pre-rig is gone" || bad "hypr.pre-rig remains"
@@ -129,6 +131,37 @@ links_release_all
 left="$(find "$cfg" -type l ! -path "$cfg/rigger/*" | wc -l)"
 [ "$left" -eq 0 ] && ok "no rig links remain" || bad "$left symlinks remain"
 [ ! -s "$(links_manifest)" ] && ok "the manifest is empty" || bad "the manifest is not empty"
+
+# ── 6. rigger's folder, also one whose entry link dangles ──────────────────
+echo "6. links__hypr_is_ours"
+reset
+mkdir -p "$cfg/hypr" "$cfg/other folder"
+ln -s "$TMP/gone/hypr-shared/entry.lua" "$cfg/other folder/hyprland.lua"
+links__hypr_is_ours "$cfg/other folder" && ok "a dangling entry link counts, in a folder given" || bad "dangling entry not recognised"
+links__hypr_is_ours && bad "an empty hypr is rigger's" || ok "an empty hypr is not rigger's"
+ln -s "$TMP/gone/else.lua" "$cfg/hypr/hyprland.lua"
+links__hypr_is_ours && bad "another dangling link is rigger's" || ok "another dangling link is not"
+
+# ── 7. hypr-was-symlink speaks of the latest install only ──────────────────
+echo "7. a stale hypr-was-symlink"
+was="$XDG_STATE_HOME/rigger/hypr-was-symlink"
+reset; echo /old/one > "$was"; links_apply alpha
+[ ! -e "$was" ] && [ "$(cat "$was.old")" = /old/one ] && ok "set aside when hypr was missing" || bad "still there: hypr missing"
+reset; echo /old/two > "$was"; mkdir -p "$cfg/hypr"; echo h > "$cfg/hypr/own.conf"; links_apply alpha
+[ ! -e "$was" ] && [ "$(cat "$was.old")" = /old/two ] && ok "set aside when a real hypr was moved" || bad "still there: real hypr"
+echo /kept > "$was"; links_apply beta
+[ "$(cat "$was")" = /kept ] && ok "kept while hypr is rigger's" || bad "lost on a switch"
+rm -f "${was:?}" "${was:?}.old"
+
+# ── 8. a place that can't be given back ────────────────────────────────────
+echo "8. links_release_all with a clash"
+reset
+mkdir -p "$cfg/kitty"; echo old > "$cfg/kitty/a"; links_apply alpha
+rm "${cfg:?}/kitty"; mkdir "$cfg/kitty"
+links_release_all && bad "release says all is well" || ok "release returns non-zero"
+[ "$(cat "$(links_manifest)")" = "$cfg/kitty" ] && ok "the manifest keeps what is left" || bad "manifest: $(cat "$(links_manifest)")"
+[ ! -e "$cfg/foot" ] && [ ! -L "$cfg/foot" ] && ok "the other links are gone" || bad "foot remains"
+[ "$(cat "$cfg/kitty.pre-rig/a")" = old ] && ok "kitty.pre-rig is intact" || bad "kitty.pre-rig lost"
 
 # ── the real home was never touched ────────────────────────────────────────
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"

@@ -1055,9 +1055,35 @@ cmd_install() {
 }
 
 cmd_uninstall() {
-    links_release_all
-    [[ -L "$CONFIG_HOME/hypr-shared" ]] && rm -f "$CONFIG_HOME/hypr-shared"
-    echo "restored: rigger's links are gone and your own ~/.config/hypr is back"
+    local line
+    # hypr-shared goes last, and only when everything else is done: until then
+    # the session and a second run still need it.
+    if ! links_release_all; then
+        {
+            echo "rigger: uninstall isn't finished."
+            [[ "$LINKS_HYPR" != back ]] || echo "  done: your ~/.config/hypr is back"
+            for line in "${LINKS_LEFTOVER[@]}"; do
+                echo "  done: files rigger didn't make are in $(links__short "$line")"
+            done
+            for line in "${LINKS_NOTES[@]}"; do echo "  note: $line"; done
+            for line in "${LINKS_FAILED[@]}"; do echo "  not done: $line"; done
+            echo "  put that right and run \`rigger uninstall\` again"
+        } >&2
+        exit 1
+    fi
+    if [[ -L "$CONFIG_HOME/hypr-shared" ]]; then
+        rm -f "$CONFIG_HOME/hypr-shared" || exit 1
+    fi
+    case "$LINKS_HYPR" in
+        back) echo "restored: rigger's links are gone and your own ~/.config/hypr is back" ;;
+        none) echo "restored: rigger's links are gone; as for ~/.config/hypr, there was none before rigger" ;;
+        *)    echo "restored: rigger's links are gone" ;;
+    esac
+    (( ! LINKS_STAYS )) || echo "~/.config/hypr stays, with files rigger didn't make"
+    for line in "${LINKS_LEFTOVER[@]}"; do
+        echo "files rigger didn't make were in ~/.config/hypr; they are in $(links__short "$line")"
+    done
+    for line in "${LINKS_NOTES[@]}"; do echo "$line"; done
     echo
     echo "still there, on purpose:"
     echo "  $RIGGER_CONFIG  (your rigs.conf and per-rig settings)"
