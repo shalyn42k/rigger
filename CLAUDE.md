@@ -95,7 +95,7 @@ real session: that part is `docs/manual-testing.md`, by hand.
 
 ## Where things are
 
-- `bin/rigger` — the command; `bin/kbm`, `bin/rig-update` — keybind map, updater.
+- `bin/rigger` — the command; `bin/kbm` — keybind map.
 - `lib/*.sh`, `lib/*.lua` — registry, links, daemons, rig loading and bind reading.
 - `.config/hypr-shared/` — what Hyprland loads: the entry point and the contract binds.
 - `src/switch/` — the switcher overlay (QML, quickshell); `src/switch/transitions/` —

@@ -42,9 +42,7 @@ tools load the same file, so a bind is parsed one way everywhere.
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
 - `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch.
 
-A rig's own folder is read and never written. The one exception is
-`bin/rig-update`, which updates a rig's git submodules and runs the rig's own
-`update.sh`, on request.
+A rig's own folder is read and never written.
 
 ## A switch, step by step
 
@@ -149,7 +147,7 @@ The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
 the installer and the settings models. Nothing automated covers `entry.lua`
 and the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
 release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
-daemons, `rigdo`, `rig-update`, the QML and the GTK window itself. For those
+daemons, `rigdo`, the QML and the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
 
 ## Before calling it done

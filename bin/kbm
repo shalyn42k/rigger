@@ -14,8 +14,8 @@
 #
 # Changes ONLY the contract — a file that belongs to the switcher. It never writes
 # into rigs: a vendored shell keeps its default binds in a submodule, and
-# `rig-update` overwrites it with `checkout --force`, so an edit there would only
-# last until the next rig update.
+# updating the rig checks it out again, so an edit there would only last until
+# the next rig update.
 #
 # Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail

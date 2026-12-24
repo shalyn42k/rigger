@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The active rig comes from rigger's state file, not from the old `active`
-# symlink that nothing writes any more. kbm list, rigbinds-dump --verify and
-# rig-update must all ask the state file.
+# symlink that nothing writes any more. kbm list and rigbinds-dump --verify
+# must both ask the state file.
 #
 # Everything runs against a sandboxed HOME/XDG_*, exported from inside this script.
 set -uo pipefail

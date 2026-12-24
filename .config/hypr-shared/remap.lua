@@ -1,14 +1,14 @@
 -- remap.lua — a rig's own keys, moved without touching the rig.
 --
 -- Why not edit the rig. A vendored shell keeps its default binds in a submodule
--- that `rig-update` overwrites with `checkout --force`; combos are often computed
+-- that an update of the rig checks out again; combos are often computed
 -- (vars.kbWindowFullscreen, loops, functions), so rewriting the source is
 -- unreliable even where it's allowed; and a rig usually belongs to somebody else.
 --
 -- So the combo is substituted at BIND TIME instead. The prelude (rigbinds.lua)
 -- already wraps hl.bind for every rig, before the rig's own config runs — a table
 -- read there changes the combo before the real bind happens. No rig file is
--- touched, the change survives rig-update, and it works for a bind written in any
+-- touched, the change survives an update of the rig, and it works for a bind written in any
 -- shape.
 --
 -- The file is ~/.config/rigger/rigs/<rig>/binds, next to `exclude`: everything

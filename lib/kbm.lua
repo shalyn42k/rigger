@@ -2,7 +2,7 @@
 --
 -- Writes ONLY to contract.conf, a file that belongs to the switcher. It
 -- deliberately never writes into rigs: serpantinum keeps its default binds in a
--- vendored submodule, and `rig-update` overwrites it with `checkout --force` — an
+-- vendored submodule, and updating the rig checks it out again — an
 -- edit there would only last until the next rig update.
 local contract = require("contract")
 local rigs     = require("rigs")
