@@ -139,8 +139,8 @@ end
 
 -- The rig name a line declares, or nil for a comment, a blank or a directive.
 local function key_of(line)
-    local trimmed = line:match("^%s*(.-)%s*$")
-    if trimmed == "" or trimmed:match("^#") then return nil end
+    local trimmed = rigs.strip_comment(line):match("^%s*(.-)%s*$")
+    if trimmed == "" then return nil end
     local key = trimmed:match("^(.-)%s*=")
     if not key or key == "" or DIRECTIVES[key] then return nil end
     return key
@@ -253,7 +253,9 @@ function M.rename(old, new, conf)
     local hit = false
     for i, line in ipairs(lines) do
         if key_of(line) == old then
-            lines[i] = ("%s = %s"):format(new, found.path)
+            -- A comment at the end of the line goes with it, after the new text.
+            local _, comment = rigs.strip_comment(line)
+            lines[i] = ("%s = %s%s"):format(new, found.path, comment)
             hit = true
             break
         end

@@ -34,6 +34,18 @@ local function expand(path)
     return (path:gsub("^~", home))
 end
 
+-- Splits a line into (the line without its comment, the comment). A "#" at the
+-- start of the line, or after a space or a tab, starts a comment that runs to the
+-- end; a "#" inside a word stays (a path like ~/dots#2). The whitespace before a
+-- comment belongs to the comment, so the first part has no trailing whitespace.
+-- Same rule as rigs__strip_comment in lib/rigs.sh.
+function M.strip_comment(line)
+    local at = line:find("^#") or line:find("[ \t]#")
+    if not at then return line, "" end
+    local clean = line:sub(1, at - 1):match("^(.-)%s*$")
+    return clean, line:sub(#clean + 1)
+end
+
 -- Shell quoting for the few places where we have to ask the system: paths come
 -- from a config a human edits, and they can contain anything.
 local function quote(s)
@@ -190,8 +202,8 @@ function M.list(path)
 
     for line in f:lines() do
         n = n + 1
-        local trimmed = line:match("^%s*(.-)%s*$")
-        if trimmed ~= "" and not trimmed:match("^#") then
+        local trimmed = M.strip_comment(line):match("^%s*(.-)%s*$")
+        if trimmed ~= "" then
             local key, value = trimmed:match("^(.-)%s*=%s*(.+)$")
             if not key or key == "" then
                 f:close()
@@ -226,8 +238,8 @@ end
 -- separately from the list.
 function M.directive(key, path)
     for line in io.lines(path or M.config_path()) do
-        local trimmed = line:match("^%s*(.-)%s*$")
-        if trimmed ~= "" and not trimmed:match("^#") then
+        local trimmed = M.strip_comment(line):match("^%s*(.-)%s*$")
+        if trimmed ~= "" then
             local k, v = trimmed:match("^(.-)%s*=%s*(.+)$")
             if k == key then return expand(v) end
         end

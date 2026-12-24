@@ -52,6 +52,16 @@ rigs__find_hypr() {
     return 1
 }
 
+# A line without its comment. A "#" at the start of the line, or after a space or
+# a tab, starts a comment that runs to the end; a "#" inside a word stays (a path
+# like ~/dots#2). Same rule as strip_comment in lib/rigs.lua.
+rigs__strip_comment() {
+    local line="$1"
+    line="${line%%[[:space:]]#*}"
+    [[ "$line" == \#* ]] && line=""
+    printf '%s' "$line"
+}
+
 # Every declared rig as <name>TAB<path>TAB<hypr>TAB<root>, in file order.
 #
 # Problems (a declared folder that isn't a rig) go to stderr prefixed with
@@ -100,6 +110,7 @@ rigs_entries() {
     while IFS= read -r line || [[ -n "$line" ]]; do
         n=$((n + 1))
         line="${line#"${line%%[![:space:]]*}"}"
+        line="$(rigs__strip_comment "$line")"
         line="${line%"${line##*[![:space:]]}"}"
         [[ -z "$line" || "$line" == \#* ]] && continue
 
@@ -181,8 +192,8 @@ rigs_directive() {
     local key="$1" conf value
     conf="$(rigs_config)"
     value="$(awk -F= -v want="$key" '
-        /^[[:space:]]*#/ { next }
         {
+            if (match($0, /(^|[[:space:]])#/)) $0 = substr($0, 1, RSTART - 1)
             key = $1
             sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key)
             if (key != want) next

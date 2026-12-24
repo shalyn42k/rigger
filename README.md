@@ -34,6 +34,8 @@ rigs = ~/dotfiles/rigs              # every rig inside this folder
 Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
 ```
 
+A `#` after a space starts a comment.
+
 To undo everything, run `rigger uninstall`. It restores your original
 `~/.config`.
 

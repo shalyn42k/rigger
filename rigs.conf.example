@@ -3,7 +3,8 @@
 # Copy this to ~/.config/rigger/rigs.conf (rigger install does it for you) and
 # point it at your rigs. Nothing else in rigger knows where they are.
 #
-# Format: <key> = <value>. A leading ~ is expanded.
+# Format: <key> = <value>. A leading ~ is expanded. A # after a space starts a
+# comment.
 
 # A folder of rigs. Every subfolder with a Hyprland config inside becomes a rig,
 # named after the subfolder. This line may repeat.
