@@ -82,6 +82,11 @@ local function record(file, text)
     f:close()
 end
 
+-- Every load starts clean: last-error says what went wrong at THIS load, and a
+-- load that goes well leaves none. os.remove returns nil on a missing file, it
+-- does not raise.
+os.remove(STATE .. "/last-error")
+
 local function notify(title, body)
     local exec = rawget(_G, "__rigger_raw_exec") or hl.exec_cmd
     exec("notify-send -u critical " .. sh_quote(title) .. " " .. sh_quote(body or ""))

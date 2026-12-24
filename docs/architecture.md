@@ -36,7 +36,8 @@ tools load the same file, so a bind is parsed one way everywhere.
   `rigs/<name>/` (excluded folders, changed binds, chosen logo and wallpaper).
 - `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
   rig), `links` (the manifest), `autostart` and `env` (what the rig asked to
-  start), `last-error`, `last-switch` (where the last switch's time went: one
+  start), `last-error` (what went wrong at the last config load; a load that
+  goes well removes it), `last-switch` (where the last switch's time went: one
   line per stage in milliseconds, plus the overlay's own lines; each switch
   starts a new file and the nine before it rotate to `last-switch.1` … `.9`). `contract-applied` lives in a second folder,
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
@@ -144,8 +145,9 @@ then go through the matching part of `docs/manual-testing.md` by hand.
 ## What the tests do not cover
 
 The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
-the installer and the settings models. Nothing automated covers `entry.lua`
-and the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
+the installer and the settings models. `entry.lua` has a sandbox test of its
+load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
+real Hyprland). Nothing automated covers the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
 release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
 daemons, `rigdo`, the QML and the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
