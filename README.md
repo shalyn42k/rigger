@@ -34,6 +34,18 @@ rigs = ~/dotfiles/rigs              # every rig inside this folder
 Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
 ```
 
+The config you run now, `~/.config/hypr`, can't be a rig where it is: rigger
+takes that folder over. Add a copy of it instead (if `~/.config/hypr` is a
+link, add the folder it points to):
+
+```
+mkdir -p ~/rigs/my && cp -a ~/.config/hypr ~/rigs/my/hypr
+rigger rigs add ~/rigs/my
+```
+
+Once rigger is installed, your own config is in `~/.config/hypr.pre-rig`; copy
+it from there.
+
 A `#` after a space starts a comment.
 
 To uninstall, run `rigger uninstall`. It removes rigger's links and puts your

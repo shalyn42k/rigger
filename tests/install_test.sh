@@ -42,8 +42,10 @@ export PATH="$TMP/fakebin:$PATH"
 # ── the source: a clone of this repo with install.sh as it is now ───────────
 git clone -q "$REPO" "$TMP/src"
 cp "$REPO/install.sh" "$TMP/src/install.sh"
-git -C "$TMP/src" -c user.name=t -c user.email=t@t add install.sh
-git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "test: install.sh as it is" --allow-empty
+cp -a "$REPO/bin/." "$TMP/src/bin/"
+cp -a "$REPO/lib/." "$TMP/src/lib/"
+git -C "$TMP/src" -c user.name=t -c user.email=t@t add install.sh bin lib
+git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "test: the code as it is" --allow-empty
 export RIGGER_REPO="$TMP/src"
 export RIGGER_BRANCH="$(git -C "$TMP/src" branch --show-current)"
 
@@ -129,6 +131,19 @@ rm -f "$HOME/.local/bin/rigger"; echo "not ours" > "$HOME/.local/bin/rigger"
 out="$(run)"
 [[ "$(cat "$HOME/.local/bin/rigger")" == "not ours" && "$out" == *"left it alone"* ]] \
     && ok "a foreign ~/.local/bin/rigger isn't replaced" || bad "foreign: $out"
+
+# ── the running config is refused as a rig, and asked again ─────────────────
+export HOME="$TMP/home2"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+mkdir -p "$XDG_CONFIG_HOME/hypr"; : > "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+answers "$XDG_CONFIG_HOME/hypr" "$XDG_CONFIG_HOME" "$TMP/solo" ""
+out="$(run --no-deps)"; code=$?
+[[ $code == 0 ]] && ok "an install with refused folders succeeds" || bad "own: $code $out"
+[[ "$(grep -c "rigger takes that folder over" <<< "$out")" == 2 ]] \
+    && ok "~/.config/hypr and ~/.config are refused with the message" || bad "own message: $out"
+! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
+    && ok "neither becomes a rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
+[[ "$out" == *"added rig: solo"* ]] && ok "the good rig after them is added" || bad "own solo: $out"
 
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"

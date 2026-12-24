@@ -57,7 +57,9 @@ still on.
    marked `!` stops the switch here, before anything has changed; the rest are
    printed as `need` lines and the switch goes on. `--force` skips the stage.
 1. **preflight** — everything the new rig will take in `~/.config` must be
-   free. If not, stop: nothing has changed yet.
+   free, and the rig must not be `~/.config/hypr` itself
+   (`rigs_is_riggers_own`, also asked by `rigs add`): its entry point would load
+   itself. If not, stop: nothing has changed yet.
 2. **links** — remove the old rig's symlinks by the manifest, make the new
    ones, write the manifest and `active`. The only step whose failure aborts
    the switch.

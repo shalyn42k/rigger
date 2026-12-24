@@ -518,6 +518,16 @@ cmd_rigs() {
     case "$sub" in
         add)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
+            # The running config can't be a rig where it is. Links in the path
+            # are kept: going through ~/.config/hypr is what is looked for.
+            # Exit 3 tells install.sh to ask for another folder.
+            local path="$2" hypr
+            [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
+            [[ "$path" == /* ]] || path="$PWD/$path"
+            if hypr="$(rigs__find_hypr "$path")" && rigs_is_riggers_own "$hypr"; then
+                rigs_own_message "$2"
+                exit 3
+            fi
             rigs__lua "$2" "" "$RIGS_GUARD"'
                 local rigreg = require("rigreg")
                 local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"))

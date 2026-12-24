@@ -206,8 +206,16 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
         fi
         path="$(cd "$path" && pwd)"
         # One rig: the registry knows how to add it and says why it can't.
-        if out="$("$RIGGER" rigs add "$path" 2>&1)"; then
+        code=0
+        out="$("$RIGGER" rigs add "$path" 2>&1)" || code=$?
+        if (( code == 0 )); then
             ok "added rig: $out"
+            continue
+        fi
+        # The running config (exit 3): a `rigs =` line would bring it in anyway.
+        if (( code == 3 )); then
+            warn "${out%%$'\n'*}"
+            while IFS= read -r line; do info "$line"; done <<< "${out#*$'\n'}"
             continue
         fi
         # Not a rig itself; maybe a folder of rigs. Keep the line only if it

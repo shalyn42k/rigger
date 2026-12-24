@@ -74,8 +74,15 @@ links_plan() {
 # first change: a switch that stops halfway leaves a desktop assembled from two
 # rigs, which is worse than a switch that didn't start.
 links_preflight() {
-    local rig="$1" cfg target link backup rc=0
+    local rig="$1" cfg target link backup hypr rc=0
     cfg="$(links__config_home)"
+
+    # `rigs add` refuses such a rig; a line written by hand or a scanned folder
+    # gets here. Only the rig asked for: leaving a broken one has to work.
+    if hypr="$(rigs_hypr "$rig")" && rigs_is_riggers_own "$hypr"; then
+        rigs_own_message "$(rigs_path "$rig")" "$rig"
+        return 1
+    fi
 
     if [[ -e "$cfg/hypr" && ! -d "$cfg/hypr" && ! -L "$cfg/hypr" ]]; then
         echo "preflight: $cfg/hypr is a file, not a directory" >&2
