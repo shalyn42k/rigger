@@ -519,24 +519,21 @@ cmd_rigs() {
     case "$sub" in
         add)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
-            # The running config can't be a rig where it is: a path that goes
-            # through ~/.config/hypr gets it copied and the copy added
-            # (lib/adopt.sh). Links in the path are kept: going through is what
-            # is looked for. A copy of rigger's own folder is refused; exit 3
+            # The running config can't be a rig where it is: it is copied and
+            # the copy added (lib/adopt.sh). Links in the path are kept: going
+            # through ~/.config/hypr is what is looked for. A rig deeper inside
+            # that folder and a copy of rigger's own folder are refused; exit 3
             # tells install.sh to ask for another folder.
             local path="$2" hypr
             [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
             [[ "$path" == /* ]] || path="$PWD/$path"
-            # With no config found, only ~/.config/hypr itself is adopted (and
-            # told it has none): a mistyped folder inside it is just not a rig.
             hypr="$(rigs__find_hypr "$path")" || hypr="$path"
-            if { [[ -e "$hypr/hyprland.lua" ]] || [[ "$path" -ef "$CONFIG_HOME/hypr" ]]; } \
-                && rigs_through_hypr "$hypr"; then
+            if [[ "$hypr" -ef "$CONFIG_HOME/hypr" ]] && rigs_through_hypr "$hypr"; then
                 adopt_config "$2"
                 return
             fi
-            if [[ -e "$hypr/hyprland.lua" ]] && rigs_is_entry "$hypr"; then
-                rigs_own_message "$2"
+            if [[ -e "$hypr/hyprland.lua" ]] && rigs_is_riggers_own "$hypr"; then
+                rigs_own_message "$path"
                 exit 3
             fi
             rigs__lua "$2" "" "$RIGS_GUARD"'

@@ -163,6 +163,13 @@ out="$("$RIGGER" uninstall 2>&1)" || bad "uninstall: $out"
 [[ "$out" == *'rigger-rigs/my/hypr'* && "$out" != *"changed it since"* ]] \
     && ok "uninstall names the store entry, not as changed" || bad "uninstall: $out"
 
+# The same, but the first add comes after install: only hypr-was-symlink knows.
+sandbox; config "$HOME/dots/hypr"; ln -s "$HOME/dots/hypr" "$C/hypr"; good_rig "$HOME/rigs/other"
+declare_line "other = $HOME/rigs/other"; run install
+add "$C/hypr"; added "a linked config is adopted after install too" my
+check "as a link to the same folder" test "$(readlink "$STORE/my/hypr")" = "$HOME/dots/hypr"
+run switch my; check "and the user's bind loads" loaded
+
 # ── the name `my` is taken ──────────────────────────────────────────────────
 sandbox; config "$C/hypr"; good_rig "$HOME/rigs/my"; good_rig "$HOME/scan/my-2"
 declare_line "my = $HOME/rigs/my"; declare_line "rigs = $HOME/scan"

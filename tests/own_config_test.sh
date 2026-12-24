@@ -121,6 +121,11 @@ adopted "~/rigs/x -> ~/.config/hypr" "$HOME/rigs/x"
 sandbox; rmdir "$C"; mkdir -p "$HOME/realconfig"; ln -s realconfig "$C"; config "$C/hypr"
 adopted "~/.config is a link, the rig given by its real path" "$HOME/realconfig/hypr"
 
+sandbox; config "$C/hypr"; config "$C/hypr/rigs/a"
+refused "a rig kept inside ~/.config/hypr" "$C/hypr/rigs/a"
+[[ "$MSG" == *"is inside ~/.config/hypr"* && "$MSG" != *"rigs add"* ]] \
+    && ok "it says to move that one out, not to take the whole config" || bad "inside: $MSG"
+
 sandbox; good_rig "$HOME/rigs/other"; declare_line "other = $HOME/rigs/other"
 rigger install > /dev/null 2>&1 || bad "setup: install"
 refused "rigger's folder, with no config of the user's before it" "$C/hypr"
@@ -133,6 +138,7 @@ sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"; declare_line "other = $H
 rigger install > /dev/null 2>&1 || bad "setup: install"
 cp -a "$C/hypr" "$HOME/copy"
 refused "a cp -a of rigger's folder, with a config of the user's kept" "$HOME/copy"
+[[ "$MSG" == *"copy of rigger's own folder"* ]] && ok "it says what that copy is" || bad "copy message: $MSG"
 follow "that refusal's command"
 
 # ── refused at preflight ────────────────────────────────────────────────────
@@ -154,6 +160,27 @@ preflight_refuses() {  # <label> <rigs.conf line>
 }
 preflight_refuses "a line written by hand" "mine = $TMP/$((n + 1))/home/.config/hypr" mine
 preflight_refuses "rigs = ~/.config" 'rigs = ~/.config' hypr
+
+# It also names the line to take out: with the line still first, install would
+# refuse again after every `rigs add`.
+names_line() {  # <label> <rigs.conf text> <expected in the message>
+    sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"
+    ln -s "$C/hypr" "$HOME/rigs/linked"
+    mkdir -p "$C/rigger"; printf '%s\n' "$2" > "$CONF"
+    local out; out="$(rigger install 2>&1)"
+    [[ "$out" == *"$3"* ]] && ok "names the line: $1" || bad "$1: ${out:0:500}"
+}
+names_line "a declared rig" $'# mine\n\n  mine =  ~/.config/hypr  # my own\nother = ~/rigs/other' \
+    'take out line 3 of '"$TMP/$((n + 1))"'/home/.config/rigger/rigs.conf, or this comes back: "mine =  ~/.config/hypr"'
+names_line "a scanned folder" $'rigs = ~/.config\nother = ~/rigs/other' \
+    'take out line 1 of '"$TMP/$((n + 1))"'/home/.config/rigger/rigs.conf, or this comes back: "rigs = ~/.config"'
+names_line "a link among good rigs, not the other scan line" $'rigs = ~/none\nrigs = ~/rigs' 'line 2 of '
+
+# Following the message to the end gets out of it.
+sandbox; config "$C/hypr"; mkdir -p "$C/rigger"; echo 'mine = ~/.config/hypr' > "$CONF"
+rigger install >/dev/null 2>&1 && bad "a broken first line was accepted"
+rigger rigs add "$C/hypr" >/dev/null 2>&1; sed -i '/^mine/d' "$CONF"
+out="$(rigger install 2>&1)" && loaded && ok "copy added, line removed: install works" || bad "still refused: ${out:0:300}"
 
 # The preflight's message names a command that works.
 sandbox; config "$C/hypr"; declare_line "rigs = ~/.config"

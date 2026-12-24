@@ -159,6 +159,14 @@ out="$(run --no-deps)"; code=$?
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "and no rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 
+fresh home4; rm "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+answers "$XDG_CONFIG_HOME/hypr" "$TMP/solo" ""
+out="$(run --no-deps)"; code=$?
+[[ $code == 0 && "$out" == *"no hyprland.lua in it"* ]] \
+    && ok "a refused config is said, and the installer goes on" || bad "refused: $code $out"
+! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
+    && ok "and no rigs = line for it" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
+
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
 

@@ -45,7 +45,8 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `${XDG_DATA_HOME:-~/.local/share}/rigger-rigs/<name>/`, mode 700 — a user's
   own config, adopted by `rigs add ~/.config/hypr` (`lib/adopt.sh`): `hypr/` is
   the copy (or a link, when `~/.config/hypr` was one) and `.origin` holds the
-  source path, its fingerprint and the fingerprint right after adopting.
+  source path, its fingerprint and the fingerprint right after adopting (the
+  word `link` for both when `hypr` is a link).
   Entries are never removed. Not `~/.local/share/rigger`: that is the clone.
 
 A rig's own folder is read and never written. So is the source of an adopted
@@ -160,8 +161,8 @@ then go through the matching part of `docs/manual-testing.md` by hand.
 The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
 the installer, adopting a config and the settings models. `entry.lua` has a sandbox test of its
 load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
-real Hyprland). Nothing automated covers the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
-release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
+real Hyprland). Nothing automated covers the other Lua that runs inside Hyprland, `lib/links.sh` (preflight
+beyond its refusal of `~/.config/hypr`, release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping
 daemons, `rigdo`, the QML and the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
 

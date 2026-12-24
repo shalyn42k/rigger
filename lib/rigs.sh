@@ -98,11 +98,37 @@ rigs_is_riggers_own() {
     rigs_is_entry "$1" || rigs_through_hypr "$1"
 }
 
+# The line of rigs.conf a rig comes from, as <number>:<line>: its own line, or the
+# `rigs =` line of the folder it was found in.
+rigs__line_of() {  # <rig name> <rig path>
+    local line key value n=0 conf
+    conf="$(rigs_config)"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        n=$((n + 1))
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="$(rigs__strip_comment "$line")"
+        line="${line%"${line##*[![:space:]]}"}"
+        [[ "$line" == *=* ]] || continue
+        key="${line%%=*}"; value="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value/#\~/$HOME}"
+        case "$key" in
+            active|dotfiles) continue ;;
+            rigs) [[ "$value/$1" == "$2" ]] || continue ;;
+            *)    [[ "$key" == "$1" && "$value" == "$2" ]] || continue ;;
+        esac
+        printf '%s:%s\n' "$n" "$line"
+        return 0
+    done < "$conf"
+    return 1
+}
+
 # Why <path> was refused and what to do instead, on stderr. The second argument
 # is the rig's name when a switch or an install was refused: another rig is then
 # suggested, if there is one. Needs lib/links.sh as well.
 rigs_own_message() {
-    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored
+    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at
     hypr="$(links__config_home)/hypr"
     was="$(rigger_state_dir)/hypr-was-symlink"
 
@@ -122,7 +148,14 @@ rigs_own_message() {
     fi
 
     {
-        if [[ -z "$source$link" ]]; then
+        at="$(rigs__find_hypr "$path")" || at="$path"
+        if rigs_through_hypr "$at" && [[ ! "$at" -ef "$hypr" ]]; then
+            printf 'rigger: %q is inside ~/.config/hypr, and rigger takes that folder over.\n' "$path"
+            echo "  Move that rig somewhere else and add it from there."
+            source="" link=""
+        elif ! rigs_through_hypr "$at" && rigs_is_entry "$at"; then
+            printf "rigger: %q is a copy of rigger's own folder, not a config of yours.\n" "$path"
+        elif [[ -z "$source$link" ]]; then
             printf "rigger: %q is rigger's own folder, not a config of yours.\n" "$path"
         else
             printf 'rigger: %q is the config Hyprland runs now, and rigger takes that folder over.\n' "$path"
@@ -134,6 +167,10 @@ rigs_own_message() {
         elif [[ -n "$source" ]]; then
             echo "  Let rigger take a copy of your config instead:"
             printf '    rigger rigs add %q\n' "$hypr"
+        fi
+        if [[ -n "$rig" ]] && where="$(rigs__line_of "$rig" "$path")"; then
+            printf '  Then take out line %s of %s, or this comes back: "%s"\n' \
+                "${where%%:*}" "$(rigs_config)" "${where#*:}"
         fi
         if [[ -n "$rig" ]]; then
             while IFS=$'\t' read -r name ignored other ignored; do
