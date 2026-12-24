@@ -36,8 +36,11 @@ Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
 
 A `#` after a space starts a comment.
 
-To undo everything, run `rigger uninstall`. It restores your original
-`~/.config`.
+To uninstall, run `rigger uninstall`. It removes rigger's links and puts your
+own `~/.config/hypr` back. It leaves `~/.config/rigger` and the state in
+`~/.local/state/rigger` (delete them by hand if you want), the programs the
+last rig started keep running until you log out, and the GTK theme and colours
+stay as that rig set them.
 
 ## Use
 

@@ -1033,8 +1033,14 @@ cmd_install() {
 cmd_uninstall() {
     links_release_all
     [[ -L "$CONFIG_HOME/hypr-shared" ]] && rm -f "$CONFIG_HOME/hypr-shared"
-    echo "removed rigger's links; $RIGGER_CONFIG and the state are untouched"
-    echo "running shells were left alone — log out to start clean"
+    echo "restored: rigger's links are gone and your own ~/.config/hypr is back"
+    echo
+    echo "still there, on purpose:"
+    echo "  $RIGGER_CONFIG  (your rigs.conf and per-rig settings)"
+    echo "  ${XDG_STATE_HOME:-$HOME/.local/state}/rigger  (state), and the rigswitch folder next to it"
+    echo "  remove them by hand if you want: rm -r <folder>"
+    echo "  the daemons the last rig started keep running until you log out; nothing starts them again"
+    echo "  the GTK theme and colours stay as the last rig set them"
 }
 
 case "${1:-}" in
