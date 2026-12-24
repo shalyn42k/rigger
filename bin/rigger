@@ -6,7 +6,9 @@
 #   rigger switch <name> [--force]
 #                               switch to a rig; --force skips the check of what
 #                               the rig asks for (see rigger check)
-#   rigger menu                 the switcher overlay (SUPER+SHIFT+D)
+#   rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
+#                               opens already pointed at it (the settings window's
+#                               Switch button), and an open switcher is left open
 #   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
@@ -426,12 +428,16 @@ cmd_scan() {
 # Started by path, not by a name in ~/.config/quickshell: that directory belongs
 # to the rigs, and rigger has no business taking a name inside it.
 surface() {
-    local dir="$1" pattern="$2" before="${3:-}"
+    local dir="$1" pattern="$2" before="${3:-}" to="${4:-}"
     [[ -x /usr/bin/qs ]] || { echo "rigger: quickshell (qs) not found" >&2; exit 1; }
     if pgrep -f "$pattern" >/dev/null; then
-        pkill -f "$pattern"
+        # Asked for a particular rig: an open switcher stays open, not toggled off.
+        [[ -n "$to" ]] || pkill -f "$pattern"
         exit 0
     fi
+    # Only the name given now reaches qs, never one left in our environment.
+    unset RIGGER_SWITCH_TO
+    [[ -z "$to" ]] || export RIGGER_SWITCH_TO="$to"
     # Anything that has to happen while OUR window is not yet on screen goes here,
     # after the toggle check so that closing the surface doesn't pay for it.
     #
@@ -450,7 +456,7 @@ surface() {
     rm -f "${XDG_RUNTIME_DIR:-/nonexistent}"/rigger/frame-*.png 2>/dev/null || true
 }
 
-cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe"; }
+cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe" "${1:-}"; }
 
 # What the settings window needs that isn't there, or nothing. One name, the
 # first missing, because each later check needs the earlier one to pass.
@@ -1047,7 +1053,7 @@ case "${1:-}" in
     install)   shift; cmd_install "$@" ;;
     uninstall) shift; cmd_uninstall "$@" ;;
     switch)    shift; cmd_switch "$@" ;;
-    menu)      cmd_menu ;;
+    menu)      shift; cmd_menu "$@" ;;
     settings)  cmd_settings ;;
     status)    cmd_status ;;
     doctor)    shift; cmd_doctor "$@" ;;

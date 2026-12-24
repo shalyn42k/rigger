@@ -76,6 +76,21 @@ else
     ok "src/switch/shell.qml and ${#top[@]} files it uses: compiled"
 fi
 
+# 1b. The same, started the way `rigger menu <rig>` starts it. Nothing here can
+# watch select() run (no compositor, no rigs), so this proves the file still
+# loads with the variable set, and the grep that it is read at all.
+out="$(RIGGER_SWITCH_TO=alpha timeout 30 "$QS" -p "$tmp/shell" 2>&1)"
+rest="$(printf '%s\n' "$out" | problems | grep -vE 'No PanelWindow backend loaded|Failed to load configuration')"
+if [[ -n "$rest" ]]; then
+    bad "src/switch/shell.qml with RIGGER_SWITCH_TO set" "$rest"
+elif ! printf '%s\n' "$out" | grep -q 'No PanelWindow backend loaded'; then
+    bad "src/switch/shell.qml with RIGGER_SWITCH_TO set did not get as far as its first window" "$(printf '%s\n' "$out" | strip | tail -5)"
+elif ! grep -q 'Quickshell.env("RIGGER_SWITCH_TO")' "$REPO/src/switch/shell.qml"; then
+    bad "src/switch/shell.qml does not read RIGGER_SWITCH_TO"
+else
+    ok "src/switch/shell.qml loads with RIGGER_SWITCH_TO set"
+fi
+
 # 2. Every transition, through Reveal's own Loader.
 cp -rL "$REPO/src/switch" "$tmp/harness"
 {

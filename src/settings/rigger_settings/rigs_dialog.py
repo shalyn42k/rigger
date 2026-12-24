@@ -286,7 +286,8 @@ class RigsDialog(Adw.Dialog):
         commands.write(argv, done)
 
     def _switch(self, name):
-        # Detached, then quit: the switch shows its own full-screen overlay, and
-        # this window must not sit on top of it.
-        commands.detach(["rigger", "switch", name])
+        # Through the switcher, pointed at this rig: it asks about what the rig
+        # needs, shows the overlay and reports a failure. Detached, then quit:
+        # this window must not sit on top of the overlay.
+        commands.detach(["rigger", "menu", name])
         self.win.get_application().quit()

@@ -140,3 +140,15 @@ class Transition(unittest.TestCase):
         self.assertEqual(r.read_transition(None, self.cfg), "none")
         self.assertEqual(run(r.transition_cmd("a", None)).returncode, 0)
         self.assertEqual(r.read_transition("a", self.cfg), "")
+
+
+class SwitchButton(unittest.TestCase):
+    def test_switch_goes_through_the_switcher(self):
+        # rigs_dialog imports Gtk, so it can't load without a display; read the
+        # source instead, and fail if _switch stops opening the switcher.
+        import pathlib
+        src = (pathlib.Path(__file__).resolve().parents[2]
+               / "src/settings/rigger_settings/rigs_dialog.py").read_text()
+        body = src.split("def _switch(self, name):")[1].split("\n    def ")[0]
+        self.assertIn('commands.detach(["rigger", "menu", name])', body)
+        self.assertNotIn('"switch"', body)

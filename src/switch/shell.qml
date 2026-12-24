@@ -502,11 +502,25 @@ ShellRoot {
     // move only that output's copy.
     property int currentIndex: 0
 
+    // `rigger menu <rig>` (the settings window's Switch button) starts this shell
+    // with RIGGER_SWITCH_TO set: once the rig list is in, do what Enter on that
+    // card does, once. A name the list doesn't hold leaves the picker as it is.
+    property string switchTo: Quickshell.env("RIGGER_SWITCH_TO") || ""
+    property bool switchToHandled: false
+
     Connections {
         target: Rigs
         function onListChanged() {
             const i = Rigs.list.findIndex(r => r.active);
             if (i >= 0) root.currentIndex = i;
+            if (root.switchTo !== "" && !root.switchToHandled && Rigs.list.length > 0) {
+                root.switchToHandled = true;
+                const j = Rigs.list.findIndex(r => r.name === root.switchTo);
+                if (j >= 0) {
+                    root.currentIndex = j;
+                    root.select(root.switchTo);
+                }
+            }
         }
     }
 

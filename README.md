@@ -151,6 +151,7 @@ to get back to a rig whose check is wrong.
 ```
 rigger switch <name>    switch to a rig
 rigger switch <name> --force   switch without checking what the rig asks for
+rigger menu [<rig>]    open the switcher, already pointed at <rig> if given
 rigger status           show the active rig
 rigger rigs add <path>  add a rig
 rigger transition <rig> the look a switch to that rig plays, and its usual duration
