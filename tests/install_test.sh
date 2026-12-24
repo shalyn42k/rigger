@@ -132,18 +132,32 @@ out="$(run)"
 [[ "$(cat "$HOME/.local/bin/rigger")" == "not ours" && "$out" == *"left it alone"* ]] \
     && ok "a foreign ~/.local/bin/rigger isn't replaced" || bad "foreign: $out"
 
-# ── the running config is refused as a rig, and asked again ─────────────────
-export HOME="$TMP/home2"
-export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
-mkdir -p "$XDG_CONFIG_HOME/hypr"; : > "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+# ── the running config: a copy is taken and added ───────────────────────────
+fresh() {  # <name>: another HOME, with its own ~/.config/hypr
+    export HOME="$TMP/$1"
+    export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+    mkdir -p "$XDG_CONFIG_HOME/hypr"; : > "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+}
+fresh home2
 answers "$XDG_CONFIG_HOME/hypr" "$XDG_CONFIG_HOME" "$TMP/solo" ""
 out="$(run --no-deps)"; code=$?
-[[ $code == 0 ]] && ok "an install with refused folders succeeds" || bad "own: $code $out"
-[[ "$(grep -c "rigger takes that folder over" <<< "$out")" == 2 ]] \
-    && ok "~/.config/hypr and ~/.config are refused with the message" || bad "own message: $out"
+[[ $code == 0 ]] && ok "an install that adopts the running config succeeds" || bad "own: $code $out"
+[[ "$out" == *"added rig: my"$'\n'*"copied your config to ~/.local/share/rigger-rigs/my/hypr"*"edit it there"* ]] \
+    && ok "the name and the message are printed apart" || bad "own message: $out"
+[[ "$out" == *"already added as my"* ]] && ok "~/.config answers with the same rig" || bad "twice: $out"
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "neither becomes a rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 [[ "$out" == *"added rig: solo"* ]] && ok "the good rig after them is added" || bad "own solo: $out"
+
+# ── a config that can't be copied doesn't come in as a `rigs =` line ────────
+fresh home3
+ln -s nowhere "$XDG_CONFIG_HOME/hypr/broken"
+answers "$XDG_CONFIG_HOME" "$TMP/solo" ""
+out="$(run --no-deps)"; code=$?
+[[ $code == 0 && "$out" == *"couldn't copy your config"*"broken"* ]] \
+    && ok "a failed copy is said, and the installer goes on" || bad "dangling: $code $out"
+! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
+    && ok "and no rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"

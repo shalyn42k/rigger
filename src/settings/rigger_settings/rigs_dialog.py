@@ -279,7 +279,7 @@ class RigsDialog(Adw.Dialog):
         def done(ok, message):
             self.busy, self.wrote = False, True
             if ok:
-                self.toast(said or (("added: " if argv[2] == "add" else "") + message))
+                self.toast(said or (registry.added_toast(message) if argv[2] == "add" else message))
             else:
                 self.toast(message)
             self._pump()

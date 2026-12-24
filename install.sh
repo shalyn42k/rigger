@@ -206,16 +206,27 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
         fi
         path="$(cd "$path" && pwd)"
         # One rig: the registry knows how to add it and says why it can't.
+        # The name is on stdout; what rigger did, or why not, on stderr.
         code=0
-        out="$("$RIGGER" rigs add "$path" 2>&1)" || code=$?
+        said="$(mktemp)"
+        out="$("$RIGGER" rigs add "$path" 2>"$said")" || code=$?
+        msg="$(cat "$said")"
+        rm -f -- "${said:?}"
         if (( code == 0 )); then
             ok "added rig: $out"
+            if [[ -n "$msg" ]]; then
+                while IFS= read -r line; do info "$line"; done <<< "$msg"
+            fi
             continue
         fi
-        # The running config (exit 3): a `rigs =` line would bring it in anyway.
-        if (( code == 3 )); then
+        out="$msg"
+        # The running config that couldn't be taken: a `rigs =` line would
+        # bring it in anyway.
+        if (( code == 3 )) || [[ "$out" == "rigger: couldn't copy your config"* ]]; then
             warn "${out%%$'\n'*}"
-            while IFS= read -r line; do info "$line"; done <<< "${out#*$'\n'}"
+            if [[ "$out" == *$'\n'* ]]; then
+                while IFS= read -r line; do info "$line"; done <<< "${out#*$'\n'}"
+            fi
             continue
         fi
         # Not a rig itself; maybe a folder of rigs. Keep the line only if it

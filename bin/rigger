@@ -44,6 +44,7 @@ set -euo pipefail
 RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
+source "$RIGGER/lib/adopt.sh"
 source "$RIGGER/lib/daemons.sh"
 source "$RIGGER/lib/rigart.sh"
 source "$RIGGER/lib/health.sh"
@@ -518,13 +519,23 @@ cmd_rigs() {
     case "$sub" in
         add)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
-            # The running config can't be a rig where it is. Links in the path
-            # are kept: going through ~/.config/hypr is what is looked for.
-            # Exit 3 tells install.sh to ask for another folder.
+            # The running config can't be a rig where it is: a path that goes
+            # through ~/.config/hypr gets it copied and the copy added
+            # (lib/adopt.sh). Links in the path are kept: going through is what
+            # is looked for. A copy of rigger's own folder is refused; exit 3
+            # tells install.sh to ask for another folder.
             local path="$2" hypr
             [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
             [[ "$path" == /* ]] || path="$PWD/$path"
-            if hypr="$(rigs__find_hypr "$path")" && rigs_is_riggers_own "$hypr"; then
+            # With no config found, only ~/.config/hypr itself is adopted (and
+            # told it has none): a mistyped folder inside it is just not a rig.
+            hypr="$(rigs__find_hypr "$path")" || hypr="$path"
+            if { [[ -e "$hypr/hyprland.lua" ]] || [[ "$path" -ef "$CONFIG_HOME/hypr" ]]; } \
+                && rigs_through_hypr "$hypr"; then
+                adopt_config "$2"
+                return
+            fi
+            if [[ -e "$hypr/hyprland.lua" ]] && rigs_is_entry "$hypr"; then
                 rigs_own_message "$2"
                 exit 3
             fi
@@ -1057,6 +1068,7 @@ cmd_uninstall() {
     echo "  remove them by hand if you want: rm -r <folder>"
     echo "  the daemons the last rig started keep running until you log out; nothing starts them again"
     echo "  the GTK theme and colours stay as the last rig set them"
+    adopt_report
 }
 
 case "${1:-}" in

@@ -34,22 +34,36 @@ rigs = ~/dotfiles/rigs              # every rig inside this folder
 Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
 ```
 
-The config you run now, `~/.config/hypr`, can't be a rig where it is: rigger
-takes that folder over. Add a copy of it instead (if `~/.config/hypr` is a
-link, add the folder it points to):
+### Your own config and a second one
+
+The config you run now, `~/.config/hypr`, can't stay where it is as a rig:
+rigger takes that folder over. So when you add it, rigger takes a copy and adds
+that. Add your config first, then the other one:
 
 ```
-mkdir -p ~/rigs/my && cp -a ~/.config/hypr ~/rigs/my/hypr
-rigger rigs add ~/rigs/my
+rigger rigs add ~/.config/hypr      # your own config, as the rig "my"
+rigger rigs add ~/rigs/other        # a second one
 ```
 
-Once rigger is installed, your own config is in `~/.config/hypr.pre-rig`; copy
-it from there.
+`~/.config/hypr` itself is only read. **From then on, edit your config in
+`~/.local/share/rigger-rigs/my/hypr`**: that copy is what the rig runs. If
+`~/.config/hypr` is a link (into your dotfiles, say), nothing is copied: the rig
+links to the same folder, and you keep editing it there. If the name `my` is
+taken, the rig is `my-2`.
+
+Only the `hypr` folder is taken, not `kitty`, `waybar` and the other folders
+next to it in `~/.config`. A link inside your config that leads nowhere stops
+the copy; rigger names it.
+
+Running the first command again answers with the rig you already have. If you
+changed `~/.config/hypr` itself since, it makes a new copy and keeps the old one.
 
 A `#` after a space starts a comment.
 
 To uninstall, run `rigger uninstall`. It removes rigger's links and puts your
-own `~/.config/hypr` back. It leaves `~/.config/rigger` and the state in
+own `~/.config/hypr` back as it was before rigger. Changes you made to the copy
+are not in it: uninstall lists your copies and says which ones you changed. It
+keeps them, and leaves `~/.config/rigger` and the state in
 `~/.local/state/rigger` (delete them by hand if you want), the programs the
 last rig started keep running until you log out, and the GTK theme and colours
 stay as that rig set them.

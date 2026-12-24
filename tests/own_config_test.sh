@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # A rig that is the running ~/.config/hypr itself. Once rigger owns that folder,
 # such a rig names rigger: entry.lua would load itself and none of the user's
-# binds would load. So either `rigs add` (or the preflight) refuses and nothing
-# on disk changes, or the user's own bind is there after install.
+# binds would load. So `rigs add` takes a copy of it and adds that; the
+# preflight (and `rigs add` of a copy of rigger's folder) refuses and changes
+# nothing; and the user's own bind is there after install.
 #
 # hyprctl and the other programs that could reach a session are stand-ins that do
 # nothing. Every case starts from a fresh HOME.
@@ -33,6 +34,7 @@ sandbox() {  # a fresh HOME with an empty ~/.config
     n=$((n + 1))
     export HOME="$TMP/$n/home"
     export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
+    export XDG_DATA_HOME="$HOME/.local/share"
     C="$XDG_CONFIG_HOME"
     CONF="$C/rigger/rigs.conf"
     mkdir -p "$C"
@@ -81,7 +83,7 @@ follow() {  # <label> : run the message's own commands, then the rig must load
     local cmds name out
     cmds="$(sed -n 's/^    //p' <<< "$MSG")"
     [[ -n "$cmds" ]] || { bad "$1: the message gives no commands: $MSG"; return; }
-    out="$(bash -ec "$cmds" 2>&1)" || { bad "$1: the commands failed: $out"; return; }
+    out="$(bash -ec "$cmds" 2>"$TMP/err")" || { bad "$1: the commands failed: $(cat "$TMP/err")"; return; }
     name="$(tail -1 <<< "$out")"
     if [[ -L "$C/hypr/hyprland.lua" && "$(readlink -f "$C/hypr/hyprland.lua")" == "$REPO/.config/hypr-shared/entry.lua" ]]; then
         out="$(rigger switch "$name" 2>&1)" || { bad "$1: switch: $out"; return; }
@@ -91,55 +93,47 @@ follow() {  # <label> : run the message's own commands, then the rig must load
     if loaded; then ok "the message's commands give a rig that loads: $1"; else bad "$1: does not load"; fi
 }
 
-# ── refused by `rigs add` ───────────────────────────────────────────────────
-sandbox; config "$C/hypr"
-refused "~/.config/hypr" "$C/hypr"
-follow "a plain ~/.config/hypr"
+# ── `rigs add` takes a copy (the copy itself: tests/adopt_test.sh) ──────────
+adopted() {  # <label> <path> : add succeeds with a rig of rigger's own
+    local out code store="$HOME/.local/share/rigger-rigs"
+    out="$(rigger rigs add "$2" 2>"$TMP/err")"; code=$?
+    if [[ $code == 0 && -f "$store/$out/hypr/hyprland.lua" ]] \
+        && grep -qxF "$out = $store/$out" "$CONF"; then
+        ok "adopted: $1"
+    else
+        bad "$1: exit $code, $out $(head -c 200 "$TMP/err")"
+    fi
+}
 
-sandbox; config "$C/hypr"
-refused "~/.config" "$C"
-refused "a trailing slash" "$C/hypr/"
-refused "a doubled slash" "$C//hypr"
-refused "a path with .." "$HOME/.config/../.config/hypr"
-cd "$C" && refused "a relative path" "hypr"
+sandbox; config "$C/hypr"; adopted "~/.config/hypr" "$C/hypr"
+sandbox; config "$C/hypr"; adopted "~/.config" "$C"
+sandbox; config "$C/hypr"; adopted "a trailing slash" "$C/hypr/"
+sandbox; config "$C/hypr"; adopted "a doubled slash" "$C//hypr"
+sandbox; config "$C/hypr"; adopted "a path with .." "$HOME/.config/../.config/hypr"
+sandbox; config "$C/hypr"; cd "$C" && adopted "a relative path" "hypr"
 
 sandbox; config "$HOME/my dots/hypr"; ln -s "$HOME/my dots/hypr" "$C/hypr"
-refused "~/.config/hypr linked into dotfiles" "$C/hypr"
-[[ "$MSG" == *"It is a link"* && "$MSG" != *"cp -a"* ]] \
-    && ok "a link is answered with the folder it points to, no copy" || bad "link message: $MSG"
-follow "~/.config/hypr is a link (path with a space)"
+adopted "~/.config/hypr linked into dotfiles" "$C/hypr"
 
 sandbox; config "$C/hypr"; mkdir -p "$HOME/rigs"; ln -s "$C/hypr" "$HOME/rigs/x"
-refused "~/rigs/x -> ~/.config/hypr" "$HOME/rigs/x"
+adopted "~/rigs/x -> ~/.config/hypr" "$HOME/rigs/x"
 
 sandbox; rmdir "$C"; mkdir -p "$HOME/realconfig"; ln -s realconfig "$C"; config "$C/hypr"
-refused "~/.config is a link, the rig given by its real path" "$HOME/realconfig/hypr"
-
-sandbox; config "$C/hypr"; good_rig "$HOME/rigs/my"
-declare_line "good = $HOME/rigs/my"
-before_lua="$(cat "$C/hypr/hyprland.lua")"
-rigger install > /dev/null 2>&1 || bad "setup: install"
-refused "a second add after install" "$C/hypr"
-[[ "$MSG" == *"cp -a $C/hypr.pre-rig "*"/rigs/my-2/hypr"* ]] \
-    && ok "it copies hypr.pre-rig, into a folder that is free" || bad "pre-rig message: $MSG"
-follow "after install, from hypr.pre-rig"
-[[ "$(cat "$C/hypr.pre-rig/hyprland.lua")" == "$before_lua" ]] && ok "hypr.pre-rig is as it was" || bad "pre-rig changed"
-
-sandbox; config "$HOME/dots/hypr"; ln -s "$HOME/dots/hypr" "$C/hypr"; good_rig "$HOME/rigs/other"
-declare_line "other = $HOME/rigs/other"
-rigger install > /dev/null 2>&1 || bad "setup: install"
-refused "after install over a link" "$C/hypr"
-[[ "$MSG" == *"rigger rigs add $HOME/dots/hypr"* ]] \
-    && ok "it names the folder the old link pointed to" || bad "was-symlink message: $MSG"
-follow "after install over a link"
+adopted "~/.config is a link, the rig given by its real path" "$HOME/realconfig/hypr"
 
 sandbox; good_rig "$HOME/rigs/other"; declare_line "other = $HOME/rigs/other"
 rigger install > /dev/null 2>&1 || bad "setup: install"
 refused "rigger's folder, with no config of the user's before it" "$C/hypr"
-[[ "$MSG" == *"rigger's own"* && "$MSG" != *"cp -a"* && "$MSG" != *"rigs add"* ]] \
+[[ "$MSG" == *"rigger's own"* && "$MSG" != *"rigs add"* ]] \
     && ok "it only says the folder is rigger's" || bad "neither message: $MSG"
 cp -a "$C/hypr" "$HOME/copy"
 refused "a cp -a of rigger's folder" "$HOME/copy"
+
+sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"; declare_line "other = $HOME/rigs/other"
+rigger install > /dev/null 2>&1 || bad "setup: install"
+cp -a "$C/hypr" "$HOME/copy"
+refused "a cp -a of rigger's folder, with a config of the user's kept" "$HOME/copy"
+follow "that refusal's command"
 
 # ── refused at preflight ────────────────────────────────────────────────────
 preflight_refuses() {  # <label> <rigs.conf line>
@@ -160,6 +154,13 @@ preflight_refuses() {  # <label> <rigs.conf line>
 }
 preflight_refuses "a line written by hand" "mine = $TMP/$((n + 1))/home/.config/hypr" mine
 preflight_refuses "rigs = ~/.config" 'rigs = ~/.config' hypr
+
+# The preflight's message names a command that works.
+sandbox; config "$C/hypr"; declare_line "rigs = ~/.config"
+MSG="$(rigger install 2>&1)"
+out="$(bash -ec "$(sed -n 's/^    //p' <<< "$MSG")" 2>"$TMP/err")" \
+    && [[ "$out" == my && -f "$HOME/.local/share/rigger-rigs/my/hypr/hyprland.lua" ]] \
+    && ok "the preflight's command adopts the config" || bad "preflight command: $out $(cat "$TMP/err") $MSG"
 
 # ── accepted ────────────────────────────────────────────────────────────────
 accepted() {  # <label> <path> : add succeeds; NAME is the rig's name

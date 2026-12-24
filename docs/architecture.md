@@ -42,8 +42,14 @@ tools load the same file, so a bind is parsed one way everywhere.
   starts a new file and the nine before it rotate to `last-switch.1` … `.9`). `contract-applied` lives in a second folder,
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
 - `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch.
+- `${XDG_DATA_HOME:-~/.local/share}/rigger-rigs/<name>/`, mode 700 — a user's
+  own config, adopted by `rigs add ~/.config/hypr` (`lib/adopt.sh`): `hypr/` is
+  the copy (or a link, when `~/.config/hypr` was one) and `.origin` holds the
+  source path, its fingerprint and the fingerprint right after adopting.
+  Entries are never removed. Not `~/.local/share/rigger`: that is the clone.
 
-A rig's own folder is read and never written.
+A rig's own folder is read and never written. So is the source of an adopted
+config: it may be the only copy.
 
 ## A switch, step by step
 
@@ -109,6 +115,11 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   starts; a switch just never waits longer than that.
 - **Config files are written through a temp file**: write, parse the result,
   rename. A registry edit that would not parse is refused.
+- **The running config is copied, not registered.** A rig whose path goes
+  through `~/.config/hypr` would name rigger's own folder after install, and
+  `entry.lua` would load itself. The copy is built in an `.adopt-*` temporary
+  and moved into place whole; the registry line is written last, so an add that
+  was cut off is finished by running it again.
 - **Two registry parsers.** `lib/rigs.sh` and `lib/rigs.lua` both read
   `rigs.conf` and must agree: the set of folders linked into `~/.config`
   comes from them. Change one, change the other.
@@ -147,7 +158,7 @@ then go through the matching part of `docs/manual-testing.md` by hand.
 ## What the tests do not cover
 
 The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
-the installer and the settings models. `entry.lua` has a sandbox test of its
+the installer, adopting a config and the settings models. `entry.lua` has a sandbox test of its
 load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
 real Hyprland). Nothing automated covers the other Lua that runs inside Hyprland, `lib/links.sh` (preflight,
 release, `*.pre-rig`), `cmd_switch` and its stages, stopping and keeping

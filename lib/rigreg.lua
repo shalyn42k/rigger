@@ -189,15 +189,16 @@ local function basename(path)
     return trimmed:match("([^/]+)$") or trimmed
 end
 
--- Declare a rig. Returns the name it was given.
-function M.add(path, conf)
+-- Declare a rig. Returns the name it was given: <name> if one is passed, the
+-- folder's own otherwise.
+function M.add(path, conf, name)
     conf = conf or M.write_path()
     if not path or path == "" then
         error("usage: rigs add <path to a rig>", 0)
     end
 
     path = absolute(path)
-    local name = basename(path)
+    name = name or basename(path)
     check_name(name)
 
     -- Whether a folder is a rig is rigs.lua's answer, not a second one written

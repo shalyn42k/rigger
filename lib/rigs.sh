@@ -52,20 +52,19 @@ rigs__find_hypr() {
     return 1
 }
 
-# Would loading <hypr dir>/hyprland.lua load rigger itself, once rigger owns
-# ~/.config/hypr? Such a rig can't work: the entry point would load itself.
-# Needs lib/links.sh as well.
-#
-# Two ways to get there: the file is rigger's entry point (a folder rigger has
-# taken, or a copy of it), or the way to the file goes through ~/.config/hypr.
+# Is <hypr dir>/hyprland.lua rigger's entry point itself (a folder rigger has
+# taken, or a copy of it)? Needs lib/links.sh as well.
+rigs_is_entry() {
+    [[ "$(readlink -f -- "$1/hyprland.lua")" == "$(readlink -f -- "$(links_entry_target)")" ]]
+}
+
+# Does the way to <hypr dir>/hyprland.lua go through ~/.config/hypr?
 # The way is walked one symlink at a time and not resolved as a whole: a
 # ~/.config/hypr that links into ~/dotfiles/my/hypr doesn't stop a rig declared
 # as ~/dotfiles/my, because that path never goes through ~/.config/hypr.
-rigs_is_riggers_own() {
+rigs_through_hypr() {
     local file="$1/hyprland.lua" own at="" next part target hops=0
     local -a todo more
-
-    [[ "$(readlink -f -- "$file")" == "$(readlink -f -- "$(links_entry_target)")" ]] && return 0
 
     # ~/.config itself may be a link; the hypr in it is deliberately not followed.
     own="$(readlink -m -- "${XDG_CONFIG_HOME:-$HOME/.config}")/hypr"
@@ -93,11 +92,17 @@ rigs_is_riggers_own() {
     return 1
 }
 
+# Would loading <hypr dir>/hyprland.lua load rigger itself, once rigger owns
+# ~/.config/hypr? Such a rig can't work: the entry point would load itself.
+rigs_is_riggers_own() {
+    rigs_is_entry "$1" || rigs_through_hypr "$1"
+}
+
 # Why <path> was refused and what to do instead, on stderr. The second argument
 # is the rig's name when a switch or an install was refused: another rig is then
 # suggested, if there is one. Needs lib/links.sh as well.
 rigs_own_message() {
-    local path="$1" rig="${2:-}" hypr source="" link="" was dest=my n=2 name other ignored
+    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored
     hypr="$(links__config_home)/hypr"
     was="$(rigger_state_dir)/hypr-was-symlink"
 
@@ -122,17 +127,13 @@ rigs_own_message() {
         else
             printf 'rigger: %q is the config Hyprland runs now, and rigger takes that folder over.\n' "$path"
         fi
+        # lib/adopt.sh does the copying, from wherever the config is now.
         if [[ -n "$link" ]]; then
-            echo "  It is a link: add the folder it points to instead:"
-            printf '    rigger rigs add %q\n' "$link"
+            echo "  Your config is a link; let rigger add the folder it points to:"
+            printf '    rigger rigs add %q\n' "$hypr"
         elif [[ -n "$source" ]]; then
-            # A folder that is free: `cp -a X dir/hypr` into an existing one nests.
-            while [[ -e "$HOME/rigs/$dest" || -L "$HOME/rigs/$dest" ]]; do
-                dest="my-$n"; n=$((n + 1))
-            done
-            echo "  Give rigger a copy instead:"
-            printf '    mkdir -p ~/rigs/%s && cp -a %q ~/rigs/%s/hypr\n' "$dest" "$source" "$dest"
-            printf '    rigger rigs add ~/rigs/%s\n' "$dest"
+            echo "  Let rigger take a copy of your config instead:"
+            printf '    rigger rigs add %q\n' "$hypr"
         fi
         if [[ -n "$rig" ]]; then
             while IFS=$'\t' read -r name ignored other ignored; do
