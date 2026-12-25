@@ -64,7 +64,15 @@ if [[ -x "$cmd" ]]; then
     # file would grow in memory (tmpfs) for as long as a shell lives. Without the
     # reader the pipe would kill the action, so without gawk there is no watching.
     command -v gawk >/dev/null || exec "$cmd" "${@:2}"
-    tmp="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/rigdo.XXXXXX")" || exec "$cmd" "${@:2}"
+    # Never /tmp: the reader opens the file by its path, also after rigdo has
+    # removed the folder, and in /tmp another user could make it again with a
+    # link inside.
+    at="${XDG_RUNTIME_DIR:-}"
+    if [[ -z "$at" ]]; then
+        at="$(rigger_state_dir)"
+        mkdir -p "$at" 2>/dev/null || exec "$cmd" "${@:2}"
+    fi
+    tmp="$(mktemp -d "$at/rigdo.XXXXXX" 2>/dev/null)" || exec "$cmd" "${@:2}"
     # Once the folder is gone the reader can't write anywhere; it goes on
     # reading, so an action that stays can go on writing.
     trap 'rm -rf "$tmp"' EXIT

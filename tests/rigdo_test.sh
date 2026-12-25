@@ -136,4 +136,28 @@ for _ in $(seq 20); do run quick; grep -q 'quick in alpha failed: quick' "$TMP/n
 [ "$missed" -eq 0 ] && ok "an action faster than the reader: 20 of 20 lines" || bad "$missed lines missed"
 nothing_left && ok "nothing left in XDG_RUNTIME_DIR" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
 
+echo "10. no XDG_RUNTIME_DIR: nothing in /tmp"
+# /tmp is everyone's: a folder the reader still writes into after rigdo has
+# removed it could be made again by someone else, with a link inside.
+in_tmp() { ls -d /tmp/rigdo.* 2>/dev/null | LC_ALL=C sort; }
+action where "ls -d /tmp/rigdo.* > '$TMP/in-tmp' 2>/dev/null; ls -d '$XDG_STATE_HOME'/rigger/rigdo.* > '$TMP/in-state' 2>/dev/null; echo 'no runtime dir' >&2; exit 1"
+before="$(in_tmp)"
+saved="$XDG_RUNTIME_DIR"; unset XDG_RUNTIME_DIR
+run where
+grep -q 'where in alpha failed: no runtime dir' "$TMP/notes.log" && ok "the action runs and its error is shown" || bad "notes: $(cat "$TMP/notes.log")"
+[ "$(cat "$TMP/in-tmp")" = "$before" ] && ok "no folder of rigdo's in /tmp" || bad "in /tmp: $(cat "$TMP/in-tmp")"
+[ -s "$TMP/in-state" ] && ok "it is in rigger's state folder" || bad "no folder in the state folder"
+[ -z "$(ls -d "$XDG_STATE_HOME"/rigger/rigdo.* 2>/dev/null)" ] && ok "and gone afterwards" || bad "left: $(ls "$XDG_STATE_HOME/rigger")"
+
+# Nowhere to make it: the action runs as it is, not watched.
+# (The active rig is then found through the old "active =" line.)
+export XDG_STATE_HOME="$TMP/state-file"
+: > "$XDG_STATE_HOME"
+printf 'active = %s\n' "$TMP/active-link" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+ln -s "$rig" "$TMP/active-link"
+action alone "echo ran > '$TMP/alone.out'; exit 5"
+run alone
+[ "$RC" -eq 5 ] && [ -f "$TMP/alone.out" ] && ok "no folder to be had: the action still runs" || bad "exit $RC: $(cat "$TMP/notes.log")"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_RUNTIME_DIR="$saved"
+
 [ "$failed" -eq 0 ] && echo "rigdo: all ok" || { echo "rigdo: FAILED"; exit 1; }
