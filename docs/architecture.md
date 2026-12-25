@@ -126,6 +126,10 @@ still on.
    stop and pause during it are sent Play (`lib/players.sh`).
 7. **hooks** — the user's `post-switch`.
 
+`install.sh`, updating a clone inside a session, runs one `hyprctl reload` when
+`hyprctl configerrors` names `hyprland.lua`: Hyprland may have read `entry.lua`
+while git was replacing it, and then it stops watching the file.
+
 The switcher shows the new rig's wallpaper full-screen once `active:` arrives and
 fades out only when the new shell has drawn its own Background surface (told by
 address and process: Hyprland reuses addresses) on every monitor (and the layer set has settled), or after 8 s, so the last frame is the

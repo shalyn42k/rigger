@@ -105,6 +105,40 @@ out="$(run)"; code=$?
 out="$(run)"
 [[ "$out" == *"already up to date"* ]] && ok "a third run has nothing to do" || bad "uptodate: $out"
 
+# ── an error an update left on the screen is cleared, and only that ────────
+# git replaces entry.lua; Hyprland reads in between, says it can't open
+# hyprland.lua and stops watching. One reload clears it.
+cat > "$TMP/fakebin/hyprctl" <<EOF
+#!/usr/bin/env bash
+echo "\$1" >> "$TMP/hyprctl.log"
+case "\$1" in
+    configerrors) printf '%s\n' "\${FAKE_ERRORS:-}" ;;
+    reload) exit "\${FAKE_RELOAD_RC:-0}" ;;
+esac
+EOF
+chmod +x "$TMP/fakebin/hyprctl"
+reloads() { grep -c '^reload$' "$TMP/hyprctl.log" 2>/dev/null || true; }
+on_screen="Config error: cannot open $XDG_CONFIG_HOME/hypr/hyprland.lua"
+live() {  # [errors]: install.sh inside a session; sets out, code
+    : > "$TMP/hyprctl.log"
+    out="$(HYPRLAND_INSTANCE_SIGNATURE=test FAKE_ERRORS="${1:-}" run)"; code=$?
+}
+live "$on_screen"
+[[ $code == 0 && "$(reloads)" == 1 ]] && ok "the error on the screen: one reload, even with nothing new" || bad "reload: $code $(reloads) $out"
+live ""
+[[ "$(reloads)" == 0 ]] && ok "no error: no reload" || bad "reloaded: $(reloads)"
+live "Config error in ~/.config/hypr/colors.conf: nope"
+[[ "$(reloads)" == 0 ]] && ok "another file's error: no reload" || bad "reloaded: $(reloads)"
+: > "$TMP/hyprctl.log"; out="$(FAKE_ERRORS="$on_screen" run)"
+[[ "$(reloads)" == 0 ]] && ok "outside a session: no reload" || bad "reloaded: $(reloads)"
+FAKE_RELOAD_RC=1; export FAKE_RELOAD_RC; live "$on_screen"; unset FAKE_RELOAD_RC
+[[ $code == 0 && "$out" == *"Done."* ]] && ok "a reload that fails: the update is done all the same" || bad "failed reload: $code $out"
+# A first install has no error of ours to clear.
+: > "$TMP/hyprctl.log"
+out="$(HYPRLAND_INSTANCE_SIGNATURE=test FAKE_ERRORS="$on_screen" run --dir "$TMP/fresh-clone")"
+[[ -d "$TMP/fresh-clone/.git" && "$(reloads)" == 0 ]] && ok "a fresh clone: no reload" || bad "fresh: $(reloads) $out"
+run --dir "$CLONE" > /dev/null
+
 # Far behind: `git log | head` under pipefail ended the installer half way, with
 # the code updated and nothing after it done.
 ( cd "$TMP/src"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t

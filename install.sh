@@ -268,3 +268,13 @@ else
 fi
 printf '    %sSUPER + SHIFT + D%s  switch rigs\n' "$B" "$N"
 printf '    %sSUPER + SHIFT + B%s  settings\n' "$B" "$N"
+
+# git replaces entry.lua; Hyprland can read in between, say on the screen that it
+# can't open hyprland.lua, and stop watching the file, so the error stays. One
+# reload clears it. Also when nothing new came: a second run must clear it too.
+hyprland="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+if [[ -n "${old:-}" && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && "$hyprland" -ef "$DIR/.config/hypr-shared/entry.lua" ]]; then
+    # Into a variable, not a pipe: under pipefail a grep that leaves early fails.
+    errors="$(hyprctl configerrors 2>/dev/null || true)"
+    if [[ "$errors" == *hyprland.lua* ]]; then hyprctl reload >/dev/null 2>&1 || true; fi
+fi

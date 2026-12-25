@@ -20,6 +20,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A full disk no longer leaves the wrong programs running.** A switch whose
   list of programs can't be written stops and starts nothing, instead of going
   by the previous rig's list.
+- **An update clears the "cannot open hyprland.lua" error** it could leave on
+  the screen. If it is there now, run the update again.
 
 ## 0.6.0
 
