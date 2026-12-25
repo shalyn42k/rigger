@@ -5,7 +5,7 @@ user is in `README.md`; the working rules are in `CLAUDE.md`. Every claim here
 was checked against the code; where a design note in `docs/design/` disagrees,
 the code is right and the note is old.
 
-Checked against the code at 0.6.0.
+Checked against the code at 0.6.1.
 
 ## Three layers
 

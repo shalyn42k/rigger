@@ -7,8 +7,6 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ### Fixed
 
-- On a system where packages were missing, the install command from the README
-  ended right after installing them, with no error and nothing set up.
 - **`rigger doctor` says when the last config load had an error**, in one line.
   It was only in `--json` before.
 - **A program started by a rig's key no longer fills memory with what it
@@ -25,8 +23,6 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A mouse pointer at rest no longer chooses a rig.** The switcher opened
   under it, and Enter went to that card instead of the marked one. Hovering
   chooses once you move the mouse; a click works as before.
-- **The installer installs git too**, asking first like for any other package.
-  On a fresh Arch it stopped with "git is missing".
 - **The installer says how to add `~/.local/bin` to your `PATH`**, with the
   line for your shell, and names the `rigger` command by its full path until
   then.
@@ -52,6 +48,18 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   stage of a switch fails.
 - **An update clears the "cannot open hyprland.lua" error** it could leave on
   the screen. If it is there now, run the update again.
+
+## 0.6.1
+
+Fixes the installation on a fresh system. If 0.6.0 already works for you, nothing
+else has changed.
+
+### Fixed
+
+- On a system where packages were missing, the install command from the README
+  ended right after installing them, with no error and nothing set up.
+- **The installer installs git too**, asking first like for any other package.
+  On a fresh Arch it stopped with "git is missing".
 
 ## 0.6.0
 

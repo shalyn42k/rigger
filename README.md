@@ -1,6 +1,6 @@
 # Rigger
 
-<!-- Checked against the code at 0.6.0. -->
+<!-- Checked against the code at 0.6.1. -->
 
 Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one
 keypress, without logging out. See and change every rig's keybinds in one window.
