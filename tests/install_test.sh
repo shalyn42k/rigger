@@ -178,6 +178,28 @@ out="$(run --no-deps)"; code=$?
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "and no rigs = line for it" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 
+# ── curl | bash: the packages step reads its own stdin ─────────────────────
+# pacman asks on stdin, which is this script when it comes through a pipe. It ate
+# the rest, and the run ended after "installed" with exit 0 and nothing set up.
+mkdir -p "$TMP/eatsudo"
+cat > "$TMP/eatsudo/sudo" <<EOF
+#!/usr/bin/env bash
+cat > "$TMP/eaten"
+EOF
+chmod +x "$TMP/eatsudo/sudo"
+rm -rf "$TMP/piped-clone"
+printf 'y\n\n' > "$TMP/piped-answers"
+out="$(export PATH="$TMP/eatsudo:$PATH" FAKE_MISSING=lua RIGGER_TTY="$TMP/piped-answers"; cd "$TMP"
+    bash -s -- --dir "$TMP/piped-clone" < "$TMP/get/install.sh" 2>&1)"; code=$?
+[[ $code == 0 && "$out" == *"Setting rigger up"* ]] && ok "piped: the run goes on after the packages" || bad "piped: $code ${out: -300}"
+[[ "$(cat "$TMP/eaten" 2>/dev/null)" != *rigger* ]] && ok "and pacman is given none of the script" || bad "eaten: $(wc -c < "$TMP/eaten") bytes"
+
+# A download that broke off runs nothing at all.
+head -c 9000 "$TMP/get/install.sh" > "$TMP/half.sh"; rm -rf "$TMP/half-clone"
+bash -s -- --yes --no-deps --dir "$TMP/half-clone" < "$TMP/half.sh" >"$TMP/half.out" 2>&1; code=$?
+[[ $code != 0 && ! -e "$TMP/half-clone" ]] && ! grep -q "Checking the system" "$TMP/half.out" \
+    && ok "half a script does nothing" || bad "half a script: $code $(head -3 "$TMP/half.out")"
+
 # ── no git: asked for like any other package, before the clone ──────────────
 # A PATH with everything but git on it; the fake sudo "installs" it.
 realgit="$(command -v git)"

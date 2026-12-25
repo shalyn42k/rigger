@@ -22,6 +22,12 @@
 # are read from; the tests use them.
 set -euo pipefail
 
+# The braces run to the last line. bash reads all of it before it runs any of it:
+# under `curl | bash` the script is stdin, and a program started half way (pacman,
+# a rig's own code) would read the rest of it; a download that broke off would run
+# as far as it came.
+{
+
 REPO_URL="${RIGGER_REPO:-https://github.com/shalyn42k/rigger.git}"
 BRANCH="${RIGGER_BRANCH:-main}"
 DIR="${XDG_DATA_HOME:-$HOME/.local/share}/rigger"
@@ -63,6 +69,16 @@ ask() {  # <question> <default y|n>
     read -r answer <&3 || answer=""
     answer="${answer:-$2}"
     [[ "$answer" == [yY]* ]]
+}
+
+# pacman asks its own questions on stdin, which is a pipe under `curl | bash`: it
+# gets the terminal, or nothing.
+install_packages() {
+    if [[ -n "$TTY" ]]; then
+        sudo pacman -S "$@" <&3 || die "pacman failed"
+    else
+        sudo pacman -S "$@" < /dev/null || die "pacman failed"
+    fi
 }
 
 prompt() {  # <question> → the answer on stdout, empty without a terminal
@@ -146,13 +162,7 @@ else
         if $DEPS && ask "Install them with sudo pacman?" y; then
             flags=(--needed)
             $YES && flags+=(--noconfirm)
-            # pacman asks on stdin, and under `curl | bash` stdin is this script:
-            # it would read the rest of it. It gets the terminal, or nothing.
-            if [[ -n "$TTY" ]]; then
-                sudo pacman -S "${flags[@]}" git <&3 || die "pacman failed"
-            else
-                sudo pacman -S "${flags[@]}" git < /dev/null || die "pacman failed"
-            fi
+            install_packages "${flags[@]}" git
         else
             die "git is missing — sudo pacman -S git"
         fi
@@ -179,7 +189,7 @@ else
     if $DEPS && ask "Install them with sudo pacman?" y; then
         flags=(--needed)
         $YES && flags+=(--noconfirm)
-        sudo pacman -S "${flags[@]}" "${missing[@]}" "${extra[@]}" || die "pacman failed"
+        install_packages "${flags[@]}" "${missing[@]}" "${extra[@]}"
         ok "installed"
     elif (( ${#missing[@]} )); then
         die "rigger can't run without: ${missing[*]}"
@@ -283,3 +293,5 @@ else
 fi
 printf '    %sSUPER + SHIFT + D%s  switch rigs\n' "$B" "$N"
 printf '    %sSUPER + SHIFT + B%s  settings\n' "$B" "$N"
+exit 0
+}

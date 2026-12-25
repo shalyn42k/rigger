@@ -7,6 +7,18 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 Nothing yet.
 
+## 0.6.1
+
+Fixes the installation on a fresh system. If 0.6.0 already works for you, nothing
+else has changed.
+
+### Fixed
+
+- On a system where packages were missing, the install command from the README
+  ended right after installing them, with no error and nothing set up.
+- **The installer installs git too**, asking first like for any other package.
+  On a fresh Arch it stopped with "git is missing".
+
 ## 0.6.0
 
 After the update, log out and back in.
