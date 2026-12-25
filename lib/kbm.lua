@@ -103,7 +103,7 @@ function M.rig_conflicts(keys)
         for _, b in ipairs(binds) do
             -- hypr-local is read with every rig, and it is one file: said once.
             local machine = b.owner == "machine"
-            if combo.normalize(b.keys) == wanted and b.owner ~= "shared"
+            if combo.normalize(b.keys) == wanted and b.owner ~= "shared" and not b.submap
                 and not (machine and seen[b.render]) then
                 if machine then seen[b.render] = true end
                 hits[#hits + 1] = {

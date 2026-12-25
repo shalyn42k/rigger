@@ -171,6 +171,12 @@ out="$(chk rig)"; elapsed=$((SECONDS - start))
     && ok "check: one that sleeps past the timeout is a warning" || bad "timeout: $out"
 (( elapsed < 6 )) && ok "check: the timeout does not wait for the sleep (${elapsed}s)" || bad "timeout took ${elapsed}s"
 
+mkcheck rig 'trap "" TERM; for i in 1 2 3 4 5 6 7 8 9; do sleep 1; done'
+start=$SECONDS
+out="$(chk rig)"; elapsed=$((SECONDS - start))
+[[ "$out" == *"did not finish in 1 s"* ]] && (( elapsed < 6 )) \
+    && ok "check: one deaf to SIGTERM is killed and reported the same (${elapsed}s)" || bad "deaf (${elapsed}s): $out"
+
 mkcheck rig 'printf "%s|%s\n" "$1" "$(cat 2>&1 | wc -c)" > "'"$TMP"'/seen"; exit 0'
 chk rig >/dev/null
 [[ "$(cat "$TMP/seen")" == "$TMP/rigs/rig|0" ]] \
