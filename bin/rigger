@@ -102,15 +102,29 @@ have_session() {
     [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null
 }
 
-# Is the screen locked? Only a clear yes counts: no session, no hyprctl, no
-# answer within a second or anything else goes on as before, so that a broken
-# question never blocks switching for good.
+# Must the session be left alone because its screen is locked? True also when
+# Hyprland is there and doesn't say: the lock screen may be a program about to be
+# stopped. LOCK_SAYS is the reason, for a person. No session, a dead one and an
+# older Hyprland that doesn't know the question are a no.
+LOCK_SAYS=""
 screen_locked() {
     have_session || return 1
-    local out
-    # -k: the limit holds for one that ignores being asked to end, too.
-    out="$(timeout -k 0.2 1 hyprctl locked -j 2>/dev/null)" || return 1
-    [[ "$out" =~ \"locked\"[[:space:]]*:[[:space:]]*true ]]
+    local out rc try pid=""
+    LOCK_SAYS="the screen is locked: unlock it first"
+    for try in 1 2 3; do
+        rc=0
+        # -k: the limit holds for one that ignores being asked to end, too.
+        out="$(timeout -k 0.2 1 hyprctl locked -j 2>/dev/null)" || rc=$?
+        [[ "$out" =~ \"locked\"[[:space:]]*:[[:space:]]*true ]] && return 0
+        (( rc )) || return 1
+    done
+    # 124 and 137: it ran out of time, so something is there and keeps silent.
+    if (( rc != 124 && rc != 137 )); then
+        read -r pid 2>/dev/null < "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" || true
+        [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 1
+    fi
+    LOCK_SAYS="couldn't tell whether the screen is locked: Hyprland doesn't answer"
+    return 0
 }
 
 # ── the switch ─────────────────────────────────────────────────────────────
@@ -188,7 +202,7 @@ apply_daemons() {
     # daemons_sync: login calls that, and a rig that locks at start would come up
     # with no shell.
     if screen_locked; then
-        echo "daemons: the screen is locked, nothing stopped or started: unlock and choose the rig again"
+        echo "daemons: $LOCK_SAYS; nothing stopped or started: unlock and choose the rig again"
         return 1
     fi
     if have_session; then
@@ -211,7 +225,16 @@ apply_daemons() {
     [[ -n "$path" && "$ran_path" == "$path" ]] && leaving=""
     # No name there: this rig's session.sh had failed, or nothing ran before.
     [[ -z "$ran_path" && "$old" == "$new" ]] && leaving=""
-    daemons_sync $leaving || return 1
+    # A rig that failed to load and starts nothing would leave an empty screen:
+    # the programs of the rig before stay. state/session is not moved, so going
+    # back is a refresh and choosing this rig again finishes the switch.
+    local list
+    list="$(rigger_state_dir)/autostart"
+    if [[ -f "$list" && ! -s "$list" && -n "$(load_problem)" ]] && ! rig_file "$new" session.sh >/dev/null; then
+        echo "daemons: $new failed to load and starts nothing: what was running is left running"
+        return 0
+    fi
+    daemons_sync ask $leaving || return 1
 
     # The rig that is already running: daemons_sync left its shell alone and
     # started what was missing. Its session.sh stop would kill that shell with
@@ -227,6 +250,11 @@ apply_daemons() {
     # (seeding a shell's colors on a first run, for example).
     sw_now; t0=$SW_NOW
     if [[ -n "$ran_stop" && -x "$ran_stop" ]]; then
+        # Stopping the programs can take seconds.
+        if screen_locked; then
+            echo "daemons: $LOCK_SAYS; session.sh is left alone: unlock and choose the rig again"
+            return 1
+        fi
         "$ran_stop" stop || true
         sw_span session.stop ok "$t0"
     else
@@ -405,7 +433,7 @@ cmd_switch() {
     if screen_locked; then
         sw_now; sw_span lock fail "$SW_NOW"; sw_end "${old:-<none>}"
         echo "stage lock fail"
-        echo "rigger: the screen is locked: unlock it first" >&2
+        echo "rigger: $LOCK_SAYS" >&2
         refresh_failed
         echo "active: ${old:-<none>}"   # same reason as the preflight exit below
         exit 1
@@ -546,7 +574,7 @@ cmd_login() {
 }
 
 cmd_daemons() {
-    daemons_sync
+    daemons_sync ask
 }
 
 # ── what the overlay reads ─────────────────────────────────────────────────
@@ -829,7 +857,7 @@ doctor__gather() {
         # Health icon is for what a rig declares.
         if (( ! json )); then
             absent="$(health_absent "$name")"
-            [[ -z "$absent" ]] || printf 'rigwarn\t%s\t%s\n' "$name" "starts, but not installed: $absent"
+            [[ -z "$absent" ]] || printf 'rigwarn\t%s\t%s\n' "$name" "$absent"
         fi
     done < <(rigs_names)
 
@@ -1103,7 +1131,7 @@ cmd_check() {
     if (( ! json )); then
         local absent
         absent="$(health_absent "$name")"
-        [[ -z "$absent" ]] || printf 'starts, but not installed: %s\n' "$absent"
+        [[ -z "$absent" ]] || printf '%s\n' "$absent"
     fi
 
     (( fatal )) && return 2

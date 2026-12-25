@@ -296,6 +296,27 @@ started="$(date +%s)"; out="$(chk starts)"; took=$(( $(date +%s) - started ))
 kill "$(cat "$TMP/child")" 2>/dev/null
 [[ $took -lt 5 && "$out" == *"starts, but not installed: gone-behind"* ]] \
     && ok "a child left by the config does not hold check" || bad "after ${took}s: $out"
+# A start handler changes nothing here, also through a function kept earlier.
+echo keep > "$TMP/kept"
+cat > "$TMP/rigs/starts/hypr/hyprland.lua" <<LUA
+local open, remove, execute = io.open, os.remove, os.execute
+hl.on("hyprland.start", function()
+    local f = io.open("$TMP/written", "w"); f:write("x"):write("y"); f:flush(); f:close()
+    open("$TMP/written", "a"):close(); io.open("$TMP/kept", "r+"):write("gone")
+    execute("touch '$TMP/written'"); io.output("$TMP/written")
+    os.remove("$TMP/kept"); remove("$TMP/kept"); os.rename("$TMP/kept", "$TMP/written")
+    hl.exec_cmd("gone-" .. io.open("$TMP/kept"):read("l"))
+    os.exit(0)
+end)
+hl.on("hyprland.start", function() hl.exec_cmd("gone-next") end)
+hl.on("hyprland.start", function() local s = string.rep("x", 5 * (1 << 29)); hl.exec_cmd("gone-big") end)
+LUA
+out="$(chk starts)"
+[[ "$(cat "$TMP/kept" 2>&1)" == keep && ! -e "$TMP/written" ]] && ok "a start handler writes, removes and renames nothing" || bad "written: $(ls "$TMP")"
+[[ "$out" == *"not installed: gone-keep, gone-next" ]] && ok "it still reads files, os.exit ends only itself, memory is bounded" || bad "check: $out"
+printf 'hl.on("hyprland.start", function() while true do end end)\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
+started="$(date +%s)"; out="$(RIGGER_STARTS_TIMEOUT=1 chk starts)"; rc=$?; took=$(( $(date +%s) - started ))
+[[ $rc == 0 && $took -lt 5 && "$out" == *"what it starts could not be read"* ]] && ok "a handler that never ends: said, not silence" || bad "exit $rc after ${took}s: $out"
 printf 'this is not lua(\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
 out="$(chk starts)"; rc=$?
 [[ $rc == 0 && "$out" != *"not installed"* ]] && ok "a config that does not load: check still answers" || bad "exit $rc: $out"

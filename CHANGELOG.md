@@ -20,7 +20,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A locked screen is not switched.** The lock screen belongs to the rig that
   is on: stopping the rig killed it and left the session locked, with only
   another terminal as a way out. Now the switch says to unlock first, with
-  `--force` too.
+  `--force` too, and does the same when Hyprland doesn't answer.
+- **A rig that fails to load and starts nothing no longer leaves an empty
+  screen.** The programs of the rig before stay until you go back or mend it.
 - **Notifications go with their rig.** A notification daemon that D-Bus or
   systemd started (mako, swaync, dunst) stayed and showed the new rig's
   notifications in the old rig's look. A switch to another rig stops its

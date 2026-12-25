@@ -450,13 +450,33 @@ wrun one
 grep -q "^notify-send rigger: one wasn't refreshed" "$TMP/calls.log" && ok "locked: a refused refresh is notified" || bad "calls: $(cat "$TMP/calls.log")"
 
 # Anything but a clear yes goes on as before.
-for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo '{\"locked\": true}'; exit 1" "exec sleep 5" "trap '' TERM; exec sleep 8"; do
+for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo \"Couldn't connect\"; exit 4"; do
     printf '%s\n' "$answer" > "$TMP/lock"
     wrun one
     started="$(date +%s)"; wrun two
     [ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = two ] && [ "$(( $(date +%s) - started ))" -lt 5 ] \
         && ok "hyprctl says: $answer: the switch goes on" || bad "$answer: exit $RC: $OUT"
 done
+
+# No answer is not a no: the lock screen may be there. Asked three times.
+mkdir -p "$XDG_RUNTIME_DIR/hypr/test"
+refused() {
+    rm -f "$TMP/lock"; wrun one; printf '%s\n' "$2" > "$TMP/lock"; : > "$TMP/calls.log"
+    started="$(date +%s)"; wrun two
+    [ "$RC" -eq 1 ] && [ "$(head -1 "$S/active")" = one ] && ! signalled && [ "$(( $(date +%s) - started ))" -lt 7 ] \
+        && [ "$(grep -c '^hyprctl locked' "$TMP/calls.log")" = "$3" ] && [[ "$OUT" == *"$4"* ]] \
+        && ok "$1: nothing is switched" || bad "$1: exit $RC, asked $(grep -c '^hyprctl locked' "$TMP/calls.log"): $OUT"
+}
+refused "hyprctl hangs" "exec sleep 5" 3 "couldn't tell whether the screen is locked"
+refused "hyprctl hangs and ignores TERM" "trap '' TERM; exec sleep 8" 3 "couldn't tell whether the screen is locked"
+echo $$ > "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"
+refused "hyprctl fails and Hyprland is alive" "exit 4" 3 "couldn't tell whether the screen is locked"
+refused "a yes with a failure code" "echo '{\"locked\": true}'; exit 1" 1 "the screen is locked: unlock it first"
+rm -f "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock" "$TMP/lock"; wrun one
+printf 'if [ -e "%s/asked" ]; then echo %s; else : > "%s/asked"; exec sleep 5; fi\n' "$TMP" "'{\"locked\": false}'" "$TMP" > "$TMP/lock"
+rm -f "$TMP/asked"; wrun two
+[ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = two ] && ok "one missed answer is asked again" || bad "exit $RC: $OUT"
+rm -f "$TMP/asked"
 
 # Locked while the switch is on its way: asked again before anything is stopped.
 rm -f "$TMP/lock"; wrun one; mark="$(cat "$S/session")"
@@ -472,7 +492,43 @@ grep -q '__rigger.collect' "$TMP/calls.log" && bad "the autostart list was colle
 rm -f "$TMP/lock" "$TMP/asked"
 wrun two
 [ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: the switch is finished" || bad "exit $RC, calls: $(session)"
+# The same, later: <n> answers of "no" and then "yes".
+locks_after() {
+    rm -f "$TMP/lock"; wrun one; : > "$TMP/asked"; : > "$TMP/calls.log"
+    printf 'echo x >> "%s/asked"; if [ "$(wc -l < "%s/asked")" -gt %s ]; then echo %s; else echo %s; fi\n' \
+        "$TMP" "$TMP" "$1" "'{\"locked\": true}'" "'{\"locked\": false}'" > "$TMP/lock"
+    wrun two
+}
+locks_after 2
+[ "$RC" -ne 0 ] && ! signalled && [ "$(session)" = "" ] && ok "locked right before the old programs stop: none is stopped" || bad "exit $RC, calls: $(session); $(cat "$TMP/calls.log")"
+locks_after 3
+[ "$RC" -ne 0 ] && signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "locked while they were stopping: session.sh is left alone" || bad "exit $RC, calls: $(session); $(cat "$TMP/calls.log")"
+rm -f "$TMP/lock"; wrun two
+[ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: finished here too" || bad "exit $RC, calls: $(session)"
+echo "echo '{\"locked\": true}'" > "$TMP/lock"; : > "$TMP/calls.log"; RC=0
+WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons >/dev/null 2>&1 || RC=$?
+[ "$RC" -ne 0 ] && ! signalled && ok "rigger daemons asks too" || bad "exit $RC: $(cat "$TMP/calls.log")"
+: > "$TMP/calls.log"; WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
+grep -q '^hyprctl locked' "$TMP/calls.log" && bad "login asked" || ok "login does not ask"
+rm -f "$TMP/lock" "$TMP/asked"
+
+# A rig that failed to load and starts nothing: the desktop before it stays.
+mkdir -p "$TMP/rigs/empty/hypr"; : > "$TMP/rigs/empty/hypr/hyprland.lua"
+printf 'empty = %s/rigs/empty\n' "$TMP" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+wrun one; mark="$(cat "$S/session")"; : > "$TMP/calls.log"
+printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
+wrun empty
+! signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "failed to load, starts nothing: the programs before it stay" || bad "calls: $(session); $(cat "$TMP/calls.log")"
+[[ "$OUT" == *"left running"* && "$OUT" == *"problem: broken here"* && "$(last)" == "active: empty" ]] && ok "and it is said" || bad "$OUT"
+rm -f "$TMP/reload"; : > "$TMP/calls.log"; wrun empty
+signalled && [ "$(session)" = "one stop," ] && ok "mended and chosen again: the switch is finished" || bad "calls: $(session); $(cat "$TMP/calls.log")"
+wrun one; : > "$TMP/calls.log"; printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
+wrun two
+signalled && [ "$(session)" = "one stop,two-b start," ] && ok "one with a session.sh is switched as before" || bad "calls: $(session)"
+rm -f "$TMP/reload" "$S/last-error"
+sed -i '/^empty = /d' "$XDG_CONFIG_HOME/rigger/rigs.conf"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+
 
 # ── 4f. the notification daemon ────────────────────────────────────────────
 # D-Bus starts it as a user service, outside rigger's scopes, so it stayed with

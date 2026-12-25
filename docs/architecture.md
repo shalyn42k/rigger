@@ -116,13 +116,20 @@ before the reload, read after the daemons stage and printed as
 it for 4 s and does not wait for a shell. Without a session nothing is read or
 removed.
 
-Before anything, **lock**: `hyprctl locked` (1 s). A locked screen refuses the
-switch (`stage lock fail`), `--force` or not, because the lock screen is a
-program of the old rig and Hyprland stays locked when it dies. Only a clear yes
-counts. It is asked again before the daemons stage stops anything; locked by
-then, nothing is stopped or started and `session` still names the old rig, so
-choosing the new one again finishes the job. Login never asks: a rig that locks
-at start must still get its shell. Who holds the lock is not looked for.
+Before anything, **lock**: `hyprctl locked`, 1 s and up to three tries. A locked
+screen refuses the switch (`stage lock fail`), `--force` or not, because the lock
+screen is a program of the old rig and Hyprland stays locked when it dies. No
+answer from a Hyprland that is there refuses too; a dead session, or one too old
+for the question, counts as not locked. It is asked again at the daemons stage,
+right before the old programs stop, and before the old `session.sh stop`; locked by
+then, the stage fails and `session` still names the old rig, so choosing the new
+one again finishes the job. `rigger daemons` asks as well. Login never asks: a rig
+that locks at start must still get its shell. Who holds the lock is not looked for.
+
+A rig that failed to load, asks for no program and has no `session.sh` would leave
+an empty screen: the programs of the rig before are left running, and `session`
+again names the old rig. A rig that failed after asking for something is switched
+as usual, even if that something was not its shell.
 
 0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
    marked `!` stops the switch here, before anything has changed; the rest are
@@ -255,11 +262,12 @@ error there is reported apart from the rig's (`localError` in the dump).
 `rigger scan` also runs a rig's `theme/wallpaper` if it has one, with no stdin
 and 2 s to answer; after that the wallpaper is looked for in the rig's files.
 
-`rigger check` and `doctor` (text only), and nothing else, also read what the rig starts. The stub
-only records `hyprland.start` handlers, so `rigload` runs them with `os.execute`
-and `io.popen` doing nothing, and drops what they bind. The stand-ins are put in
-after the config has loaded: a function it kept in a local is not replaced, and
-`io.open` or `os.remove` in a handler do run.
+`rigger check` and `doctor` (text only), and nothing else, also read what the rig
+starts. The stub only records `hyprland.start` handlers, so `rigload` runs them,
+with everything that starts a program or writes, removes or renames a file doing
+nothing (`put_gate`, in place before the config loads), and drops what they bind.
+10 s and 2 GiB of address space; past that the text says it could not be read. The
+gate is shut for the handlers only: the config itself runs as in any other reading.
 
 So adding a rig runs its code, before any switch. Everything that comes out of
 a rig (its name, paths, commands) is untrusted input.

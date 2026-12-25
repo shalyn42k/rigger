@@ -60,36 +60,62 @@ local function load_local(hl, live)
     return mine, (not ok) and tostring(err) or nil
 end
 
--- Stand-ins for the two ways from Lua to a program. What a handler reads from
--- the one that "started" is empty, so that it goes on as after a silent command.
-local function no_execute() return true, "exit", 0 end
-local function no_popen()
+-- A file, or a program's pipe, that is not there: empty to read, and what is
+-- written to it goes nowhere, so that a handler goes on.
+local function sink()
     return {
         read = function(_, format)
             if type(format) == "string" and format:find("a") then return "" end
         end,
         lines = function() return function() end end,
         write = function(self) return self end,
+        seek = function() return 0 end,
+        flush = function(self) return self end,
+        setvbuf = function() return true end,
         close = function() return true end,
     }
 end
 
+-- While `gate.shut`, the ways from Lua to a program or to a change on the disk do
+-- nothing. Put in before the config runs, so a function it keeps in a local is
+-- behind the gate too. (io.open is replaced in M.load anyway and asks the gate
+-- there.) Returns the function that takes them out.
+local function put_gate(gate)
+    local function done() return true end
+    local stands = {
+        { os, "execute", function() return true, "exit", 0 end },
+        { os, "remove", done }, { os, "rename", done },
+        { os, "tmpname", function() return "/dev/null" end },
+        { os, "exit", function() error("os.exit", 0) end },
+        { io, "popen", sink }, { io, "output", sink }, { io, "tmpfile", sink },
+    }
+    for _, s in ipairs(stands) do
+        local where, name, stand = s[1], s[2], s[3]
+        local real = where[name]
+        s.real = real
+        where[name] = function(...)
+            if gate.shut then return stand(...) end
+            return real(...)
+        end
+    end
+    return function()
+        for _, s in ipairs(stands) do s[1][s[2]] = s.real end
+    end
+end
+
 -- What the rig starts: the commands run while its config loaded and those of its
 -- hyprland.start handlers, which the stub only records. They are run here to see
--- what they ask for, with os.execute and io.popen doing nothing: reading a rig
--- must not start its desktop. A function the config kept in a local before this
--- is out of reach. What the handlers bind is dropped, so the set read stays the
--- one the config makes.
-local function autostart(live, calls)
-    local execute, popen = os.execute, io.popen
-    os.execute, io.popen = no_execute, no_popen
+-- what they ask for, behind the gate: reading a rig must not start its desktop.
+-- What the handlers bind is dropped, so the set read stays the one the config makes.
+local function autostart(live, calls, gate)
     local binds = { table.unpack(live) }
+    gate.shut = true
     pcall(function()
         for _, on in ipairs(calls.on) do
             if on.event == "hyprland.start" then pcall(on.handler) end
         end
     end)
-    os.execute, io.popen = execute, popen
+    gate.shut = false
     for i = #live, 1, -1 do live[i] = nil end
     for i, b in ipairs(binds) do live[i] = b end
     -- A copy: the machine's own config is read next and may add to the list.
@@ -161,7 +187,10 @@ function M.load(rig, config, want_starts)
     }
     _G.dofile = function(p, ...) return real.dofile(redirect(p), ...) end
     _G.loadfile = function(p, ...) return real.loadfile(redirect(p), ...) end
+    local gate = { shut = false }
+    local take_gate = want_starts and put_gate(gate) or function() end
     io.open = function(p, mode, ...)
+        if gate.shut and mode ~= nil and mode:find("[wa+]") then return sink() end
         if mode == nil or not mode:find("[wa+]") then p = redirect(p) end
         return real.open(p, mode, ...)
     end
@@ -183,7 +212,8 @@ function M.load(rig, config, want_starts)
     local entry = entry_rig.hypr .. "/hyprland.lua"
     local ok, err = pcall(real.dofile, entry)
     -- Still under the redirect: a handler reads the rig's files too.
-    local starts = want_starts and autostart(live, calls) or nil
+    local starts = want_starts and autostart(live, calls, gate) or nil
+    take_gate()
 
     _G.dofile, _G.loadfile, _G.require = real.dofile, real.loadfile, real.require
     io.open, io.lines = real.open, real.lines

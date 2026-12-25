@@ -180,15 +180,18 @@ health__run_check() {
 
 # The commands a rig starts, written to the file $2, each ended by a NUL, after
 # one more NUL: whatever the config prints while it loads stays in front of that
-# one. Reading a rig runs it, so it gets no input and a limit. Into a file, not a
+# one. Reading a rig runs it, so it gets no input, 10 s and 2 GiB of addresses. Into a file, not a
 # pipe, as with `check`: a child the config leaves behind would keep a pipe open.
 health__autostart() {
-    env RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" timeout -k 1 10 lua -e '
+    local limit="${RIGGER_STARTS_TIMEOUT:-10}"
+    [[ "$limit" =~ ^[1-9][0-9]*$ ]] || limit=10
+    ( ulimit -v 2097152 2>/dev/null || true
+      RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" exec timeout -k 1 "$limit" lua -e '
         package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
         local _, _, _, _, _, starts = require("rigload").load(os.getenv("RIGGER_RIG"), nil, true)
         io.write("\0")
         for _, cmd in ipairs(starts) do io.write((cmd:gsub("%z", "")), "\0") end
-    ' < /dev/null > "$2" 2>/dev/null
+    ' < /dev/null > "$2" 2>/dev/null )
 }
 
 # The program a command begins with, into H_PROGRAM, past the usual things put in
@@ -221,8 +224,8 @@ health__program() {
     H_PROGRAM="$word"
 }
 
-# The programs a rig starts that this machine doesn't have, as "a, b, c", or
-# nothing. A path under ~/.config is looked for in the rig, which is where it
+# One line about the programs a rig starts that this machine doesn't have, or
+# that they couldn't be read; nothing when all is well. A path under ~/.config is looked for in the rig, which is where it
 # will be once the rig is on. Not part of health_scan: it must not make a switch
 # ask or the exit code change, since a command's first word is only a good guess.
 health_absent() {
@@ -230,7 +233,12 @@ health_absent() {
     local -A seen=()
     hypr="$(rigs_hypr "$name")" && root="$(rigs_root "$name")" || return 0
     list="$(mktemp)"
-    health__autostart "$name" "$list" || true
+    # The NUL comes when the reading is over: without it the rig never got there.
+    if ! health__autostart "$name" "$list" || ! IFS= read -r -d '' _ < "$list"; then
+        rm -f "$list"
+        printf 'what it starts could not be read'
+        return 0
+    fi
     while IFS= read -r -d '' cmd; do
         health__program "$cmd"
         [[ -n "$H_PROGRAM" && -z "${seen[$H_PROGRAM]:-}" ]] || continue
@@ -253,7 +261,7 @@ health_absent() {
         out+="${out:+, }$H_PROGRAM"
     done < <({ IFS= read -r -d '' _ || true; cat; } < "$list")
     rm -f "$list"
-    printf '%s' "$out"
+    [[ -z "$out" ]] || printf 'starts, but not installed: %s' "$out"
 }
 
 # Everything missing for one rig, one line each:

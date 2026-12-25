@@ -127,8 +127,10 @@ daemons_notification_unit() {
 }
 
 # Bring the running set in line with what the active rig asked for. With
-# "leaving" as the argument the rig is being left for another one, and its
-# notification service goes too.
+# "leaving" among the arguments the rig is being left for another one, and its
+# notification service goes too. With "ask", nothing is stopped behind a locked
+# screen (screen_locked in bin/rigger); a login doesn't ask, since a rig that
+# locks at start must still get its shell.
 #
 #   running \ wanted  → stopped
 #   wanted \ running  → started, in the order the rig listed them
@@ -190,6 +192,12 @@ daemons_sync() {
     for unit in "${!is_running[@]}"; do
         [[ -n "${want_units[$unit]:-}" ]] || unwanted+=("$unit")
     done
+    # As late as it can be: what is stopped next may be the lock screen.
+    if [[ " $* " == *" ask "* && ( ${#unwanted[@]} -gt 0 || " $* " == *" leaving "* ) ]] && screen_locked; then
+        echo "daemons: $LOCK_SAYS; nothing stopped or started: unlock and choose the rig again" >&2
+        sw_span daemons.stop fail "$t0"
+        return 1
+    fi
     # A sound engine that leaves with the old rig pauses players: note who is
     # Playing before the stop, and watch them until a second after it.
     local watcher=""
@@ -204,7 +212,7 @@ daemons_sync() {
     daemons_stop "${unwanted[@]}" || rc=1
     # After the old scopes, so that nothing of theirs brings it back; before the
     # new ones, so that the new shell finds the name free.
-    if [[ "${1:-}" == leaving ]]; then
+    if [[ " $* " == *" leaving "* ]]; then
         local notifier
         notifier="$(daemons_notification_unit)"
         if [[ -n "$notifier" ]]; then

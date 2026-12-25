@@ -205,11 +205,13 @@ For a rig that declares nothing, `rigger check <name>` and `rigger doctor` also
 read the commands it starts by itself and print `starts, but not installed: …`
 for the programs you don't have. It is a guess from the first word of each
 command, so it never stops a switch or changes an exit code. Reading the
-commands runs the rig's config, as adding it does.
+commands runs the rig's config, as adding it does; what the rig does at the start
+of a session is only listed, not done.
 
 A locked screen is not switched, with `--force` or without: the lock screen is
 a program of the rig that is on, and stopping it would leave you locked out.
-Unlock, then switch.
+Unlock, then switch. It is refused as well when Hyprland doesn't say whether the
+screen is locked.
 
 A notification daemon started as a user service (mako, swaync, dunst) is
 stopped when you switch to another rig, so the new rig's own one can take over.
