@@ -169,7 +169,8 @@ run_switch() {
     menu=$!
     T0=""; GONE=""; FADE=""; REASON=""; ACTIVE_AT=""
     # The words about an error are only up while the overlay holds.
-    ( wait_for 25 problem_said "$rig" && sleep 2.5 && grim "/out/$prefix-problem.png" ) &
+    (( ${broken:-0} )) && [[ "$rig" == b ]] \
+        && ( wait_for 25 problem_said "$rig" && sleep 2.5 && grim "/out/$prefix-problem.png" ) &
     if wait_for 30 overlay_went; then
         grim "/out/$prefix-over.png"
         GONE="$(overlay_gone_at)"
