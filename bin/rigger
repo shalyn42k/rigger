@@ -45,6 +45,7 @@ RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/r
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/adopt.sh"
+source "$RIGGER/lib/players.sh"
 source "$RIGGER/lib/daemons.sh"
 source "$RIGGER/lib/rigart.sh"
 source "$RIGGER/lib/health.sh"

@@ -106,6 +106,9 @@ source "$REPO/lib/rigs.sh"
 # A prefix no live unit carries, so even if the stubs above were ever removed
 # this test could not name, and so stop, one of the session's rigger units.
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
+# shellcheck source=/dev/null
+source "$REPO/lib/players.sh"
+# shellcheck source=/dev/null
 source "$REPO/lib/daemons.sh"
 
 fail=0
@@ -169,7 +172,7 @@ sync_to keyring new-shell
 line="$(grep '^stop ' "$LOG" | head -1)"
 [[ "$line" == *"$(scope old-a)"* && "$line" == *"$(scope old-b)"* ]] \
     && ok "it names every unit the new rig does not want" || bad "stop line: $line"
-grep -E '^(stop|kill) ' "$LOG" | grep -qF "$(scope keyring)" \
+grep -qF "$(scope keyring)" <<< "$(grep -E '^(stop|kill) ' "$LOG")" \
     && bad "the shared unit was signalled" || ok "the shared unit is in neither stop nor kill"
 [[ "$(count kill)" == 0 ]] && ok "no second TERM when the stop is quick" || bad "kill: $(cat "$LOG")"
 [[ "$RC" == 0 ]] && ok "rc 0" || bad "rc $RC"

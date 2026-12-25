@@ -79,7 +79,8 @@ still on.
 5. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
    told to re-read their colours.
 6. **daemons** — stop what only the old rig started, start what the new one
-   needs, leave running what both share.
+   needs, leave running what both share. Players that were Playing before the
+   stop and pause during it are sent Play (`lib/players.sh`).
 7. **hooks** — the user's `post-switch`.
 
 The switcher shows the new rig's wallpaper full-screen once `active:` arrives and
@@ -131,6 +132,15 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   shared daemon never gets it. The bound stays 4 s: programs opened from a
   rig's launcher may live in the shell's scope. No order between the old rig's
   programs is promised.
+- **Music goes on across a switch.** A rig may bring its own sound engine; when
+  it leaves, its output disappears and a browser pauses the page by itself.
+  `daemons_sync` notes the MPRIS players that are `Playing` before it stops
+  anything, and a background watcher sends one `Play` to each it sees `Paused`,
+  until 1 s after the stop (5 s at most). It does not wait for the new rig's
+  output: a rig may have no engine at all, and the new shell takes seconds to
+  start. A player paused before the switch is never started; a pause by hand in
+  that second is undone once. Sound with no MPRIS player is not covered.
+  `playerctld` is skipped, as a proxy for the others.
 - **Config files are written through a temp file**: write, parse the result,
   rename. A registry edit that would not parse is refused.
 - **The running config is copied, not registered.** A rig whose path goes
@@ -188,7 +198,8 @@ real Hyprland). `lib/links.sh` and uninstall have sandbox tests
 (`tests/links_test.sh`, `tests/uninstall_test.sh`), with no live session.
 `cmd_switch` and its stages (`tests/switch_test.sh`) and stopping and keeping
 daemons (`tests/daemons_stop_test.sh`) run against a fake systemd, so real
-signals and real scopes are not covered. Nothing automated covers the other Lua
+signals and real scopes are not covered; players (`tests/players_test.sh`) run
+against a fake `busctl`, with no real bus, player or sound. Nothing automated covers the other Lua
 that runs inside Hyprland, the QML or the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
 

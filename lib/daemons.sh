@@ -1,4 +1,5 @@
-# A rig's autostart as systemd scopes. Loaded with source, after lib/rigs.sh.
+# A rig's autostart as systemd scopes. Loaded with source, after lib/rigs.sh and
+# lib/players.sh.
 #
 # The rig's config asked for a list of commands; rigger's entry point collected
 # them instead of running them. This is what turns that list into processes, and
@@ -160,7 +161,22 @@ daemons_sync() {
     for unit in "${!is_running[@]}"; do
         [[ -n "${want_units[$unit]:-}" ]] || unwanted+=("$unit")
     done
+    # A sound engine that leaves with the old rig pauses players: note who is
+    # Playing before the stop, and watch them until a second after it.
+    local watcher=""
+    local -a players=()
+    if (( ${#unwanted[@]} )); then
+        mapfile -t players < <(players_playing)
+        if (( ${#players[@]} )); then
+            players_watch "${players[@]}"
+            watcher=$PLAYERS_WATCH_PID
+        fi
+    fi
     daemons_stop "${unwanted[@]}" || rc=1
+    if [[ -n "$watcher" ]]; then
+        ( sleep 1; kill "$watcher" ) </dev/null >/dev/null 2>&1 &
+        disown 2>/dev/null || true
+    fi
     st=ok; (( rc == rc0 )) || st=fail
     sw_span daemons.stop "$st" "$t0"
 
