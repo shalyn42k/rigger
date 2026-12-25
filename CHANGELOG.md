@@ -17,6 +17,10 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ### Fixed
 
+- **A locked screen is not switched.** The lock screen belongs to the rig that
+  is on: stopping the rig killed it and left the session locked, with only
+  another terminal as a way out. Now the switch says to unlock first, with
+  `--force` too.
 - **`rigger doctor` says when the last config load had an error**, in one line.
   It was only in `--json` before.
 - **A program started by a rig's key no longer fills memory with what it

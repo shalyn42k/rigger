@@ -110,6 +110,14 @@ always `active: <name>`. The overlay ends its transition on that line and on
 nothing else, so it is printed on failure too, naming the rig the session is
 still on.
 
+Before anything, **lock**: `hyprctl locked` (1 s). A locked screen refuses the
+switch (`stage lock fail`), `--force` or not, because the lock screen is a
+program of the old rig and Hyprland stays locked when it dies. Only a clear yes
+counts. It is asked again before the daemons stage stops anything; locked by
+then, nothing is stopped or started and `session` still names the old rig, so
+choosing the new one again finishes the job. Login never asks: a rig that locks
+at start must still get its shell. Who holds the lock is not looked for.
+
 0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
    marked `!` stops the switch here, before anything has changed; the rest are
    printed as `need` lines and the switch goes on. `--force` skips the stage.

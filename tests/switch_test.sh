@@ -48,7 +48,8 @@ done
 # hyprctl fails on `reload` while the flag file exists. Asked to collect, it
 # writes an (empty) autostart list as entry.lua would: in a session, a switch
 # without one is a failed daemons stage. The no-collect flag plays that case.
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+# `locked -j` is answered by the shell snippet in $TMP/lock, when there is one.
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
@@ -421,6 +422,57 @@ ln -s /dev/full "$S/active.rigreg-new"
 [ "$(cat "$S/active")" = "$before" ] && ok "and active is whole" || bad "active: $(cat "$S/active")"
 rm -f "$S/active.rigreg-new"
 "$REPO/bin/rigger" rigs rename uno one >/dev/null 2>&1 || true
+
+# ── 4e. a locked screen ────────────────────────────────────────────────────
+# The lock screen belongs to the rig that is on: stopping the rig kills it and
+# leaves Hyprland locked.
+echo "4e. a locked screen"
+cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
+signalled() { grep -qE '^systemctl --user (stop|kill)|^systemd-run' "$TMP/calls.log"; }
+wrun one
+echo "echo '{\"locked\": true}'" > "$TMP/lock"
+manifest_before="$(cat "$S/links")"; active_before="$(cat "$S/active")"
+for force in "" --force; do
+    : > "$TMP/calls.log"; : > "$TMP/session.log"; RC=0
+    OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two $force 2>&1)" || RC=$?
+    what="locked${force:+, $force}"
+    [ "$RC" -eq 1 ] && ok "$what: exit 1" || bad "$what: exit $RC: $OUT"
+    printf '%s\n' "$OUT" | grep -qx 'stage lock fail' && ok "$what: stage lock fail" || bad "$what: $OUT"
+    printf '%s\n' "$OUT" | grep -qx 'rigger: the screen is locked: unlock it first' && ok "$what: says why" || bad "$what: $OUT"
+    printf '%s\n' "$OUT" | grep -qE '^stage (health|preflight)' && bad "$what: went on: $OUT" || ok "$what: no later stage"
+    [ "$(last)" = "active: one" ] && ok "$what: the last line is the rig still on" || bad "$what: $(last)"
+    [ "$(cat "$S/active")" = "$active_before" ] && [ "$(cat "$S/links")" = "$manifest_before" ] && [ "$(session)" = "" ] \
+        && ! signalled && ok "$what: nothing changed" || bad "$what: something changed: $(cat "$TMP/calls.log")"
+done
+: > "$TMP/calls.log"
+wrun one
+grep -q "^notify-send rigger: one wasn't refreshed" "$TMP/calls.log" && ok "locked: a refused refresh is notified" || bad "calls: $(cat "$TMP/calls.log")"
+
+# Anything but a clear yes goes on as before.
+for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo '{\"locked\": true}'; exit 1" "exec sleep 5"; do
+    printf '%s\n' "$answer" > "$TMP/lock"
+    wrun one
+    started="$(date +%s)"; wrun two
+    [ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = two ] && [ "$(( $(date +%s) - started ))" -lt 5 ] \
+        && ok "hyprctl says: $answer: the switch goes on" || bad "$answer: exit $RC: $OUT"
+done
+
+# Locked while the switch is on its way: asked again before anything is stopped.
+rm -f "$TMP/lock"; wrun one; mark="$(cat "$S/session")"
+printf 'if [ -e "%s/asked" ]; then echo %s; else : > "%s/asked"; echo %s; fi\n' \
+    "$TMP" "'{\"locked\": true}'" "$TMP" "'{\"locked\": false}'" > "$TMP/lock"
+rm -f "$TMP/asked"; : > "$TMP/calls.log"
+wrun two
+[ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -qx 'stage daemons fail' && ok "locked at the daemons stage: stage daemons fail" || bad "exit $RC: $OUT"
+[[ "$OUT" == *"unlock and choose the rig again"* ]] && ok "and says what to do" || bad "$OUT"
+! signalled && [ "$(session)" = "" ] && ok "nothing stopped or started, no session.sh" || bad "calls: $(session); $(cat "$TMP/calls.log")"
+grep -q '__rigger.collect' "$TMP/calls.log" && bad "the autostart list was collected" || ok "nothing collected"
+[ "$(cat "$S/session")" = "$mark" ] && ok "state/session still names the old rig" || bad "session: $(cat "$S/session")"
+rm -f "$TMP/lock" "$TMP/asked"
+wrun two
+[ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: the switch is finished" || bad "exit $RC, calls: $(session)"
+cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"

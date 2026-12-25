@@ -5,7 +5,8 @@
 #   rigger uninstall            take back everything rigger created
 #   rigger switch <name> [--force]
 #                               switch to a rig; --force skips the check of what
-#                               the rig asks for (see rigger check)
+#                               the rig asks for (see rigger check). A locked
+#                               screen is never switched, --force or not
 #   rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
 #                               switches to it at once, asking first only if the rig
 #                               lacks something (the settings window's Switch
@@ -57,7 +58,7 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 1
 }
 
@@ -97,6 +98,16 @@ rig_empty_submodules() {
 # running session simply aren't there to apply.
 have_session() {
     [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null
+}
+
+# Is the screen locked? Only a clear yes counts: no session, no hyprctl, no
+# answer within a second or anything else goes on as before, so that a broken
+# question never blocks switching for good.
+screen_locked() {
+    have_session || return 1
+    local out
+    out="$(timeout 1 hyprctl locked -j 2>/dev/null)" || return 1
+    [[ "$out" =~ \"locked\"[[:space:]]*:[[:space:]]*true ]]
 }
 
 # ── the switch ─────────────────────────────────────────────────────────────
@@ -155,6 +166,15 @@ apply_daemons() {
     # starts the new rig's daemons. Nothing failed — like the runtime chunks,
     # this stage simply has no session to act on.
     [[ -n "${WAYLAND_DISPLAY:-}" ]] || return 0
+    # Asked again: the screen may have locked since cmd_switch asked, and
+    # stopping the old rig now would take its lock screen with it. state/session
+    # is left as it is, so choosing the rig again finishes the job. Not inside
+    # daemons_sync: login calls that, and a rig that locks at start would come up
+    # with no shell.
+    if screen_locked; then
+        echo "daemons: the screen is locked, nothing stopped or started: unlock and choose the rig again"
+        return 1
+    fi
     if have_session; then
         hyprctl eval "if __rigger and __rigger.collect then __rigger.collect() end" >/dev/null || true
     fi
@@ -356,6 +376,18 @@ cmd_switch() {
         REFRESHING="$name"
     fi
     sw_begin "${old:-<none>}" "$name"
+
+    # The lock screen is a program of the rig that is on: the daemons stage would
+    # kill it and leave Hyprland locked, with only another tty as the way back.
+    # --force does not lift this: the switcher passes it itself.
+    if screen_locked; then
+        sw_now; sw_span lock fail "$SW_NOW"; sw_end "${old:-<none>}"
+        echo "stage lock fail"
+        echo "rigger: the screen is locked: unlock it first" >&2
+        refresh_failed
+        echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+        exit 1
+    fi
 
     # What the rig says it needs (rigger check), before anything else and before
     # anything moves. health_scan always succeeds: a broken requires file or a
