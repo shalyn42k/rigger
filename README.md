@@ -39,7 +39,7 @@ in `~/.config/rigger/rigs.conf`:
 
 ```
 rigs = ~/dotfiles/rigs              # every rig inside this folder
-Work = ~/src/work-dotfiles          # or a single rig, under a name you choose
+Work = ~/src/work-dotfiles          # or a single rig, under a name you choose (not "-...")
 ```
 
 ### Your own config and a second one
