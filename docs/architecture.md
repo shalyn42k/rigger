@@ -5,6 +5,8 @@ user is in `README.md`; the working rules are in `CLAUDE.md`. Every claim here
 was checked against the code; where a design note in `docs/design/` disagrees,
 the code is right and the note is old.
 
+Checked against the code at 0.6.0.
+
 ## Three layers
 
 | Layer | Files | What it does |
@@ -85,8 +87,8 @@ still on.
 7. **hooks** — the user's `post-switch`.
 
 The switcher shows the new rig's wallpaper full-screen once `active:` arrives and
-fades out only when the new shell has drawn its own Background surface on every
-monitor (and the layer set has settled), or after 8 s, so the last frame is the
+fades out only when the new shell has drawn its own Background surface (told by
+address and process: Hyprland reuses addresses) on every monitor (and the layer set has settled), or after 8 s, so the last frame is the
 same wallpaper with nothing popping in; between stage reports the sweep keeps
 creeping toward the next step and never gets ahead of the switch.
 

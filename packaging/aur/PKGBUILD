@@ -9,7 +9,7 @@
 
 pkgname=rigger-git
 _pkgname=rigger
-pkgver=0.5.0.r0.g0000000
+pkgver=0.6.0.r0.g0000000
 pkgrel=1
 pkgdesc="Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one keypress"
 arch=('any')
@@ -70,4 +70,5 @@ package() {
 
     install -Dm644 LICENSE   "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
 }

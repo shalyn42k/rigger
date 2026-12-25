@@ -1,0 +1,70 @@
+# Changelog
+
+What changed for someone who uses rigger, newest first. Every change adds its
+line to "Unreleased" in the same commit; a release gives the section its number.
+
+## Unreleased
+
+Nothing yet.
+
+## 0.6.0
+
+After the update, log out and back in.
+
+If you update with a script already on your disk
+(`~/.local/share/rigger/install.sh`) and it stops right after the list of
+changes, run it once more: the old script has a bug that this version fixes.
+The `curl` command in the README always takes the new script.
+
+### Added
+
+- **Your own config as a rig.** `rigger rigs add ~/.config/hypr` takes a copy
+  into `~/.local/share/rigger-rigs/` and adds that. From then on you edit the
+  copy. A linked config stays linked.
+- **A rig can say what it needs**: a `requires` list and a `check` script, in the
+  rig or on rigger's side. `rigger check <rig>` prints what is missing, and the
+  switcher asks before it goes to a rig that lacks something; `rigger doctor`
+  and the Health button list it too. What the rig
+  can't start without stops the switch before anything changes;
+  `rigger switch <rig> --force` goes anyway.
+- **Four looks for a switch**: `sweep`, `snap`, `stages`, `none`, for every rig or
+  for one, in the settings window or with `rigger rigs transition`.
+- **Music plays on across a switch.** A player that pauses because the old rig
+  took its sound engine with it is told to play again. One you paused stays
+  paused.
+- **A shared key (launcher, lock and the like) whose action fails at once says
+  why**: a notification with the last line of the error.
+- `rigger menu <rig>` opens the switcher and goes to that rig.
+
+### Changed
+
+- **Switching is faster.** The programs rigger started for the old rig stop all
+  at once, and one that is slow to leave is killed after 4 seconds.
+- The switcher waits for the new rig's wallpaper on every monitor, 8 seconds at
+  most, so you don't see an empty desktop.
+- **Choosing the rig that is already on refreshes it.** Its config and theme are
+  read again, a program that died is started, and its shell keeps running.
+  A notification says how it went.
+- Two switches started together take turns; the last one asked for wins.
+- `~/.config/hypr` itself is refused as a rig: after `rigger install` that folder
+  is rigger's. If your `rigs.conf` names it, rigger says which line to take out.
+- The keybind map shows the keys from `~/.config/hypr-local/hyprland.lua`.
+- In `rigs.conf`, a `#` after a space starts a comment.
+- `rig-update` is gone. It only fitted its author's own rigs.
+
+### Fixed
+
+- `rigger uninstall` could stop half way without your config back. It now puts
+  the config back first, in one step, and a run that was cut off is finished
+  by running it again.
+- An update that brought more than twenty changes stopped half way.
+- A rig folder with a quote or `$(...)` in its name could run as a command.
+- `kbm list` failed or printed nothing.
+- Rigger's own keys didn't work with a space in the path to your home.
+- `rigger doctor` kept showing an error that had been fixed.
+- A rig's wallpaper script that hung, hung the switcher with it.
+- A failed write to `rigs.conf` or `contract.conf` was reported as done.
+
+## 0.5.0 and earlier
+
+See the [releases](https://github.com/shalyn42k/rigger/releases).

@@ -1,5 +1,7 @@
 # Rigger
 
+<!-- Checked against the code at 0.6.0. -->
+
 Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one
 keypress, without logging out. See and change every rig's keybinds in one window.
 
@@ -8,6 +10,10 @@ keypress, without logging out. See and change every rig's keybinds in one window
 A **rig** is one complete desktop: someone's dotfiles, a ricing project, or your
 own setup. Rigger doesn't ship any rigs. You point it at folders you already
 have, and it switches between them. Nothing inside a rig is ever modified.
+
+**Adding a rig runs its code.** Hyprland's lua configs are programs, and rigger
+runs one to read its keys, even before you switch to it. Add only dotfiles you
+trust.
 
 ## Install
 
@@ -24,7 +30,8 @@ several. Rigger finds each rig's Hyprland config by itself, up to three folders
 deep. Then log out and back in.
 
 **To update**, run the same command again. It shows what changed, and it
-won't touch the code if you edited it.
+won't touch the code if you edited it. [CHANGELOG.md](CHANGELOG.md) says what
+each version brings.
 
 To add rigs later, use the folder button in the settings window, or list them
 in `~/.config/rigger/rigs.conf`:
@@ -89,8 +96,8 @@ stay as that rig set them.
 
 ![The switcher](assets/screenshots/switcher.png)
 
-**Switching** takes a few seconds. The old desktop stays on screen as a still
-image until the new rig is ready, so you never watch it half-built. How it
+**Switching** takes a few seconds. A still image of the old desktop gives way to
+the new rig's wallpaper, which stays until the new shell has drawn its own. How it
 looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-looks).
 
 ![The settings window](assets/screenshots/settings.png)
