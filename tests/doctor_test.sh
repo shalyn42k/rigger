@@ -139,9 +139,17 @@ printf '' > "$XDG_CONFIG_HOME/hypr/strayfile"$'\t'"tail"
     || bad "stray tab json: $(runjson)"
 
 # ── last-error ─────────────────────────────────────────────────────────────
+before="$(status)"
+printf 'caelestia:\tsomething\nexploded\n' > "$XDG_STATE_HOME/rigger/last-error"
+[[ "$(runjson)" == *'caelestia:\tsomething\nexploded'* ]] && ok "last-error reaches the json as it is" || bad "last-error: $(runjson)"
+said="$(run)"
+line="the last config load had an error: caelestia: something exploded"
+grep -qxF "$line" <<< "$said" && ok "the text says the load had an error, on one line" || bad "last-error text: $said"
+[[ "${said#*'~/.config/hypr:'}" == *$'\n'"$line"* ]] && ok "after the ~/.config/hypr line" || bad "order: $said"
+[[ "$(status)" == "$before" ]] && ok "the exit status is what it was" || bad "status changed: $before -> $(status)"
+rm "$XDG_STATE_HOME/rigger/last-error"
+[[ "$(run)" != *"config load had an error"* ]] && ok "no error, no line" || bad "a line with no error: $(run)"
 printf 'caelestia: something exploded\n' > "$XDG_STATE_HOME/rigger/last-error"
-[[ "$(runjson)" == *"something exploded"* ]] && ok "last-error reaches the json" || bad "last-error: $(runjson)"
-[[ "$(run)" != *"something exploded"* ]] && ok "last-error stays out of the text" || bad "last-error leaked into the text"
 
 # ── the two never disagree about the status ─────────────────────────────────
 [[ "$(status)" == "$(statusj)" ]] && ok "text and json agree on the exit status" || bad "status disagreement: $(status) vs $(statusj)"

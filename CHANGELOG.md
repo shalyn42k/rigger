@@ -7,6 +7,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ### Fixed
 
+- **`rigger doctor` says when the last config load had an error**, in one line.
+  It was only in `--json` before.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.

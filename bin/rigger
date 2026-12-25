@@ -772,6 +772,11 @@ doctor__gather() {
         printf 'hypr\ttheirs\n'
     fi
 
+    # One line for the terminal, whatever the error holds: a record is a line.
+    local err
+    err="$(doctor__last_error)"
+    [[ -z "$err" ]] || printf 'lasterror\t%s\n' "${err//[$'\t\n\r']/ }"
+
     # Files a rig created at the top of ~/.config/hypr: they land on rigger's side
     # rather than in the rig, so they'd be invisible after a switch.
     #
@@ -845,6 +850,7 @@ doctor__text() {
                      else
                          echo "~/.config/hypr: NOT rigger's — run rigger install"
                      fi ;;
+            lasterror) echo "the last config load had an error: $rest" ;;
             # A single field, so nothing to split — `rest` is the whole path,
             # tabs and all.
             stray)   strays+="  $rest"$'\n' ;;
@@ -933,10 +939,8 @@ doctor__json() {
     '
 }
 
-# The last thing that went wrong at config load, or empty. Kept as its own
-# function rather than folded into doctor__gather: it's JSON-only — the text
-# output never showed it and Task 1's golden file forbids that changing — so
-# there's no reason for the shared walk to pay for reading it.
+# The last thing that went wrong at config load, or empty. As it is in the file:
+# the JSON takes it whole, the text gets it as one line from doctor__gather.
 doctor__last_error() {
     local f
     f="$(rigger_state_dir)/last-error"
