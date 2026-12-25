@@ -26,6 +26,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   is on: stopping the rig killed it and left the session locked, with only
   another terminal as a way out. Now the switch says to unlock first, with
   `--force` too, and does the same when Hyprland doesn't answer.
+- **The names in the switcher stay readable whatever palette a rig gives.** A
+  colour too close to what is under it is made lighter or darker.
 - **The switcher no longer covers a finished desktop for 8 seconds** when the
   rig draws its wallpaper one layer higher (end-4 does), or starts nothing at all.
 - **A rig that fails to load and starts nothing no longer leaves an empty

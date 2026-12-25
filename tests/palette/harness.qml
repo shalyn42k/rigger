@@ -58,8 +58,11 @@ ShellRoot {
     function verify() {
         const P = name => Palettes.paletteFor(name);
         const full = P("json-full");
+        // As in fixtures.py: what is drawn on the surfaces is light.
+        const drawn = ["onSurface", "onSurfaceVariant", "primary", "onSecondaryContainer",
+                       "text", "subtext0", "blue", "subtext1"];
         root.check("material names at the top, no #", Colours.tokenKeys.every(
-            (k, i) => root.same(full[k], "#" + (0x102030 + i * 0x050505).toString(16))), full);
+            (k, i) => root.same(full[k], "#" + (0x102030 + i * 0x050505 + (drawn.indexOf(k) < 0 ? 0 : 0x909090)).toString(16))), full);
 
         const part = P("json-part");
         root.check("under colours, with and without #",
@@ -78,7 +81,7 @@ ShellRoot {
         const cat = P("json-cat");
         const names = ["base", "surface0", "mantle", "text", "subtext0", "blue", "surface1",
                        "subtext1", "overlay0", "surface2", "red", "maroon"];
-        const want = k => "#" + (0x203040 + names.indexOf(k) * 0x070707).toString(16);
+        const want = k => "#" + (0x203040 + names.indexOf(k) * 0x070707 + (drawn.indexOf(k) < 0 ? 0 : 0x808080)).toString(16);
         const map = { surface: "base", surfaceContainer: "surface0", surfaceContainerLow: "mantle",
             onSurface: "text", onSurfaceVariant: "subtext0", primary: "blue",
             secondaryContainer: "surface1", onSecondaryContainer: "subtext1", outline: "overlay0",
@@ -111,6 +114,31 @@ ShellRoot {
                 root.check(n + ": no quantizer, the fallback", root.isFallback(n), P(n));
         }
         root.check("a rig's palette is set once", root.changed.length === 0, root.changed);
+
+        // A palette somebody else wrote: the names of the rigs stay readable on it.
+        const pairs = [["onSurface", "surface", 4.5], ["onSurface", "surfaceContainer", 4.5],
+            ["onSurface", "surfaceContainerLow", 4.5], ["onSurfaceVariant", "surfaceContainerLow", 4.5],
+            ["onSecondaryContainer", "secondaryContainer", 4.5],
+            ["primary", "surface", 3], ["primary", "surfaceContainerLow", 3], ["primary", "secondaryContainer", 3]];
+        const low = p => pairs.filter(x => root.contrast(p[x[0]], p[x[1]]) < x[2] - 0.01)
+            .map(x => x[0] + " on " + x[1] + " " + root.contrast(p[x[0]], p[x[1]]).toFixed(2));
+        const bad = {
+            "all one colour": k => "#303030", "all one light colour": k => "#e8e8f0", "all middle grey": k => "#777777",
+            "text like the surface": k => k.startsWith("on") ? "#1c2024" : "#181c20",
+            "light containers on a dark surface": k => k.startsWith("surfaceC") ? "#f0f0f0" : k === "surface" ? "#101010" : "#808080",
+            "a dim accent": k => k === "primary" ? "#202a60" : k.startsWith("on") ? "#f0f0f0" : "#181c20",
+        };
+        for (const what in bad) {
+            const j = {};
+            Colours.tokenKeys.forEach(k => j[k] = bad[what](k));
+            const p = Colours.complete(Colours.recognise(JSON.stringify(j)));
+            root.check("readable: " + what, low(p).length === 0, low(p));
+        }
+        const dim = Colours.complete({ primary: "#202a60", surface: "#181c20" });
+        root.check("a lifted accent keeps its hue", root.near(root.hue(dim.primary), root.hue("#202a60")), dim.primary);
+        const fine = { primary: "#9bd0cc", surface: "#0a0f0f", onSurface: "#dce8e6", surfaceContainer: "#131b1a" };
+        const kept = Colours.complete(Object.assign({}, fine));
+        root.check("a readable palette is left as it is", Object.keys(fine).every(k => kept[k] === fine[k]), kept);
 
         // the choice of an accent
         const pick = Colours.chooseAccent(["#202020", "#3050d0", "#805040", "#f0f0f0"]);

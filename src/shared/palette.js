@@ -134,11 +134,67 @@ function chooseAccent(colours) {
     return hex(best.h, Math.max(0.25, Math.min(0.6, best.s)), 0.72);
 }
 
-// Is this surface light enough that text on it has to be dark?
-function isLight(c) {
+function luminance(c) {
     var p = rgb(c);
     var f = function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    return 0.2126 * f(p.r) + 0.7152 * f(p.g) + 0.0722 * f(p.b) > 0.18;
+    return 0.2126 * f(p.r) + 0.7152 * f(p.g) + 0.0722 * f(p.b);
+}
+
+// Is this surface light enough that text on it has to be dark?
+function isLight(c) {
+    return luminance(c) > 0.18;
+}
+
+// The lowest contrast of a colour against these backgrounds.
+function contrast(c, grounds) {
+    var a = luminance(c);
+    return Math.min.apply(null, grounds.map(function (g) {
+        var b = luminance(g);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }));
+}
+
+// This colour if it can be read on these backgrounds, else the nearest lightness
+// of its hue that can, "" when there is none.
+function lift(c, grounds, min) {
+    if (contrast(c, grounds) >= min)
+        return c;
+    var from = hsl(c);
+    for (var step = 0.02; step <= 1; step += 0.02)
+        for (var way = 1; way >= -1; way -= 2) {
+            var l = Math.max(0, Math.min(1, from.l + way * step));
+            var tried = hex(from.h, from.s, l);
+            if (contrast(tried, grounds) >= min)
+                return tried;
+        }
+    return "";
+}
+
+// The palette with what is drawn on its surfaces made readable: the switcher is
+// the way back out of a rig, whatever colours the rig gives. Text needs 4.5:1,
+// the accent 3:1 (marks, frames and one short title).
+function readable(palette) {
+    var out = Object.assign({}, palette);
+    var lifted = function () {
+        var grounds = [out.surface, out.surfaceContainer, out.surfaceContainerLow];
+        var found = {
+            onSurface: lift(out.onSurface, grounds, 4.5),
+            onSurfaceVariant: lift(out.onSurfaceVariant, grounds, 4.5),
+            primary: lift(out.primary, grounds.concat(out.secondaryContainer), 3),
+            onSecondaryContainer: lift(out.onSecondaryContainer, [out.secondaryContainer], 4.5)
+        };
+        for (var key in found)
+            if (!found[key])
+                return false;
+        Object.assign(out, found);
+        return true;
+    };
+    if (!lifted()) {
+        // Light and dark surfaces at once: nothing is readable on all of them.
+        out.surfaceContainer = out.surfaceContainerLow = out.secondaryContainer = out.surface;
+        lifted();
+    }
+    return out;
 }
 
 // Every token from an accent and, when one was read, a surface: the accent's hue
@@ -166,9 +222,9 @@ function derive(primary, surface) {
 }
 
 // What was recognised, with the missing tokens derived from its primary and
-// surface.
+// surface, and readable.
 function complete(found) {
-    return Object.assign(derive(found.primary, found.surface), found);
+    return readable(Object.assign(derive(found.primary, found.surface), found));
 }
 
 // A file URL with every part of the path encoded: a name may hold spaces, "#",

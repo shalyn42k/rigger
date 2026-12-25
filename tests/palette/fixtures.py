@@ -39,11 +39,14 @@ keys = ["surface", "surfaceContainer", "surfaceContainerLow", "onSurface",
         "onSurfaceVariant", "primary", "secondaryContainer",
         "onSecondaryContainer", "outline", "outlineVariant", "errorContainer",
         "onErrorContainer"]
-full = {k: "%06x" % (0x102030 + i * 0x050505) for i, k in enumerate(keys)}
+# What is drawn on the surfaces is light, or it would be made so.
+drawn = ("onSurface", "onSurfaceVariant", "primary", "onSecondaryContainer",
+         "text", "subtext0", "blue", "subtext1")
+full = {k: "%06x" % (0x102030 + i * 0x050505 + (k in drawn) * 0x909090) for i, k in enumerate(keys)}
 
 catppuccin = ["base", "surface0", "mantle", "text", "subtext0", "blue", "surface1",
               "subtext1", "overlay0", "surface2", "red", "maroon"]
-mocha = {k: "#%06x" % (0x203040 + i * 0x070707) for i, k in enumerate(catppuccin)}
+mocha = {k: "#%06x" % (0x203040 + i * 0x070707 + (k in drawn) * 0x808080) for i, k in enumerate(catppuccin)}
 
 # name, wallpaper, role, palette, style
 rigs = [

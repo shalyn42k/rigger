@@ -406,7 +406,7 @@ ShellRoot {
     property var baseBg: ({})        // output -> [address:pid] before the switch
     property bool baseOk: false
     property var wallSeen: ({})      // output -> ms (since switch start) a new surface was first seen
-    property var lowSeen: ({})       // output -> ms any new surface was first seen, Bottom ones too
+    property var lowSeen: ({})       // addr:pid -> ms this new surface was first seen
     property bool wallReady: false
 
     // "<output> <addr>:<pid> ..." per line -> { output: ["addr:pid", ...] }. Data from
@@ -461,9 +461,8 @@ ShellRoot {
                     const ms = Date.now() - root.switchT0;
                     // One on the Bottom layer may be a clear window for widgets
                     // that came before the wallpaper: it counts after a second.
-                    if (fresh.length > 0 && !(o in root.lowSeen))
-                        root.lowSeen[o] = ms;
-                    if (fresh.some(a => !a.endsWith(":bottom")) || (fresh.length > 0 && ms - root.lowSeen[o] >= 1000)) {
+                    fresh.forEach(a => root.lowSeen[a] = root.lowSeen[a] || ms);
+                    if (fresh.some(a => !a.endsWith(":bottom") || ms - root.lowSeen[a] >= 1000)) {
                         const next = Object.assign({}, root.wallSeen);
                         next[o] = ms;
                         root.wallSeen = next;
