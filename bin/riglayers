@@ -20,9 +20,10 @@ command -v hyprctl >/dev/null || exit 0
 #
 # `riglayers --background` answers a different question: which surfaces sit on
 # the Background level (level 0, where both shells draw the wallpaper)? One line
-# per output, "<output> <addr> <addr> ...", an output with none is just
-# "<output>". The overlay compares the addresses with a sample taken before the
-# switch: a new address is the new rig's wallpaper. The data is only compared and
+# per output, "<output> <addr>:<pid> <addr>:<pid> ...", an output with none is just
+# "<output>". The overlay compares them with a sample taken before the
+# switch: a new one is the new rig's wallpaper. The address alone doesn't tell:
+# Hyprland often gives the new surface the one the old has just freed. The data is only compared and
 # printed, never run.
 if [ "${1:-}" = "--background" ]; then
     hyprctl layers 2>/dev/null | awk '
@@ -30,7 +31,9 @@ if [ "${1:-}" = "--background" ]; then
         /^[ \t]*Layer level / { lvl = $3; next }
         /namespace: /        { ns = $0; sub(/.*namespace: /, "", ns); sub(/,.*/, "", ns)
                                if (out != "" && lvl == "0" && ns != "rigswitch") {
-                                   addr = $2; sub(/:$/, "", addr); print out, addr } }
+                                   addr = $2; sub(/:$/, "", addr)
+                                   pid = $0; if (!sub(/.*, pid: */, "", pid)) pid = ""
+                                   print out, addr ":" pid } }
     ' | sort -u | awk '
         { if ($1 != cur) { if (cur != "") printf "\n"; printf "%s", $1; cur = $1 }
           if (NF > 1) printf " %s", $2 }

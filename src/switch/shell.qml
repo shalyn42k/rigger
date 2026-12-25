@@ -354,12 +354,12 @@ ShellRoot {
     // If the baseline could not be taken, only the second one counts.
     property string layersSeen: ""
     property int layersStable: 0
-    property var baseBg: ({})        // output -> [addresses] before the switch
+    property var baseBg: ({})        // output -> [address:pid] before the switch
     property bool baseOk: false
     property var wallSeen: ({})      // output -> ms (since switch start) a new surface was first seen
     property bool wallReady: false
 
-    // "<output> <addr> <addr> ..." per line -> { output: [addr, ...] }. Data from
+    // "<output> <addr>:<pid> ..." per line -> { output: ["addr:pid", ...] }. Data from
     // hyprctl is only compared, never run.
     function parseBg(text) {
         const map = ({});

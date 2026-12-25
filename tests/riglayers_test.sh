@@ -51,9 +51,9 @@ eDP-1 bar extra-bg wallpaper-bg"
 
 got="$(PATH="$TMP/bin:$PATH" bash "$REPO/bin/riglayers" --background)"
 want="DP-2
-HDMI-A-1 563dcc444444
-eDP-1 563dcc111111 563dcc999750"
-[ "$got" = "$want" ] && ok "--background: level 0 addresses per output, empty output kept" \
+HDMI-A-1 563dcc444444:619890
+eDP-1 563dcc111111:619891 563dcc999750:619890"
+[ "$got" = "$want" ] && ok "--background: level 0 surfaces per output, with their process, empty output kept" \
     || { bad "--background output"; printf '%s\n' "$got"; }
 
 # Without hyprctl the probe prints nothing and still exits 0.
