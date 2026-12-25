@@ -199,7 +199,10 @@ cmd_apply() {
             chunk+="hl.unbind(\"$keys\") "
         done
     fi
-    chunk+="dofile(os.getenv('HOME') .. '/.config/hypr-shared/contract-binds.lua')"
+    # The path goes into Lua source, escaped as in apply_chunk of bin/rigger.
+    local shared="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-shared/contract-binds.lua"
+    shared="${shared//\\/\\\\}"; shared="${shared//\'/\\\'}"
+    chunk+="dofile('$shared')"
 
     hyprctl eval "$chunk" >/dev/null
     echo "contract applied to the current session"

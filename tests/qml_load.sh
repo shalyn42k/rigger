@@ -6,7 +6,7 @@
 # file; only the engine knows whether it loads. So this runs quickshell's own
 # loader, offscreen, in a sandbox, and fails on anything that is not a clean load.
 #
-# Two runs, both on a copy of src/switch (symlinks followed, as quickshell sees it)
+# Three runs, each on a copy of src/switch (symlinks followed, as quickshell sees it)
 # in a temporary directory:
 #   1. The real shell.qml. There is no compositor here, so a clean run ends with
 #      "No PanelWindow backend loaded" when it gets to the first window. Getting
@@ -15,6 +15,9 @@
 #      src/switch/transitions/ and checks that the transition it asked for is the
 #      one that loaded (not the `sweep` fallback), with no errors or warnings about
 #      missing types, unresolved names or bad assignments.
+#
+#   3. A second harness, with XDG_CONFIG_HOME away from ~/.config: the switcher's
+#      commands have to be run from there.
 #
 # A missing quickshell prints a "skip" line and exits 0. That is NOT a pass.
 set -uo pipefail
@@ -123,6 +126,32 @@ for n in "${trans[@]}"; do
 done
 if [[ -n "$probs" ]]; then
     bad "the loader reported problems" "$probs"
+fi
+
+# 3. With XDG_CONFIG_HOME somewhere else, rigger's commands are run from there.
+# The two files that ask for something without a window: Rigs and Tokens.
+away="$tmp/elsewhere"
+mkdir -p "$away/hypr-shared/bin"
+for c in rig-active rigger; do
+    printf '#!/bin/sh\ntouch "%s/ran-%s-$1"\nprintf "alpha\\n"\n' "$tmp" "$c" > "$away/hypr-shared/bin/$c"
+    chmod +x "$away/hypr-shared/bin/$c"
+done
+cp -rL "$REPO/src/switch" "$tmp/xdg"
+cat > "$tmp/xdg/shell.qml" <<'QML'
+import Quickshell
+import QtQuick
+ShellRoot {
+    property var a: Rigs.list
+    property var b: Tokens.c
+    Timer { interval: 1500; running: true; onTriggered: Qt.quit() }
+}
+QML
+out="$(XDG_CONFIG_HOME="$away" timeout 30 "$QS" -p "$tmp/xdg" 2>&1)"
+ran="$(cd "$tmp" && echo ran-*)"
+if [[ "$ran" == "ran-rig-active- ran-rigger-scan" && -z "$(printf '%s\n' "$out" | problems)" ]]; then
+    ok "rigger's commands are run from XDG_CONFIG_HOME"
+else
+    bad "XDG_CONFIG_HOME: what ran: $ran" "$(printf '%s\n' "$out" | strip | tail -5)"
 fi
 
 exit $failed

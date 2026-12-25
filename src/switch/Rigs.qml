@@ -9,13 +9,16 @@ Singleton {
     property string active: ""
     property string sessionEngine: ""   // "lua" | "hyprlang"
 
-    readonly property string home: Quickshell.env("HOME")
+    // Where rigger's own commands are, under XDG_CONFIG_HOME as entry.lua has it.
+    // The whole switcher takes them from here.
+    readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+    readonly property string bin: configHome + "/hypr-shared/bin/"
 
     // The active rig is asked for with a command rather than by reading a symlink
     // at a hard-coded path: where the rigs live is known to the registry, not to
     // the markup.
     Process {
-        command: [root.home + "/.config/hypr-shared/bin/rig-active"]
+        command: [root.bin + "rig-active"]
         running: true
         stdout: StdioCollector { onStreamFinished: { root.active = this.text.trim(); root.refresh(); } }
     }
@@ -29,7 +32,7 @@ Singleton {
 
     // the rig list + each one's engine + a resolved wallpaper preview path
     Process {
-        command: [root.home + "/.config/hypr-shared/bin/rigger", "scan"]
+        command: [root.bin + "rigger", "scan"]
         running: true
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }

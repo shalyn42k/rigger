@@ -38,7 +38,8 @@ local function sh_quote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-local dot    = os.getenv("HOME") .. "/.config/hypr-shared/bin/"
+-- Under XDG_CONFIG_HOME, as entry.lua has it.
+local dot    = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr-shared/bin/"
 local rigger = sh_quote(dot .. "rigger")
 local rigdo  = sh_quote(dot .. "rigdo")
 

@@ -132,8 +132,7 @@ ShellRoot {
             return;
         root.target = name;
         checking = true;
-        checkProc.command = ["sh", "-c", root.checkScript, "sh",
-                             Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger", name];
+        checkProc.command = ["sh", "-c", root.checkScript, "sh", Rigs.bin + "rigger", name];
         checkProc.running = true;
         checkCeiling.restart();
     }
@@ -186,7 +185,7 @@ ShellRoot {
         const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
         const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
         root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
-        const rigger = Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger";
+        const rigger = Rigs.bin + "rigger";
         // "rm -f $1/rigswitch-*.log" — old logs from previous overlay runs (every
         // select() takes a new unique path and nobody cleaned the old ones up).
         // The pattern is tied to our prefix and to this exact runtimeDir ($1) — the
@@ -243,7 +242,7 @@ ShellRoot {
 
         // Which look to play. A separate short-lived process with the rig name as an
         // argument (never through a shell); the switch above does not wait for it.
-        transitionProc.command = [Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger", "transition", name];
+        transitionProc.command = [Rigs.bin + "rigger", "transition", name];
         transitionProc.running = true;
 
         // -F (not -f): if our tail does start before the shell above manages to
@@ -383,7 +382,7 @@ ShellRoot {
 
     Process {
         id: baseProc
-        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers", "--background"]
+        command: [Rigs.bin + "riglayers", "--background"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -396,7 +395,7 @@ ShellRoot {
 
     Process {
         id: bgProc
-        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers", "--background"]
+        command: [Rigs.bin + "riglayers", "--background"]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (!root.baseOk || root.quitting)
@@ -423,7 +422,7 @@ ShellRoot {
 
     Process {
         id: layersProc
-        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/riglayers"]
+        command: [Rigs.bin + "riglayers"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const now = this.text.trim();

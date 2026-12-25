@@ -48,7 +48,7 @@ Singleton {
     // The active rig is asked for with a command: the path to the rigs is known to
     // the registry, not to the markup.
     Process {
-        command: [Quickshell.env("HOME") + "/.config/hypr-shared/bin/rig-active"]
+        command: [Rigs.bin + "rig-active"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: root.activeRig = this.text.trim()
