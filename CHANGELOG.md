@@ -23,6 +23,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A mouse pointer at rest no longer chooses a rig.** The switcher opened
   under it, and Enter went to that card instead of the marked one. Hovering
   chooses once you move the mouse; a click works as before.
+- **The installer installs git too**, asking first like for any other package.
+  On a fresh Arch it stopped with "git is missing".
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.

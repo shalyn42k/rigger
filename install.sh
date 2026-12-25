@@ -141,7 +141,22 @@ elif [[ -e "$DIR" ]]; then
     die "$DIR exists and isn't a rigger clone — move it aside or pick another place with --dir"
 else
     step "Downloading rigger into $DIR"
-    command -v git >/dev/null || die "git is missing — sudo pacman -S git"
+    if ! command -v git >/dev/null; then
+        info "needed:      git"
+        if $DEPS && ask "Install them with sudo pacman?" y; then
+            flags=(--needed)
+            $YES && flags+=(--noconfirm)
+            # pacman asks on stdin, and under `curl | bash` stdin is this script:
+            # it would read the rest of it. It gets the terminal, or nothing.
+            if [[ -n "$TTY" ]]; then
+                sudo pacman -S "${flags[@]}" git <&3 || die "pacman failed"
+            else
+                sudo pacman -S "${flags[@]}" git < /dev/null || die "pacman failed"
+            fi
+        else
+            die "git is missing — sudo pacman -S git"
+        fi
+    fi
     mkdir -p "$(dirname "$DIR")"
     git clone -q --branch "$BRANCH" "$REPO_URL" "$DIR" || die "couldn't clone $REPO_URL"
     ok "downloaded"

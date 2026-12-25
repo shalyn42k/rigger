@@ -212,6 +212,46 @@ out="$(run --no-deps)"; code=$?
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "and no rigs = line for it" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 
+# ── no git: asked for like any other package, before the clone ──────────────
+# A PATH with everything but git on it; the fake sudo "installs" it.
+realgit="$(command -v git)"
+mkdir -p "$TMP/nogit"
+for f in /usr/bin/*; do [[ "${f##*/}" == git* ]] || ln -s "$f" "$TMP/nogit/${f##*/}"; done
+mkdir -p "$TMP/gitsudo"
+cat > "$TMP/gitsudo/sudo" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >> "$TMP/sudo.log"
+# pacman reads its own questions from stdin, to the end of what is there.
+cat > /dev/null
+ln -sf "$realgit" "$TMP/nogit/git"
+EOF
+chmod +x "$TMP/gitsudo/sudo"
+nogit() {  # [args]: install.sh with no git, piped into bash as curl does it
+    rm -f "$TMP/nogit/git" "$TMP/sudo.log"; rm -rf "$TMP/nogit-clone"
+    out="$(export PATH="$TMP/gitsudo:$TMP/fakebin:$TMP/nogit"; cd "$TMP"    # not from inside a clone
+           cat "$TMP/get/install.sh" | bash -s -- --dir "$TMP/nogit-clone" "$@" 2>&1)"; code=$?
+}
+# The rest of the install writes into HOME: one of its own.
+kept_home="$HOME"
+export HOME="$TMP/nogit-home" XDG_CONFIG_HOME="$TMP/nogit-home/.config" \
+       XDG_STATE_HOME="$TMP/nogit-home/.local/state" XDG_DATA_HOME="$TMP/nogit-home/.local/share"
+mkdir -p "$HOME"
+
+answers y ""
+nogit
+[[ $code == 0 && -d "$TMP/nogit-clone/.git" ]] && ok "no git, yes: installed, then cloned" || bad "no git yes: $code $out"
+[[ "$(cat "$TMP/sudo.log" 2>/dev/null)" == "pacman -S --needed git" ]] && ok "with sudo pacman -S --needed git" || bad "sudo: $(cat "$TMP/sudo.log" 2>/dev/null)"
+[[ "$out" == *"no rigs yet"* ]] && ok "and the rest of a piped script still runs" || bad "cut short: $out"
+answers n
+nogit
+[[ $code != 0 && "$out" == *"git is missing — sudo pacman -S git"* ]] && ok "no git, no: the error says how" || bad "no git no: $code $out"
+[[ ! -f "$TMP/sudo.log" && ! -e "$TMP/nogit-clone" ]] && ok "and nothing is run or cloned" || bad "it went on"
+answers y
+nogit --no-deps
+[[ $code != 0 && "$out" == *"git is missing"* && ! -f "$TMP/sudo.log" ]] && ok "no git, --no-deps: the error, no sudo" || bad "no-deps: $code $out"
+export HOME="$kept_home" XDG_CONFIG_HOME="$kept_home/.config" \
+       XDG_STATE_HOME="$kept_home/.local/state" XDG_DATA_HOME="$kept_home/.local/share"
+
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
 
