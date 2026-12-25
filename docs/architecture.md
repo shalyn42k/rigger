@@ -110,6 +110,12 @@ always `active: <name>`. The overlay ends its transition on that line and on
 nothing else, so it is printed on failure too, naming the rig the session is
 still on.
 
+A config load with an error is not a failed stage. `last-error` is removed
+before the reload, read after the daemons stage and printed as
+`problem: <one line>` before `active:`; the exit code stays 0. The overlay shows
+it for 4 s and does not wait for a shell. Without a session nothing is read or
+removed.
+
 Before anything, **lock**: `hyprctl locked` (1 s). A locked screen refuses the
 switch (`stage lock fail`), `--force` or not, because the lock screen is a
 program of the old rig and Hyprland stays locked when it dies. Only a clear yes

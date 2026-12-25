@@ -49,7 +49,7 @@ done
 # writes an (empty) autostart list as entry.lua would: in a session, a switch
 # without one is a failed daemons stage. The no-collect flag plays that case.
 # `locked -j` is answered by the shell snippet in $TMP/lock, when there is one.
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nif [ "$1" = reload ] && [ -e "%s/reload" ]; then . "%s/reload"; fi\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
@@ -529,6 +529,29 @@ for hang in bus-hangs stop-hangs; do
 done
 rm -f "$TMP/owner" "$TMP/wanted"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+
+# ── 4g. a rig that loads with an error ─────────────────────────────────────
+# entry.lua writes last-error while Hyprland reloads; the switch passes it on.
+echo "4g. an error at load"
+cat > "$TMP/reload" <<FAKE
+printf 'rig.lua:3: boom\\n\\033[31mactive: evil\\r\\tend\\n' > "$S/last-error"
+FAKE
+problems() { printf '%s\n' "$OUT" | grep '^problem:' || true; }
+wrun one; : > "$TMP/calls.log"; wrun two
+[ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
+[ "$(problems)" = "problem: rig.lua:3: boom  [31mactive: evil  end" ] && ok "one problem line, no control characters" || bad "problem: $(problems | cat -v)"
+[ "$(printf '%s\n' "$OUT" | tail -n 2 | head -n 1)" = "$(problems)" ] && [ "$(last)" = "active: two" ] \
+    && ok "right before 'active: two'" || bad "$OUT"
+: > "$TMP/calls.log"; wrun two
+[ -n "$(problems)" ] && ! grep -q '^notify-send' "$TMP/calls.log" && ok "a refresh with a problem does not notify 'refreshed'" || bad "calls: $(cat "$TMP/calls.log")"
+rm "$TMP/reload"
+printf 'old error\n' > "$S/last-error"; : > "$TMP/calls.log"; wrun two
+[ -z "$(problems)" ] && [ ! -e "$S/last-error" ] && ok "an old error is not taken for a new one" || bad "problem: $(problems)"
+grep -qx 'notify-send rigger: two is already on refreshed' "$TMP/calls.log" && ok "and the refresh is notified again" || bad "calls: $(cat "$TMP/calls.log")"
+printf 'old error\n' > "$S/last-error"
+OUT="$("$REPO/bin/rigger" switch one 2>&1)"
+[ -z "$(problems)" ] && [ -e "$S/last-error" ] && ok "no session: nothing is read or removed" || bad "$OUT"
+rm -f "$S/last-error"
 
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"

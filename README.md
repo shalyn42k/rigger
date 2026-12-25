@@ -209,6 +209,10 @@ A notification daemon started as a user service (mako, swaync, dunst) is
 stopped when you switch to another rig, so the new rig's own one can take over.
 A notification sent before the new shell is up starts it again.
 
+If the config had an error while loading, `rigger switch` prints it on a
+`problem:` line and the switcher shows it over the new wallpaper for 4 seconds.
+The rig is on all the same, and the exit code stays 0.
+
 ## Commands
 
 ```

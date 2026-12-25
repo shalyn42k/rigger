@@ -88,6 +88,7 @@ ShellRoot {
         rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
+    property string problem: ""           // the `problem:` line: an error at config load
     property bool switchDone: false
     property bool dismissed: false
     property string logPath: ""
@@ -242,6 +243,7 @@ ShellRoot {
             rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
         };
         root.anyFailed = false;
+        root.problem = "";
         root.switchDone = false;
         root.switchT0 = Date.now();
         root.transitionName = "sweep";
@@ -302,6 +304,11 @@ ShellRoot {
                 root.anyFailed = true;
             return;
         }
+        const p = /^problem: (.*)$/.exec(trimmed);
+        if (p) {
+            root.problem = p[1];
+            return;
+        }
         // Completion is detected by content, not by the process exiting (we don't
         // track it anymore): `active: <name>` is the last line of a successful
         // cmd_switch, and `relogin -> ...` is the only thing a cross-engine
@@ -318,6 +325,13 @@ ShellRoot {
         root.switchDone = true;
         root.noteTiming("overlay active " + (Date.now() - root.switchT0));
         tailProc.running = false;   // this is our disposable tail, not the switch itself — stopping it breaks nothing
+
+        // An error at load is held long enough to be read. No waiting for a
+        // shell: a config that did not load may never start one.
+        if (root.problem !== "") {
+            problemHold.start();
+            return;
+        }
 
         // A failure is held on screen for a moment and then dismissed: there is no
         // new shell coming, so there is nothing to wait for settling.
@@ -357,6 +371,12 @@ ShellRoot {
         id: tailProc
         running: false
         stdout: SplitParser { onRead: line => root.handleLogLine(line) }
+    }
+
+    Timer {
+        id: problemHold
+        interval: 4000
+        onTriggered: root.fadeOutAndQuit("problem")
     }
 
     // Hold the result on screen so failures are SEEN instead of blinking past.
@@ -744,13 +764,54 @@ ShellRoot {
                     }
                 }
 
+                // ── The config loaded with an error ──
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: root.phase === "transition" && root.switchDone && root.problem !== ""
+                    width: 560
+                    height: problemCol.height + 40
+                    radius: Tokens.radPanel
+                    color: Qt.rgba(Qt.color(Tokens.c.surfaceContainerLow).r,
+                                   Qt.color(Tokens.c.surfaceContainerLow).g,
+                                   Qt.color(Tokens.c.surfaceContainerLow).b, 0.95)
+                    border.width: 1.5
+                    border.color: Tokens.c.outline
+
+                    Column {
+                        id: problemCol
+                        anchors.centerIn: parent
+                        width: parent.width - 40
+                        spacing: 9
+
+                        Text {
+                            width: parent.width
+                            text: "The config had an error while loading"
+                            wrapMode: Text.Wrap
+                            color: Tokens.c.primary
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                        }
+                        // It quotes the rig: plain text only.
+                        Text {
+                            width: parent.width
+                            text: root.problem
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: Tokens.c.onSurface
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
                 // ── Phase 2: the target rig assembling itself, stage by stage ──
                 Item {
                     id: splash
                     anchors.fill: parent
                     visible: opacity > 0
                     // Hidden while the new wallpaper holds: the wallpaper is the show.
-                    opacity: root.phase === "transition" && !reveal.covered ? 1 : 0
+                    // Out of the way of the words about an error, too.
+                    opacity: root.phase === "transition" && !reveal.covered
+                             && !(root.switchDone && root.problem !== "") ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
 
                     Column {

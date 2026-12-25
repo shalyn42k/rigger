@@ -146,7 +146,20 @@ apply_chunk() {
 # measured on 0.56.2, nothing stacks and no module cache survives.
 apply_reload() {
     have_session || return 0
+    # What is there after the reload was written by this load.
+    rm -f -- "$(rigger_state_dir)/last-error"
     hyprctl reload >/dev/null
+}
+
+# What went wrong at this config load, on one line, or nothing. The text quotes
+# the rig, so control characters become spaces: it can't add a line the overlay
+# would take for ours, or talk to the terminal.
+load_problem() {
+    have_session || return 0
+    local err
+    err="$(doctor__last_error)"
+    err="${err//[[:cntrl:]]/ }"
+    printf '%s' "${err:0:300}"
 }
 
 # Whose session.sh is running, in $XDG_STATE_HOME/rigger/session: the rig's folder
@@ -469,15 +482,19 @@ cmd_switch() {
     stage reload     apply_reload
     stage theme      apply_theme "$name"
     stage daemons    apply_daemons "$old" "$name"
+    local problem
+    problem="$(load_problem)"
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
     sw_end "$name"
     if [[ -n "$REFRESHING" ]] && (( ! SWITCH_FAILED )); then
         echo "$name is already on; refreshed"
         # The switcher has closed and the desktop looks the same: say it worked.
-        command -v notify-send >/dev/null && notify-send "rigger: $name is already on" "refreshed" || true
+        # Not over the notification of an error: entry.lua has sent that one.
+        [[ -z "$problem" ]] && command -v notify-send >/dev/null && notify-send "rigger: $name is already on" "refreshed" || true
     fi
     (( ! SWITCH_FAILED )) || refresh_failed
+    [[ -z "$problem" ]] || echo "problem: $problem"
     echo "active: $name"
     return $SWITCH_FAILED
 }

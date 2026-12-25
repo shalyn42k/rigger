@@ -152,6 +152,9 @@ all_shown() {
     done
 }
 
+# The log is not there yet when the menu starts: the name is matched each time.
+problem_said() { grep -qs '^problem: ' "$XDG_RUNTIME_DIR"/rigswitch-"$1"-*.log; }
+
 # `rigger menu <rig>`, followed to the end of the overlay. Sets T0 (the switch's
 # start, by the switcher's own clock: it is in the name of its log), GONE (ms
 # after T0, empty if the overlay never went), FADE, REASON and ACTIVE_AT, and
@@ -163,6 +166,8 @@ run_switch() {
     timeout 45 "$HOME/.config/hypr-shared/bin/rigger" menu "$rig" > "/out/$prefix-menu.log" 2>&1 &
     menu=$!
     T0=""; GONE=""; FADE=""; REASON=""; ACTIVE_AT=""
+    # The words about an error are only up while the overlay holds.
+    ( wait_for 25 problem_said "$rig" && sleep 2.5 && grim "/out/$prefix-problem.png" ) &
     if wait_for 30 overlay_went; then
         grim "/out/$prefix-over.png"
         GONE="$(overlay_gone_at)"
@@ -404,6 +409,20 @@ LUA
     cp /tmp/shown-b /out/shown-b 2>/dev/null
 
     must_after b there
+    # A rig that loaded with an error says so and goes after 4 s; the others wait
+    # for their wallpaper as before.
+    case "$scenario" in
+        broken-lua)
+            grep -q '^problem: .*hyprland.lua' /out/there-switch.log || FAILS+=("there: no problem line")
+            [[ "$reason" == problem ]] || FAILS+=("there: faded by ${reason:-nothing}, not by the problem")
+            [[ -n "$gone" && -n "$ACTIVE_AT" ]] && (( gone >= ACTIVE_AT + 4000 && gone < ACTIVE_AT + 6000 )) \
+                || FAILS+=("there: the overlay went at ${gone:-never}, the switch ended at ${ACTIVE_AT:-never}") ;;
+        plain|slow-wall|slow-bar|slow-content) [[ "$reason" == wallpaper ]] || FAILS+=("there: faded by $reason") ;;
+        slow-all) [[ "$reason" == ceiling ]] || FAILS+=("there: faded by $reason") ;;
+    esac
+    if [[ "$scenario" != broken-lua ]]; then
+        ! grep -q '^problem: ' /out/there-switch.log || FAILS+=("there: a problem line for a good rig")
+    fi
     local active keys own overlay
     active="$(head -1 "$HOME/.local/state/rigger/active")"
     keys="B $(bound 64 F9 F10)/2 A $(bound 64 F5 F6)/2"
@@ -433,6 +452,7 @@ LUA
     : > /tmp/shown-a
     run_switch a back
     must_after a back
+    ! grep -q '^problem: ' /out/back-switch.log || FAILS+=("back: a problem line for a good rig")
     wait_for 10 all_shown a wall bar content || FAILS+=("back: the old shell did not come back")
     [[ "$(bound 64 F5 F6)" == 2 && "$(bound 64 F9 F10)" == 0 ]] || FAILS+=("back: the keys are wrong")
 

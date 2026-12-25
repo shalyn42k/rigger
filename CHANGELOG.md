@@ -25,6 +25,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   systemd started (mako, swaync, dunst) stayed and showed the new rig's
   notifications in the old rig's look. A switch to another rig stops its
   service.
+- **A rig that loads with an error says so.** Every stage said `ok` while the
+  config had not loaded. `rigger switch` now prints `problem:` with the error,
+  and the switcher shows it for a few seconds.
 - **`rigger doctor` says when the last config load had an error**, in one line.
   It was only in `--json` before.
 - **A program started by a rig's key no longer fills memory with what it
