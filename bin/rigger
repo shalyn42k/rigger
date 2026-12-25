@@ -243,6 +243,8 @@ apply_daemons() {
         sw_now
         sw_span session.stop skip "$SW_NOW"
         sw_span session.start skip "$SW_NOW"
+        # For the switcher: this rig's shell never left, so none will appear.
+        echo "kept"
         return 0
     fi
 

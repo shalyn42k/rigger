@@ -88,6 +88,7 @@ ShellRoot {
         rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
+    property bool kept: false             // the `kept` line: the rig's shell never left, no new one will draw
     property string problem: ""           // the `problem:` line: an error at config load
     property bool switchDone: false
     property bool dismissed: false
@@ -244,6 +245,7 @@ ShellRoot {
         };
         root.anyFailed = false;
         root.problem = "";
+        root.kept = false;
         root.switchDone = false;
         root.switchT0 = Date.now();
         root.transitionName = "sweep";
@@ -304,6 +306,8 @@ ShellRoot {
                 root.anyFailed = true;
             return;
         }
+        if (trimmed === "kept")
+            root.kept = true;
         const p = /^problem: (.*)$/.exec(trimmed);
         if (p) {
             root.problem = p[1];
@@ -414,7 +418,7 @@ ShellRoot {
 
     function maybeFade() {
         const stable = root.layersStable >= 2;
-        if (root.baseOk) {
+        if (root.baseOk && !root.kept) {
             if (stable && root.wallReady)
                 root.fadeOutAndQuit("wallpaper");
         } else if (stable) {

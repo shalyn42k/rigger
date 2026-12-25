@@ -520,7 +520,9 @@ printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
 wrun empty
 ! signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "failed to load, starts nothing: the programs before it stay" || bad "calls: $(session); $(cat "$TMP/calls.log")"
 [[ "$OUT" == *"left running"* && "$OUT" == *"problem: broken here"* && "$(last)" == "active: empty" ]] && ok "and it is said" || bad "$OUT"
-rm -f "$TMP/reload"; : > "$TMP/calls.log"; wrun empty
+rm -f "$TMP/reload"; wrun one
+printf '%s\n' "$OUT" | grep -qx kept && [ "$(session)" = "" ] && ok "going back: its programs never left, and the switcher is told" || bad "calls: $(session); $OUT"
+: > "$TMP/calls.log"; wrun empty
 signalled && [ "$(session)" = "one stop," ] && ok "mended and chosen again: the switch is finished" || bad "calls: $(session); $(cat "$TMP/calls.log")"
 wrun one; : > "$TMP/calls.log"; printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
 wrun two

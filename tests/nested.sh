@@ -472,6 +472,7 @@ LUA
     case "$scenario" in
         broken-lua)
             grep -q '^problem: .*hyprland.lua' /out/there-switch.log || FAILS+=("there: no problem line")
+            [[ "$(hyprctl layers)" == *a-bar* ]] || FAILS+=("there: the old shell was stopped")
             [[ "$reason" == problem ]] || FAILS+=("there: faded by ${reason:-nothing}, not by the problem")
             [[ -n "$gone" && -n "$ACTIVE_AT" ]] && (( gone >= ACTIVE_AT + 4000 && gone < ACTIVE_AT + 6000 )) \
                 || FAILS+=("there: the overlay went at ${gone:-never}, the switch ended at ${ACTIVE_AT:-never}") ;;
@@ -507,11 +508,17 @@ LUA
     [[ -n "$latest" && -n "$gone" ]] && early=$(( latest - gone ))
 
     # ── and back ──
-    : > /tmp/shown-a
+    [[ "$scenario" == broken-lua ]] || : > /tmp/shown-a
     run_switch a back
     must_after a back
     ! grep -q '^problem: ' /out/back-switch.log || FAILS+=("back: a problem line for a good rig")
     wait_for 10 all_shown a wall bar content || FAILS+=("back: the old shell did not come back")
+    # b started nothing, so a's shell never left: nothing new to wait for.
+    if [[ "$scenario" == broken-lua ]]; then
+        [[ "$(hyprctl layers)" == *a-bar* ]] || FAILS+=("back: the old shell is not there")
+        [[ "$REASON" == stable && -n "$GONE" ]] && (( GONE < 4000 )) \
+            || FAILS+=("back: the desktop was covered until ${GONE:-never}, ${REASON:-no reason}")
+    fi
     [[ "$(bound 64 F5 F6)" == 2 && "$(bound 64 F9 F10)" == 0 ]] || FAILS+=("back: the keys are wrong")
 
     local must=ok IFS=';'

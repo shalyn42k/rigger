@@ -128,7 +128,8 @@ that locks at start must still get its shell. Who holds the lock is not looked f
 
 A rig that failed to load, asks for no program and has no `session.sh` would leave
 an empty screen: the programs of the rig before are left running, and `session`
-again names the old rig. A rig that failed after asking for something is switched
+again names the old rig. Going back to that one prints `kept`: its shell never
+left, so the overlay doesn't wait for a new one. A rig that failed after asking for something is switched
 as usual, even if that something was not its shell.
 
 0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
