@@ -210,12 +210,6 @@ sync_to keyring
 grep -qE '^(stop|kill|busctl)' "$LOG" \
     && bad "nothing to stop, yet: $(cat "$LOG")" || ok "nothing to stop: no stop, kill or busctl call"
 
-reset
-unit_up a fade; unit_up b quick
-RC=0; daemons_stop_all || RC=$?
-[[ "$RC" == 0 && "$(count stop)" == 1 && "$(count kill)" == 1 ]] \
-    && ok "daemons_stop_all: one stop, one second TERM" || bad "stop_all rc $RC: $(cat "$LOG")"
-
 # bin/rigger runs with `set -euo pipefail`: a kill that fails ends nothing.
 reset
 unit_up stubborn deaf

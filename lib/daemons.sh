@@ -192,14 +192,3 @@ daemons_sync() {
 
     return $rc
 }
-
-# Stop everything rigger started. Used by uninstall — a switch never needs it,
-# because sync already stops exactly what the new rig doesn't want.
-daemons_stop_all() {
-    local unit
-    local -a units=()
-    while read -r unit; do
-        [[ -n "$unit" ]] && units+=("$unit")
-    done < <(daemons_running)
-    daemons_stop "${units[@]}"
-}

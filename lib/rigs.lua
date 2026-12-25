@@ -246,16 +246,6 @@ function M.directive(key, path)
     end
 end
 
--- The active rig symlink from the old layout. It lives next to the rigs because
--- they're personal and the project is shared.
-function M.active_link(path)
-    local value = M.directive("active", path)
-    if not value then
-        error("rigs: rigs.conf has no \"active = <path>\" line", 2)
-    end
-    return value
-end
-
 -- The whole entry by name. An unknown name is an error: a quiet nil would travel
 -- deep and surface as "the set is empty".
 function M.find(name, config)

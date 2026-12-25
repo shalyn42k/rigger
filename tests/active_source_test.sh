@@ -63,7 +63,6 @@ if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 unexpected="$(cd "$REPO" && git grep -n -E 'rigs_active_link|rigs_active\b|active_link' -- . ':!tests' \
     | grep -v -E '^lib/rigs\.sh:' \
-    | grep -v -E '^lib/rigs\.lua:[0-9]+:function M\.active_link\(' \
     | grep -v -E '^bin/rigger:[0-9]+:        name="\$\(rigs_active 2>/dev/null \|\| true\)"$' || true)"
 if [[ -z "$unexpected" ]]; then
     ok "no caller reads the old active link outside the fallbacks"

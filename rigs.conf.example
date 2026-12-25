@@ -30,7 +30,8 @@
 
 # ── Left over from the layout before rigger owned its own state ──────────────
 # Rigger reads `active` only as a fallback, when its own state file
-# (~/.local/state/rigger/active) is missing. New installs don't need either line.
+# (~/.local/state/rigger/active) is missing, and ignores `dotfiles`. New installs
+# don't need either line.
 #
 #   active   = ~/dotfiles/rigs/active
 #   dotfiles = ~/dotfiles

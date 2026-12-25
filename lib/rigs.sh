@@ -372,17 +372,6 @@ rigs_active() {
     basename "$(readlink -f "$link")"
 }
 
-# The root of the PERSONAL dotfiles repo — not the project. Things that belong to
-# the user rather than the switcher come from there: the fastfetch banner template,
-# the bin/ of personal scripts.
-rigs_dotfiles_dir() {
-    [[ -n "${RIGS_DOTFILES_DIR:-}" ]] && { echo "$RIGS_DOTFILES_DIR"; return; }
-    local value
-    value="$(rigs_directive dotfiles)" \
-        || { echo "rigs: rigs.conf has no \"dotfiles = <path>\" line" >&2; return 1; }
-    echo "$value"
-}
-
 # The switcher's state directory: what it remembers between runs.
 rigs_state_dir() {
     echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigswitch"
