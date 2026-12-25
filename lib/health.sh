@@ -185,7 +185,7 @@ health__run_check() {
 health__autostart() {
     env RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" timeout -k 1 10 lua -e '
         package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
-        local _, _, _, _, _, starts = require("rigload").load(os.getenv("RIGGER_RIG"))
+        local _, _, _, _, _, starts = require("rigload").load(os.getenv("RIGGER_RIG"), nil, true)
         io.write("\0")
         for _, cmd in ipairs(starts) do io.write((cmd:gsub("%z", "")), "\0") end
     ' < /dev/null > "$2" 2>/dev/null

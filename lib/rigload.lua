@@ -100,7 +100,11 @@ end
 -- including WHERE its hypr directory is. Gluing the path together here would
 -- assume every rig keeps the config at <rig>/hypr, and half of them keep it under
 -- .config instead.
-function M.load(rig, config)
+--
+-- `want_starts`: also return what the rig starts. Its handlers are run for that,
+-- so only `rigger check` and `doctor` ask, under a time limit: a handler that
+-- waits for a program or exits would take the keybinds window with it.
+function M.load(rig, config, want_starts)
     local entry_rig = rigs.find(rig, config)
     local hl, live, _, calls = hl_stub.new()
     _G.hl = hl
@@ -179,7 +183,7 @@ function M.load(rig, config)
     local entry = entry_rig.hypr .. "/hyprland.lua"
     local ok, err = pcall(real.dofile, entry)
     -- Still under the redirect: a handler reads the rig's files too.
-    local starts = autostart(live, calls)
+    local starts = want_starts and autostart(live, calls) or nil
 
     _G.dofile, _G.loadfile, _G.require = real.dofile, real.loadfile, real.require
     io.open, io.lines = real.open, real.lines

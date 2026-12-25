@@ -255,7 +255,7 @@ error there is reported apart from the rig's (`localError` in the dump).
 `rigger scan` also runs a rig's `theme/wallpaper` if it has one, with no stdin
 and 2 s to answer; after that the wallpaper is looked for in the rig's files.
 
-`rigger check` and `doctor` (text only) also read what the rig starts. The stub
+`rigger check` and `doctor` (text only), and nothing else, also read what the rig starts. The stub
 only records `hyprland.start` handlers, so `rigload` runs them with `os.execute`
 and `io.popen` doing nothing, and drops what they bind. The stand-ins are put in
 after the config has loaded: a function it kept in a local is not replaced, and

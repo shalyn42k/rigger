@@ -30,7 +30,7 @@ end
 function M.build(rig)
     local CONTRACT = contract_actions()
     local declared = twins.read(rigs.path(rig) .. "/twins")
-    local binds, partial, remaps, remap_error, local_error, autostart = rigload.load(rig)
+    local binds, partial, remaps, remap_error, local_error = rigload.load(rig)
 
     local out = {}
     for _, b in ipairs(binds) do
@@ -78,7 +78,7 @@ function M.build(rig)
         rig = rig, partial = partial or json.null,
         localError = local_error or json.null,
         remaps = moved, remapError = remap_error or json.null,
-        binds = out, autostart = autostart,
+        binds = out,
     })
 end
 

@@ -117,18 +117,36 @@ end)
 hl.on("hyprland.start", function() hl.exec_cmd("third") end)
 hl.on("window.open", function() hl.exec_cmd("never") end)
 LUA
-got="$("$REPO/bin/rigbinds-dump" starts | python3 -c 'import json,sys
-d=json.load(sys.stdin); print(",".join(d["autostart"]), "|", ",".join(b["keys"] for b in d["binds"]), "|", d["partial"])' 2>&1)"
-[[ "$got" == "top-level,first,second,third | SUPER + A | None" ]] \
-    && ok "the dump lists what the rig starts, and its binds are the config's" || bad "dump: $got"
+starts() {
+    env RIGGER_ROOT="$REPO" lua -e '
+        package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
+        local binds, partial, _, _, _, starts = require("rigload").load("starts", nil, true)
+        local keys = {}
+        for _, b in ipairs(binds) do keys[#keys + 1] = b.keys end
+        print(table.concat(starts, ",") .. " | " .. table.concat(keys, ",") .. " | " .. tostring(partial))' 2>&1
+}
+got="$(starts)"
+[[ "$got" == "top-level,first,second,third | SUPER + A | nil" ]] \
+    && ok "what the rig starts is listed, and its binds are the config's" || bad "starts: $got"
 [[ ! -e "$TMP/ran-execute" && ! -e "$TMP/ran-popen" ]] \
     && ok "a start handler's os.execute and io.popen run nothing" || bad "a start handler ran something"
 # The stand-ins are only there for the handlers.
 after="$(env RIGGER_ROOT="$REPO" lua -e '
     package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
     local execute, popen = os.execute, io.popen
-    require("rigload").load("starts")
+    require("rigload").load("starts", nil, true)
     print(os.execute == execute and io.popen == popen)' 2>&1)"
 [[ "$after" == true ]] && ok "os.execute and io.popen are put back" || bad "not restored: $after"
+
+# Only for who asks: the keybinds window and kbm read a rig all the time, and
+# a handler that never ends, or exits, would take them along.
+cat > "$TMP/rigs/starts/hypr/hyprland.lua" <<LUA
+hl.bind("SUPER + A", hl.dsp.exec_cmd("true"))
+hl.on("hyprland.start", function() io.open("$TMP/ran-handler", "w"):close(); print("noise"); os.exit(3) end)
+LUA
+got="$("$REPO/bin/rigbinds-dump" starts | python3 -c 'import json,sys
+d=json.load(sys.stdin); print(",".join(b["keys"] for b in d["binds"]), "autostart" in d)' 2>&1)"
+[[ "$got" == "SUPER + A False" && ! -e "$TMP/ran-handler" ]] \
+    && ok "reading the binds runs no start handler" || bad "dump: $got $(ls "$TMP"/ran-* 2>&1)"
 
 exit $failed

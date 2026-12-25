@@ -518,6 +518,11 @@ rm -f "$TMP/owner"; wrun one; : > "$TMP/calls.log"; wrun two
 
 printf 'mako.service' > "$TMP/owner"; : > "$TMP/calls.log"; wrun two
 [ -z "$(stops)" ] && ! grep -q Notifications "$TMP/calls.log" && ok "the rig that is on keeps its notifications" || bad "$(cat "$TMP/calls.log")"
+# session.sh start failed: the rig is on, but state/session names none.
+SESSION="$(find "$TMP" -path '*rigger/session' | head -n 1)"; cp "$SESSION" "$TMP/session.kept"
+printf '\n\n' > "$SESSION"; : > "$TMP/calls.log"; wrun two
+[ -z "$(stops)" ] && ok "also when its session.sh had failed" || bad "$(stops)"
+cp "$TMP/session.kept" "$SESSION"
 : > "$TMP/calls.log"; WAYLAND_DISPLAY=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
 [ -z "$(stops)" ] && ! grep -q Notifications "$TMP/calls.log" && ok "login does not ask" || bad "$(cat "$TMP/calls.log")"
 

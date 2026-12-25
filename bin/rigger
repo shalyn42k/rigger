@@ -209,6 +209,8 @@ apply_daemons() {
     # notification service go.
     local leaving=leaving
     [[ -n "$path" && "$ran_path" == "$path" ]] && leaving=""
+    # No name there: this rig's session.sh had failed, or nothing ran before.
+    [[ -z "$ran_path" && "$old" == "$new" ]] && leaving=""
     daemons_sync $leaving || return 1
 
     # The rig that is already running: daemons_sync left its shell alone and
