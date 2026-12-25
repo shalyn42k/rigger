@@ -155,8 +155,8 @@ health__run_check() {
     # Into a file, not a pipe: if the script is killed on the timeout, a child
     # it started (a sleep, say) would keep a pipe open and hold us here anyway.
     out="$(mktemp)"
-    timeout "$secs" "$script" "$path" < /dev/null > "$out" 2>/dev/null || rc=$?
-    if (( rc == 124 )); then
+    timeout -k 1 "$secs" "$script" "$path" < /dev/null > "$out" 2>/dev/null || rc=$?
+    if (( rc == 124 || rc == 137 )); then   # 137: it ignored SIGTERM and was killed
         health__emit 0 check check "" "" "check did not finish in $secs s"
         rm -f "$out"
         return 0

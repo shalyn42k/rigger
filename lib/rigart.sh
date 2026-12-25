@@ -155,7 +155,8 @@ rigart__timeout() {
 rigart__ask() {
     local out rc=0
     out="$(mktemp)" || return 1
-    timeout "$(rigart__timeout)" "$1" < /dev/null > "$out" 2>/dev/null || rc=$?
+    # -k: one that ignores SIGTERM is killed a second later.
+    timeout -k 1 "$(rigart__timeout)" "$1" < /dev/null > "$out" 2>/dev/null || rc=$?
     (( rc != 0 )) || cat "$out"
     rm -f "$out"
     return "$rc"

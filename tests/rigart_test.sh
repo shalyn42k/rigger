@@ -165,6 +165,7 @@ script() {
 : > "$CONF"
 img "$TMP/pick/live.png"
 script hangs "echo '$TMP/pick/live.png'; sleep 20"
+script deaf "trap '' TERM; echo '$TMP/pick/live.png'; for i in 1 2 3 4 5 6 7 8 9; do sleep 1; done"
 script leaves "sleep 8 & echo '$TMP/pick/live.png'"
 script reads "cat >/dev/null"
 script fails "echo '$TMP/pick/live.png'; exit 1"
@@ -175,9 +176,10 @@ start=$SECONDS
 out="$(timeout 15 "$REPO/bin/rigger" scan)"
 took=$(( SECONDS - start ))
 wall() { awk -F'\t' -v n="$1" '$1 == n { print $3 }' <<< "$out"; }
-(( took < 6 )) && ok "a hanging or lingering script doesn't hold the scan (${took}s)" \
+(( took < 7 )) && ok "a hanging or lingering script doesn't hold the scan (${took}s)" \
     || bad "scan took ${took}s"
 expect "a hanging script: the other ways are tried" "$(wall hangs)" "$TMP/rigs/hangs/walls/fallback.png"
+expect "a script deaf to SIGTERM: the other ways are tried" "$(wall deaf)" "$TMP/rigs/deaf/walls/fallback.png"
 expect "a script that leaves a child behind still answers" "$(wall leaves)" "$TMP/pick/live.png"
 expect "a script that reads stdin gets nothing" "$(wall reads)" "$TMP/rigs/reads/walls/fallback.png"
 expect "a failing script: the other ways are tried" "$(wall fails)" "$TMP/rigs/fails/walls/fallback.png"
