@@ -109,8 +109,8 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   start, so after a switch that was cut off it names a rig that never came up,
   and choosing that rig again finishes the job. A program missing from the
   autostart is started; one whose scope still holds a child counts as running.
-  The switcher closes at once, with no transition, and a refresh that fails
-  sends a notification.
+  The switcher closes at once, with no transition, and a notification says
+  whether the refresh worked.
 - **One switch at a time.** A second `rigger switch`, or a login, waits for the first
   (`state/switch.lock`), so the one asked for last wins whole. `flock -o` holds
   the lock, not the switch, or a daemon would inherit it. After 20 s it goes

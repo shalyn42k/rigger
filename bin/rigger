@@ -448,7 +448,11 @@ cmd_switch() {
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
     sw_end "$name"
-    if [[ -n "$REFRESHING" ]] && (( ! SWITCH_FAILED )); then echo "$name is already on; refreshed"; fi
+    if [[ -n "$REFRESHING" ]] && (( ! SWITCH_FAILED )); then
+        echo "$name is already on; refreshed"
+        # The switcher has closed and the desktop looks the same: say it worked.
+        command -v notify-send >/dev/null && notify-send "rigger: $name is already on" "refreshed" || true
+    fi
     (( ! SWITCH_FAILED )) || refresh_failed
     echo "active: $name"
     return $SWITCH_FAILED

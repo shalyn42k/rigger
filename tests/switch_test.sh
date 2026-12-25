@@ -236,6 +236,7 @@ wrun two
 [ "$(session)" = "" ] && ok "the same rig: session.sh is not called" || bad "calls: $(session)"
 [ "$RC" -eq 0 ] && ok "the same rig: exit 0" || bad "exit $RC: $OUT"
 printf '%s\n' "$OUT" | grep -qx 'two is already on; refreshed' && ok "and says so" || bad "no line: $OUT"
+grep -qx 'notify-send rigger: two is already on refreshed' "$TMP/calls.log" && ok "and on the screen" || bad "no notification"
 [ "$(last)" = "active: two" ] && ok "the last line is 'active: two'" || bad "last line: $(last)"
 printf '%s\n' "$OUT" | grep -qx 'stage reload ok' && ok "the config is read again" || bad "no reload: $OUT"
 
