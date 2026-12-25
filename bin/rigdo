@@ -74,11 +74,31 @@ if [[ -x "$cmd" ]]; then
     fi
     tmp="$(mktemp -d "$at/rigdo.XXXXXX" 2>/dev/null)" || exec "$cmd" "${@:2}"
     # Once the folder is gone the reader can't write anywhere; it goes on
-    # reading, so an action that stays can go on writing.
-    trap 'rm -rf "$tmp"' EXIT
+    # reading, so an action that stays can go on writing. Renamed first: the
+    # reader could put its file back into a folder that is being emptied.
+    trap 'mv -T -- "$tmp" "$tmp.gone" 2>/dev/null; rm -rf -- "$tmp" "$tmp.gone"' EXIT
     exec {errfd}> >(exec setsid gawk -v last="$tmp/last" '
-        BEGIN { PROCINFO["NONFATAL"] = 1 }
-        /[^[:space:]]/ { print substr($0, 1, 200) > last; close(last) }
+        # The line is written when the input pauses or ends, not each time: a file
+        # opened per line is so slow that it holds an action that prints a lot.
+        # With nothing unwritten it waits a day at a time, so a quiet shell wakes
+        # nobody. Not 0: once a timeout was set, gawk takes 0 for "do not wait" and
+        # this loop would keep a core busy.
+        function keep() {
+            if (fresh) { print line > last; close(last) }
+            fresh = 0; PROCINFO["-", "READ_TIMEOUT"] = 86400000
+        }
+        BEGIN {
+            PROCINFO["NONFATAL"] = 1
+            PROCINFO["-", "RETRY"] = 1
+            while ((got = (getline text < "-")) > 0 || got == -2) {
+                if (got == -2) { keep(); continue }
+                if (text !~ /[^[:space:]]/) continue
+                line = substr(text, 1, 200)
+                if (!fresh) { fresh = 1; PROCINFO["-", "READ_TIMEOUT"] = 50 }
+                if (++n % 4096 == 0) keep()
+            }
+            keep()
+        }
     ' >/dev/null 2>&1)
     reader=$!
     # <&0 keeps stdin: a background job would otherwise get /dev/null.

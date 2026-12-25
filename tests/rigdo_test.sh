@@ -112,6 +112,21 @@ for _ in $(seq 100); do [ -f "$TMP/stays.out" ] && break; sleep 0.05; done
 [ -f "$TMP/stays.out" ] && ok "it goes on writing to stderr after rigdo returned" || bad "it died"
 nothing_left && ok "and nothing is written any more" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
 
+# Pauses longer than the reader waits for: it must still be there after each.
+action pauses "for i in 1 2 3 4 5; do echo tick >&2 || exit 1; sleep 0.2; done; echo alive > '$TMP/pauses.out'"
+RIGDO_WATCH=0.1 run pauses
+for _ in $(seq 100); do [ -f "$TMP/pauses.out" ] && break; sleep 0.05; done
+[ -f "$TMP/pauses.out" ] && ok "a program that writes now and then is not cut off" || bad "it died"
+
+# Leaving while the action writes without a pause: the reader must not put a file
+# back into a folder that is being removed.
+action chatter 'end=$((SECONDS + 3)); while [ $SECONDS -lt $end ]; do echo tick; done >&2'
+for _ in $(seq 40); do RIGDO_WATCH=0.05 bash "$REPO/bin/rigdo" chatter 2>> "$TMP/chatter.err" & done
+wait
+nothing_left && [ ! -s "$TMP/chatter.err" ] && ok "a chatty action: no folder is left, 40 of 40" \
+    || bad "left: $(ls "$XDG_RUNTIME_DIR" | wc -l) folders; $(head -1 "$TMP/chatter.err")"
+rm -rf "${XDG_RUNTIME_DIR:?}"/rigdo.*
+
 # A grandchild that holds stderr: the pipe never ends, the line is still shown.
 action held "echo 'the parent failed' >&2; sleep 5 >/dev/null & echo \$! > '$TMP/held.pid'; exit 3"
 start=$(now)
@@ -124,6 +139,32 @@ awk -v t="$took" 'BEGIN { exit !(t < 2) }' && ok "without waiting for it (${took
 action flood 'head -c 1000000 /dev/zero | tr "\0" x | fold -w 100 >&2; echo >&2; echo "the last one" >&2; printf "  \n" >&2; exit 1'
 run flood
 grep -q 'flood in alpha failed: the last one$' "$TMP/notes.log" && ok "1 MB of stderr: the last line is right" || bad "notes: $(cut -c1-300 "$TMP/notes.log")"
+
+# The reader must keep up: a slow one holds the action, which then outlives the
+# watch and is taken for a launcher that stays. Measured against a reader that
+# does nothing, on the same machine.
+many='head -c 60000000 /dev/zero | tr "\0" x | fold -w 100'
+action torrent "$many >&2; echo >&2; echo 'the last of many' >&2; exit 1"
+start=$(now); eval "$many" | gawk '{ x = $0 }'; bare=$(since "$start")
+start=$(now); RIGDO_WATCH=60 run torrent; took=$(since "$start")
+grep -q 'torrent in alpha failed: the last of many$' "$TMP/notes.log" && ok "60 MB of stderr: the last line is right" || bad "notes: $(cut -c1-300 "$TMP/notes.log")"
+awk -v t="$took" -v b="$bare" 'BEGIN { exit !(t < 3 * b + 0.7) }' && ok "and the action is not held (${took}s, ${bare}s with no reader)" || bad "held: ${took}s, ${bare}s with no reader"
+
+# A shell that said something once and then runs for hours: its reader sleeps.
+action silent 'echo once >&2; exec sleep 3'
+RIGDO_WATCH=0.1 run silent
+sleep 0.3
+readers=0 spent=0
+for p in $(pgrep -f "^gawk -v last=$XDG_RUNTIME_DIR/"); do
+    readers=$((readers + 1))
+    a=$(awk '{ print $14 + $15 }' "/proc/$p/stat"); sleep 1
+    b=$(awk '{ print $14 + $15 }' "/proc/$p/stat"); spent=$((spent + b - a))
+done
+[ "$readers" -ge 1 ] && [ "$spent" -le 5 ] && ok "a quiet action: its reader sleeps" || bad "$readers readers, $spent ticks of CPU in a second"
+
+action open_end 'printf "no newline here" >&2; exit 1'
+run open_end
+grep -q 'open_end in alpha failed: no newline here$' "$TMP/notes.log" && ok "a last line with no newline" || bad "notes: $(cat "$TMP/notes.log")"
 
 action long 'printf "%0300d\n" 0 >&2; exit 1'
 run long
