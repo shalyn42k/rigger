@@ -161,6 +161,37 @@ history), which `sweep` uses to set its pace.
 Whatever the transition, the overlay leaves only when the new rig's wallpaper is
 on every screen; that part is not a choice.
 
+## The switcher's colours
+
+The switcher is painted in the colours of the rig you are on, and a switch plays
+in the colours of the rig you are going to. They are the first of these:
+
+1. the JSON file the rig's `palette` file names;
+2. colours taken from the rig's wallpaper: the most colourful one becomes the
+   accent, and a grey picture gives grey;
+3. rigger's own teal, when there is no wallpaper it can read.
+
+`palette` goes in `~/.config/rigger/rigs/<name>/`, or in the rig's folder
+(rigger's copy wins):
+
+```
+# the colour file your shell writes (~/ works)
+~/.local/state/myshell/colours.json
+# optional: how the switcher lays the rig out: grid, serpentine or drift
+style grid
+```
+
+Both lines are optional. Without `style`, the layout is picked from the rig's
+role or name. The path must be absolute or start with `~/`.
+
+The JSON may hold Material names (`primary`, `surface`, `surfaceContainer`,
+`onSurface`, …) or Catppuccin names (`blue`, `base`, `text`, …), at the top
+level or under `colours` or `colors`. It needs at least `primary` and `surface`
+(or `blue` and `base`). A colour is six hex digits, with or without `#`; one
+that is missing is derived from those two. At most 256 KiB of the file is read.
+Taking colours from a wallpaper needs a Quickshell with `ColorQuantizer`;
+without it such a rig stays teal.
+
 ## Telling rigger what a rig needs
 
 A rig can say what it needs, and rigger tells you what is missing. Put a file

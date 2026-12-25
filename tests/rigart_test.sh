@@ -209,4 +209,79 @@ expect "the same name on another path is not" "$(scan here 6)" ""
 rm "$XDG_STATE_HOME/rigger/active"
 expect "no state/active: nothing is on" "$(scan here 6)" ""
 
+# ── the seventh and eighth fields: a rig's palette file ─────────────────────
+# `palette` is looked up like `requires`: rigger's side, then the rig's root.
+# One line is the path to a JSON, another may be `style <word>`.
+: > "$CONF"
+img "$TMP/pick/colours.json"
+img "$HOME/state/c olours #1 %.json"
+pal() { mkrig "$1" hypr; printf "$2" > "$TMP/rigs/$1/palette"; }
+
+mkrig none hypr
+expect "no palette file: both columns empty" "$(scan none 7)|$(scan none 8)" "|"
+expect "no palette file: eight columns" "$("$REPO/bin/rigger" scan | awk -F'\t' '{ print NF }')" "8"
+
+pal abs "$TMP/pick/colours.json\n"
+expect "the path a palette file names" "$(scan abs 7)" "$TMP/pick/colours.json"
+expect "no style line: empty" "$(scan abs 8)" ""
+
+pal tilde "# a comment\n\n   ~/state/c olours #1 %%.json  \nstyle serpentine\n"
+expect "~/ is HOME, comments and blank lines skipped, odd names kept" \
+    "$(scan tilde 7)" "$HOME/state/c olours #1 %.json"
+expect "the style line" "$(scan tilde 8)" "serpentine"
+
+pal crlf "$TMP/pick/colours.json\r\nstyle grid\r\n"
+expect "a file with CRLF line ends" "$(scan crlf 7)|$(scan crlf 8)" "$TMP/pick/colours.json|grid"
+
+pal onlystyle 'style drift\n'
+expect "a style line alone is a palette file" "$(scan onlystyle 7)|$(scan onlystyle 8)" "|drift"
+
+pal badstyle 'style zigzag\n'
+expect "a style that is not one of the three is dropped" "$(scan badstyle 8)" ""
+
+pal missing "$TMP/pick/nothing.json\n"
+expect "a path to nothing is not reported" "$(scan missing 7)" ""
+
+pal relative 'pick/colours.json\n'
+expect "a relative path is not reported" "$(scan relative 7)" ""
+
+pal folder "$TMP/pick\n"
+expect "a folder is not a palette" "$(scan folder 7)" ""
+
+img "$TMP/pick/locked.json"; chmod 000 "$TMP/pick/locked.json"
+pal unreadable "$TMP/pick/locked.json\n"
+if [[ -r "$TMP/pick/locked.json" ]]; then
+    echo "  skip  unreadable: this user reads everything"
+else
+    expect "an unreadable path is not reported" "$(scan unreadable 7)" ""
+fi
+
+img "$TMP/pick/a"$'\t'"b.json"
+img "$TMP/pick/a"$'\e'"b.json"
+pal tabbed "$TMP/pick/a\tb.json\n"
+pal escaped "$TMP/pick/a\033b.json\n"
+expect "a tab in the path: dropped" "$(scan tabbed 7)|$(scan tabbed 8)" "|"
+expect "a control character in the path: dropped" "$(scan escaped 7)" ""
+
+# Nothing else a rig says may shift the columns either.
+pal noisy "$TMP/pick/colours.json\n"
+printf 'work\t/etc/passwd\n' > "$TMP/rigs/noisy/role"
+expect "a tab in role: the value is dropped, the columns stay" \
+    "$(scan noisy 4)|$(scan noisy 7)" "|$TMP/pick/colours.json"
+printf 'one\ntwo\n' > "$TMP/rigs/noisy/role"
+expect "a second line in role: dropped, one line per rig" \
+    "$("$REPO/bin/rigger" scan | grep -c '^two')|$(scan noisy 4)" "0|"
+printf 'work\n' > "$TMP/rigs/noisy/role"
+expect "the old columns as before" \
+    "$("$REPO/bin/rigger" scan | grep '^noisy' | cut -f1-6)" "$(printf 'noisy\tlua\t\twork\t\t')"
+
+pal own "$TMP/pick/colours.json\nstyle grid\n"
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/own"
+printf 'style drift\n' > "$XDG_CONFIG_HOME/rigger/rigs/own/palette"
+expect "rigger's side wins over the rig's file, whole" "$(scan own 7)|$(scan own 8)" "|drift"
+
+pal binary ''
+head -c 3000000 /dev/zero > "$TMP/rigs/binary/palette"
+expect "a huge junk palette file: empty columns" "$(scan binary 7)|$(scan binary 8)" "|"
+
 exit $fail

@@ -3,7 +3,7 @@ import Quickshell
 
 // A rig row in the picker list: the rig's logo + name + subtitle (engine·mode),
 // with an active dot / relogin badge on the right. State morph on current
-// (caelestia's signature): background surfaceContainer→secondaryContainer, border
+// background surfaceContainer→secondaryContainer, border
 // outlineVariant→primary, radius large→row, all through Behavior.
 Rectangle {
     id: row
@@ -41,7 +41,7 @@ Rectangle {
             color: Tokens.c.surfaceContainerLow
 
             // The logo is drawn as it is: the assets are multi-colored, and tinting
-            // them to a single tone (which used to happen here) killed caelestia's
+            // them to a single tone (which used to happen here) killed a rig's
             // artwork. A dark logo is fixed in its own SVG, not with an effect over
             // everyone's.
             Image {

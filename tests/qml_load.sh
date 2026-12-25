@@ -6,7 +6,7 @@
 # file; only the engine knows whether it loads. So this runs quickshell's own
 # loader, offscreen, in a sandbox, and fails on anything that is not a clean load.
 #
-# Three runs, each on a copy of src/switch (symlinks followed, as quickshell sees it)
+# Four runs, each on a copy of src/switch (symlinks followed, as quickshell sees it)
 # in a temporary directory:
 #   1. The real shell.qml. There is no compositor here, so a clean run ends with
 #      "No PanelWindow backend loaded" when it gets to the first window. Getting
@@ -18,6 +18,10 @@
 #
 #   3. A second harness, with XDG_CONFIG_HOME away from ~/.config: the switcher's
 #      commands have to be run from there.
+#
+#   4. Where a rig's colours and layout come from: a harness asks Palettes and
+#      RigIdentity about made-up rigs (tests/palette/), with the colour
+#      quantizer and, a second time, without it.
 #
 # A missing quickshell prints a "skip" line and exits 0. That is NOT a pass.
 set -uo pipefail
@@ -60,7 +64,10 @@ if (( ${#trans[@]} == 0 )); then
 fi
 
 # 0. Every top-level file is used by another one, so run 1 really loads it.
+# Quantizer.qml is loaded by name, so that a quickshell without ColorQuantizer
+# loses only it; run 4 loads it.
 for n in "${top[@]}"; do
+    if [[ "$n" == Quantizer ]] && grep -q '"Quantizer\.qml"' "$REPO/src/switch/Palettes.qml"; then continue; fi
     if ! grep -lE "(^|[^A-Za-z0-9_.\"])${n}[[:space:]]*(\{|\.)" "$REPO"/src/switch/*.qml | grep -qv "/$n.qml$"; then
         bad "src/switch/$n.qml is not used by any other file, so nothing here loads it"
     fi
@@ -152,6 +159,45 @@ if [[ "$ran" == "ran-rig-active- ran-rigger-scan" && -z "$(printf '%s\n' "$out" 
     ok "rigger's commands are run from XDG_CONFIG_HOME"
 else
     bad "XDG_CONFIG_HOME: what ran: $ran" "$(printf '%s\n' "$out" | strip | tail -5)"
+fi
+
+# 4. A rig's colours. The fake scan below is the only thing Palettes is told.
+if ! command -v python3 >/dev/null; then
+    echo "  skip  python3 not found, the palette fixtures were not made — this is NOT a pass"
+    exit $failed
+fi
+pal="$tmp/pal"
+mkdir -p "$pal/config/hypr-shared/bin" "$pal/files"
+python3 -I "$REPO/tests/palette/fixtures.py" "$pal/files" > "$pal/scan"
+printf '#!/bin/sh\ncat "%s/scan"\n' "$pal" > "$pal/config/hypr-shared/bin/rigger"
+printf '#!/bin/sh\necho json-full\n' > "$pal/config/hypr-shared/bin/rig-active"
+chmod +x "$pal/config/hypr-shared/bin/"*
+
+palettes() {   # <label> <switcher copy> <with the quantizer: 1|0>
+    local out lines
+    out="$(XDG_CONFIG_HOME="$pal/config" PAL_QUANT="$3" timeout 30 "$QS" -p "$2" 2>&1)"
+    lines="$(printf '%s\n' "$out" | strip | grep -o 'PAL .*')"
+    if ! grep -q '^PAL done' <<< "$lines"; then
+        bad "$1: the harness did not finish" "$(printf '%s\n' "$out" | strip | tail -8)"
+    elif grep -q '^PAL FAIL' <<< "$lines"; then
+        bad "$1" "$(grep '^PAL FAIL' <<< "$lines" | head -40)"
+    elif [[ -n "$(printf '%s\n' "$out" | strip | grep -v 'colorquantizer: Failed to load image.*words\.png' | problems)" ]]; then
+        bad "$1: the loader reported problems" "$(printf '%s\n' "$out" | problems | head)"
+    else
+        ok "$1 ($(grep -c '^PAL ok' <<< "$lines") checks)"
+    fi
+}
+
+cp -rL "$REPO/src/switch" "$tmp/palettes"
+cp "$REPO/tests/palette/harness.qml" "$tmp/palettes/shell.qml"
+palettes "a rig's palette and layout" "$tmp/palettes" 1
+
+cp -rL "$tmp/palettes" "$tmp/noquant"
+if sed -i 's/^ColorQuantizer {/NoSuchQuantizer {/' "$tmp/noquant/Quantizer.qml" 2>/dev/null \
+        && grep -q '^NoSuchQuantizer {' "$tmp/noquant/Quantizer.qml"; then
+    palettes "without ColorQuantizer: the fallback, and everything still loads" "$tmp/noquant" 0
+else
+    bad "without ColorQuantizer: there is no Quantizer.qml to take it from"
 fi
 
 exit $failed

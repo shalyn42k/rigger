@@ -7,6 +7,11 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ### Changed
 
+- **The switcher takes its colours from the rig.** Any rig now gets colours of
+  its own, taken from its wallpaper, where before only two were known and the
+  rest were given a teal with a made-up hue. A `palette` file can name the
+  colour file your shell writes, and the layout (`style`). Without that file, a
+  rig that used its shell's colours until now takes them from its wallpaper.
 - **The keyboard map shows a key's details beside the keys.** A click opened a
   second window over the keyboard, which hid the keys and could cut off
   "Remove". Now the panel says what each rig does with the combo, and Move,

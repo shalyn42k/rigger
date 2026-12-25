@@ -581,7 +581,10 @@ cmd_daemons() {
 
 # ── what the overlay reads ─────────────────────────────────────────────────
 #
-# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current, one line per rig.
+# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current<TAB>palette<TAB>style,
+# one line per rig. A value of a rig's with a control character in it (a tab or
+# a newline would shift the columns) is left empty.
+# palette is the colour file the rig's `palette` names, style its layout word.
 # current is 1 for the folder state/active names, compared as cmd_switch does: a
 # rig moved to another path under the same name is not the one that is on.
 # There are no rig names in here and there mustn't be: what a rig looks like is answered by the
@@ -601,7 +604,12 @@ cmd_scan() {
         wallpaper="$(rigart_wallpaper "$name" "$path" "$hypr" || true)"
         current=""
         [[ "$path" != "$on" ]] || current=1
-        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" lua "$wallpaper" "$role" "$logo" "$current"
+        rigart_palette "$name" "$path"
+        [[ "$wallpaper" != *[[:cntrl:]]* ]] || wallpaper=""
+        [[ "$role" != *[[:cntrl:]]* ]] || role=""
+        [[ "$logo" != *[[:cntrl:]]* ]] || logo=""
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$name" lua "$wallpaper" "$role" "$logo" "$current" "$RIGART_PALETTE" "$RIGART_STYLE"
     done < <(rigs_entries 2>/dev/null)
 }
 

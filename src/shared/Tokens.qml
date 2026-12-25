@@ -6,30 +6,11 @@ import QtQuick
 Singleton {
     id: root
 
-    // The overlay is painted with the ACTIVE rig's palette, not one hard-coded
-    // rig's. Palettes reads every rig's palette (each has its own file format);
-    // this only picks the right one by the active rig, which rig-active reads from
-    // rigger's state file.
-    //
-    // This used to be caelestia's scheme.json, hard-coded — which made the switcher
-    // look the same in every rig, even though the rigs themselves had long differed.
-    readonly property var fallback: ({
-        surface: "#0a0f0f",
-        surfaceContainer: "#131b1a",
-        surfaceContainerLow: "#0e1514",
-        onSurface: "#dce8e6",
-        onSurfaceVariant: "#a2adac",
-        primary: "#9bd0cc",
-        secondaryContainer: "#27403e",
-        onSecondaryContainer: "#a9c5c2",
-        outline: "#6d7876",
-        outlineVariant: "#3f4a49",
-        errorContainer: "#871f21",
-        onErrorContainer: "#ff9993"
-    })
-
+    // The overlay is painted with the ACTIVE rig's palette. Palettes finds every
+    // rig's palette; this only picks the right one by the active rig, which
+    // rig-active reads from rigger's state file.
     property string activeRig: ""
-    property var c: activeRig ? Palettes.paletteFor(activeRig) : fallback
+    property var c: activeRig ? Palettes.paletteFor(activeRig) : Palettes.fallback
 
     readonly property var springCurve: [0.38, 1.21, 0.22, 1, 1, 1]
     readonly property var effectsCurve: [0.34, 0.8, 0.34, 1, 1, 1]

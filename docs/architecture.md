@@ -20,6 +20,13 @@ The two windows sit on top and hold no logic of their own. The switcher
 Python and GTK) start `bin/*` commands and read their output: lines of text,
 TSV or JSON. They never read `rigs.conf` themselves.
 
+The switcher knows no rig by name. `rigger scan` gives it each rig's wallpaper,
+the colour file its `palette` names and its layout word; `src/shared/palette.js`
+holds the pure part (which keys a JSON has, the accent of a picture, the derived
+tokens). `Quantizer.qml` is loaded by name, so that a quickshell without
+`ColorQuantizer` loses only the colours taken from wallpapers. The colours
+arrive after the window is up: it never waits for them.
+
 `contract.lua` and `remap.lua` are shared: the compositor and the command-line
 tools load the same file, so a bind is parsed one way everywhere.
 
@@ -46,7 +53,8 @@ tools load the same file, so a bind is parsed one way everywhere.
   Uninstall takes it last, and only when it leads into this repository or
   nowhere; a `hypr-shared.pre-rig` then comes back.
 - `~/.config/rigger/` — `rigs.conf`, `contract.conf`, and per rig
-  `rigs/<name>/` (excluded folders, changed binds, chosen logo and wallpaper).
+  `rigs/<name>/` (excluded folders, changed binds, chosen logo and wallpaper,
+  a `palette` file).
 - `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
   rig), `links` (the manifest), `links.to` (where each listed link was
   pointed), `autostart` and `env` (what the rig asked to start), `last-error` (what went wrong at the last config load; a load that
@@ -259,6 +267,10 @@ redirected. After the rig it runs this machine's `hypr-local/hyprland.lua`,
 unredirected, as the entry point does: what it binds is owned by `machine`, no
 remap rule reaches it, and a contract the rig loaded is put back on top. An
 error there is reported apart from the rig's (`localError` in the dump).
+
+A rig's `palette` file and the JSON it names are read as data: a line with a
+control character is dropped, nothing in either is expanded or run, and the
+JSON is read with an argument list, at most 256 KiB of it.
 
 `rigger scan` also runs a rig's `theme/wallpaper` if it has one, with no stdin
 and 2 s to answer; after that the wallpaper is looked for in the rig's files.

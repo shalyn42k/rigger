@@ -1,4 +1,5 @@
-# rigart — a rig's logo and wallpaper, for the switcher and the settings window.
+# rigart — how a rig looks: its logo and wallpaper, for the switcher and the
+# settings window, and its `palette` file, for the switcher.
 #
 # A rig downloaded from somewhere has neither rigger's theme/wallpaper script nor
 # a logo where rigger used to look, so both are searched for where dotfiles
@@ -194,6 +195,36 @@ rigart_wallpaper() {
         END { if (d) print d; else if (a) print a }')"
     [[ -n "$p" ]] && { echo "$p"; return 0; }
     return 1
+}
+
+# rigart_palette <name> <rig path> — what the rig's `palette` file says, into
+# RIGART_PALETTE (a readable file, absolute) and RIGART_STYLE; "" when it says
+# nothing. Rigger's side wins over the rig's root, as for `requires`. Sets
+# variables rather than printing: scan must not fork once more per rig.
+#
+# One line is a path (~/ works), an optional other is `style <word>`. The file
+# comes from a rig: nothing in it is expanded, and a value with a control
+# character in it is dropped.
+rigart_palette() {
+    local name="$1" root="$2" file line path="" left=100
+    RIGART_PALETTE=""; RIGART_STYLE=""
+    file="$RIGGER_CONFIG/rigs/$name/palette"
+    [[ -e "$file" ]] || file="$root/palette"
+    [[ -f "$file" && -r "$file" ]] || return 0
+    # Bounded in lines and in their length: it is a rig's file.
+    while (( left-- > 0 )) && { IFS= read -r -n 4096 line || [[ -n "$line" ]]; }; do
+        line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
+        case "$line" in
+            ""|\#*) ;;
+            "style "*)
+                line="${line#style }"; line="${line#"${line%%[![:space:]]*}"}"
+                case "$line" in grid|serpentine|drift) RIGART_STYLE="$line" ;; esac ;;
+            *) [[ -n "$path" ]] || path="$line" ;;
+        esac
+    done < "$file"
+    [[ "$path" != "~/"* ]] || path="$HOME/${path#"~/"}"
+    [[ "$path" == /* && "$path" != *[[:cntrl:]]* && -f "$path" && -r "$path" ]] || return 0
+    RIGART_PALETTE="$path"
 }
 
 # Choose (or with "-" forget) a rig's logo or wallpaper on rigger's side.

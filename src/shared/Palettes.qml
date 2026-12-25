@@ -1,90 +1,26 @@
 pragma Singleton
 import Quickshell
-import QtQml
 import Quickshell.Io
 import QtQuick
+import QtQml
+import "palette.js" as Colours
 
 // The palettes of ALL rigs, not just the active one.
 //
 // Why all at once. The overlay draws itself with the active rig's palette, but the
 // target rig's card and assembly animation have to be in ITS colors — otherwise
 // the transition looks the same no matter where you're going, and "the switcher
-// takes its theme from the rig" is only half true. There are two rigs and the
-// files are tiny, so we read both at startup.
+// takes its theme from the rig" is only half true.
 //
-// The formats differ because each rig's palette is written by its own pipeline:
-//   caelestia   — ~/.local/state/caelestia/scheme.json, material-you keys
-//                 ({"colours":{"primary":"9bd0cc",...}}, WITHOUT a hash)
-//   serpantinum — ~/.local/state/serpantinum/qs_colors.json, catppuccin-like keys
-//                 ({"base":"#0c0e13","blue":"#b9c3ff",...}, WITH a hash), written
-//                 by the shell's own matugen
-//
-// So each rig gets its own adapter: where the file is and what its keys are called
-// in our terms. A new rig is one entry here and nothing more.
+// Where a rig's colours come from, first found wins:
+//   1. the JSON its `palette` file names, when its keys are recognised;
+//   2. its wallpaper, through quickshell's colour quantizer;
+//   3. the fallback.
+// `rigger scan` says which files those are; no rig is known here by name.
 Singleton {
     id: root
 
-    readonly property var tokenKeys: [
-        "surface", "surfaceContainer", "surfaceContainerLow",
-        "onSurface", "onSurfaceVariant", "primary",
-        "secondaryContainer", "onSecondaryContainer",
-        "outline", "outlineVariant", "errorContainer", "onErrorContainer"
-    ]
-
-    // The palette the overlay draws itself with when nothing is known about the rig.
-    readonly property var fallback: ({
-        surface: "#0a0f0f",
-        surfaceContainer: "#131b1a",
-        surfaceContainerLow: "#0e1514",
-        onSurface: "#dce8e6",
-        onSurfaceVariant: "#a2adac",
-        primary: "#9bd0cc",
-        secondaryContainer: "#27403e",
-        onSecondaryContainer: "#a9c5c2",
-        outline: "#6d7876",
-        outlineVariant: "#3f4a49",
-        errorContainer: "#871f21",
-        onErrorContainer: "#ff9993"
-    })
-
-    readonly property string home: Quickshell.env("HOME")
-
-    readonly property var adapters: ({
-        caelestia: {
-            path: root.home + "/.local/state/caelestia/scheme.json",
-            // the keys sit under "colours" and have no leading hash
-            root: "colours",
-            hashPrefix: true,
-            map: {
-                surface: "surface", surfaceContainer: "surfaceContainer",
-                surfaceContainerLow: "surfaceContainerLow",
-                onSurface: "onSurface", onSurfaceVariant: "onSurfaceVariant",
-                primary: "primary",
-                secondaryContainer: "secondaryContainer",
-                onSecondaryContainer: "onSecondaryContainer",
-                outline: "outline", outlineVariant: "outlineVariant",
-                errorContainer: "errorContainer", onErrorContainer: "onErrorContainer"
-            }
-        },
-        serpantinum: {
-            path: root.home + "/.local/state/serpantinum/qs_colors.json",
-            root: "",
-            hashPrefix: false,
-            // "blue" is the same key bin/kbd-theme-sync takes as the rig's accent;
-            // the rest is mapped by meaning: base is darker than mantle, which is
-            // darker than surface0; text/subtext0 are the main and muted text.
-            map: {
-                surface: "base", surfaceContainer: "surface0",
-                surfaceContainerLow: "mantle",
-                onSurface: "text", onSurfaceVariant: "subtext0",
-                primary: "blue",
-                secondaryContainer: "surface1",
-                onSecondaryContainer: "subtext1",
-                outline: "overlay0", outlineVariant: "surface2",
-                errorContainer: "red", onErrorContainer: "maroon"
-            }
-        }
-    })
+    readonly property var fallback: Colours.fallback
 
     // name -> palette in our tokens
     property var byRig: ({})
@@ -98,43 +34,50 @@ Singleton {
         return root.paletteFor(name).primary;
     }
 
-    function parseInto(name, txt) {
-        const a = root.adapters[name];
-        if (!a)
+    function store(name, palette) {
+        if (JSON.stringify(root.byRig[name]) === JSON.stringify(palette))
             return;
-        let src;
-        try {
-            const j = JSON.parse(txt);
-            src = a.root ? (j[a.root] || {}) : j;
-        } catch (e) {
-            return;   // a broken/empty file — the rig simply stays on the fallback
-        }
-        const out = {};
-        for (const t of root.tokenKeys) {
-            const v = src[a.map[t]];
-            out[t] = (typeof v === "string" && v.length >= 6)
-                ? (a.hashPrefix ? "#" + v : v)
-                : root.fallback[t];
-        }
         const next = Object.assign({}, root.byRig);
-        next[name] = out;
+        next[name] = palette;
         root.byRig = next;
     }
 
-    // Readers: one per rig, from the adapter list — adding a rig needs no edits
-    // here. An Instantiator rather than a Repeater: the singleton isn't visual, and
-    // a Repeater wants an Item parent.
+    // In error where there is no ColorQuantizer: rigs then keep the fallback.
+    readonly property Component quantizer: Qt.createComponent(Qt.resolvedUrl("Quantizer.qml"))
+
+    // One per rig. An Instantiator rather than a Repeater: the singleton isn't
+    // visual, and a Repeater wants an Item parent.
     Instantiator {
-        model: Object.keys(root.adapters)
+        model: Rigs.scanned
         delegate: QtObject {
-            required property string modelData
+            id: rig
+            required property var modelData
+            property var sampler: null
+
+            // At most 256 KiB of the JSON is read; a longer one does not parse.
             readonly property Process reader: Process {
-                command: ["cat", root.adapters[modelData].path]
-                running: true
+                command: ["head", "-c", "262144", "--", rig.modelData.palette]
+                running: rig.modelData.palette !== ""
                 stdout: StdioCollector {
-                    onStreamFinished: root.parseInto(modelData, this.text)
+                    onStreamFinished: {
+                        const found = Colours.recognise(this.text);
+                        if (found)
+                            root.store(rig.modelData.name, Colours.complete(found));
+                        else
+                            rig.sample();
+                    }
                 }
             }
+
+            function sample() {
+                if (!rig.modelData.wallpaper || root.quantizer.status !== Component.Ready)
+                    return;
+                rig.sampler = root.quantizer.createObject(rig);
+                rig.sampler.picked.connect(palette => root.store(rig.modelData.name, palette));
+                rig.sampler.source = Colours.fileUrl(rig.modelData.wallpaper);
+            }
+
+            Component.onCompleted: if (rig.modelData.palette === "") rig.sample()
         }
     }
 }
