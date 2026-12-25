@@ -45,8 +45,10 @@ for s in $STUBS; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\nexit 0\n' "$s" "$TMP" > "$FAKEBIN/$s"
     chmod +x "$FAKEBIN/$s"
 done
-# hyprctl fails on `reload` while the flag file exists.
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nexit 0\n' "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+# hyprctl fails on `reload` while the flag file exists. Asked to collect, it
+# writes an (empty) autostart list as entry.lua would: in a session, a switch
+# without one is a failed daemons stage. The no-collect flag plays that case.
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
@@ -200,7 +202,7 @@ printf '#!/bin/sh\n[ "$1" = start ] || exit 0\necho boom >&2\nexit 3\n' > "$TMP/
 chmod +x "$TMP/rigs/gamma/session.sh"
 printf 'gamma = %s/rigs/gamma\n' "$TMP" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
 RC=0
-OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || RC=$?
+OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch gamma 2>&1)" || RC=$?
 [ "$RC" -ne 0 ] && ok "exit non-zero" || bad "exit 0 although session.sh start failed"
 printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 3: boom' && ok "the log says why" || bad "no daemons line: $OUT"
 printf '%s\n' "$OUT" | grep -A1 -x 'daemons: session.sh start exited 3: boom' | tail -n 1 | grep -qx 'stage daemons fail' \
@@ -211,7 +213,7 @@ printf '%s\n' "$OUT" | grep -A1 -x 'daemons: session.sh start exited 3: boom' | 
 # an empty grep under pipefail must not end the switch early.
 printf '#!/bin/sh\n[ "$1" = start ] || exit 0\nexit 5\n' > "$TMP/rigs/gamma/session.sh"
 "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true   # leave gamma, so the next switch is a real one
-OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
+OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
 printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 5' && ok "a silent failure still gets its line" || bad "silent: $OUT"
 [ "$(last)" = "active: gamma" ] && ok "and the last line is still 'active: gamma'" || bad "silent last line: $(last)"
 
@@ -225,7 +227,7 @@ for r in one two; do
     chmod +x "$TMP/rigs/$r/session.sh"
     printf '%s = %s/rigs/%s\n' "$r" "$TMP" "$r" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
 done
-wrun() { : > "$TMP/session.log"; RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch "$1" 2>&1)" || RC=$?; }
+wrun() { : > "$TMP/session.log"; RC=0; OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch "$1" 2>&1)" || RC=$?; }
 session() { tr '\n' ',' < "$TMP/session.log"; }
 wrun one
 [ "$(session)" = "one start," ] && ok "from a rig with no session.sh: start only" || bad "calls: $(session)"
@@ -315,11 +317,11 @@ echo "4b3. two switches at once"
 wrun two
 printf '#!/bin/sh\necho "one $1" >> "%s/session.log"\n[ "$1" = stop ] && exit 0\nsleep 5 >/dev/null 2>&1 &\nsleep 1\necho "one started" >> "%s/session.log"\n' "$TMP" "$TMP" > "$TMP/rigs/one/session.sh"
 : > "$TMP/session.log"
-WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch one >/dev/null 2>&1 &
+WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch one >/dev/null 2>&1 &
 first=$!
 for _ in $(seq 100); do grep -q 'one start' "$TMP/session.log" && break; sleep 0.05; done
 t0="$(date +%s%N)"
-RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch two 2>&1)" || RC=$?
+RC=0; OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two 2>&1)" || RC=$?
 took=$(( ($(date +%s%N) - t0) / 1000000 ))
 wait "$first" || true
 [ "$(session)" = "two-b stop,one start,one started,one stop,two-b start," ] && ok "the second waits for the first, then stops its rig" || bad "calls: $(session)"
@@ -338,7 +340,7 @@ wrun two
 echo "4c. last-switch"
 ls_file="$XDG_STATE_HOME/rigger/last-switch"
 "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
-OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch beta 2>&1)" || true
+OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch beta 2>&1)" || true
 [ -f "$ls_file" ] && ok "last-switch exists" || bad "no last-switch"
 head -n 1 "$ls_file" | grep -Eq '^switch alpha -> beta [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4}$' \
     && ok "the header names old and new and the time" || bad "header: $(head -n 1 "$ls_file")"
@@ -361,15 +363,64 @@ head -n 1 "$ls_file.1" | grep -Eq '^switch alpha -> beta ' && ok "last-switch.1 
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true; "$REPO/bin/rigger" switch beta >/dev/null 2>&1 || true; done
 [ -f "$ls_file.9" ] && [ ! -e "$ls_file.10" ] && ok "ten timing files are kept, no more" || bad "history length: $(ls "$ls_file"*)"
 
-# A state directory that cannot be written to: the switch must still finish.
-rm -f "$ls_file"
-chmod 555 "$XDG_STATE_HOME/rigger"
+# A timing file that cannot be written: the switch must still finish. (A whole
+# state folder that cannot be written stops it: see 4d.)
+rm -f "$ls_file"; mkdir "$ls_file"
 RC=0
 OUT="$("$REPO/bin/rigger" switch beta 2>&1)" || RC=$?
-chmod 755 "$XDG_STATE_HOME/rigger"
-[ "$RC" -eq 0 ] && ok "unwritable state dir: exit 0" || bad "exit $RC with an unwritable state dir: $OUT"
-[ "$(last)" = "active: beta" ] && ok "unwritable state dir: last line is 'active: beta'" || bad "last: $(last)"
-[ ! -e "$ls_file" ] && ok "no file made" || bad "file appeared"
+[ "$RC" -eq 0 ] && ok "unwritable timing file: exit 0" || bad "exit $RC with an unwritable timing file: $OUT"
+[ "$(last)" = "active: beta" ] && ok "unwritable timing file: last line is 'active: beta'" || bad "last: $(last)"
+rm -rf "$ls_file"
+
+# ── 4d. a state folder that can't be written ───────────────────────────────
+# A full disk must leave the session as it was: nothing under ~/.config moves and
+# the old state files stay whole. /dev/full behind a .new name is a full disk.
+# links.to is left out: it is written first and may already be the wider one.
+echo "4d. a full disk"
+S="$XDG_STATE_HOME/rigger"
+snapshot() { find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort; cat "$S/active" "$S/links" 2>/dev/null || true; }
+"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
+for full in folder links.to.new links.new active.new; do
+    before="$(snapshot)"
+    if [ "$full" = folder ]; then chmod 555 "$S"; else ln -s /dev/full "$S/$full"; fi
+    run beta
+    chmod 755 "$S"
+    [ "$RC" -ne 0 ] && ok "$full: the switch fails" || bad "$full: exit 0: $OUT"
+    [[ "$OUT" == *"the state folder can't be written: $S"* ]] && ok "$full: and names the folder" || bad "$full: $OUT"
+    [ "$(snapshot)" = "$before" ] && ok "$full: config, active and manifest are as they were" || bad "$full: changed: $(diff <(echo "$before") <(snapshot))"
+    [ "$(last)" = "active: alpha" ] && ok "$full: still on alpha" || bad "$full: $(last)"
+    rm -f "$S/links.to.new" "$S/links.new" "$S/active.new"
+done
+run beta
+[ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = beta ] && ok "with room again the switch works" || bad "exit $RC: $OUT"
+
+# autostart and env belong to the rig they were collected from.
+printf 'old\0' > "$S/autostart"; printf 'A=1\0' > "$S/env"
+"$REPO/bin/rigger" switch beta >/dev/null 2>&1 || true
+[ -e "$S/autostart" ] && [ -e "$S/env" ] && ok "a refresh keeps autostart and env" || bad "gone on a refresh"
+"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
+[ ! -e "$S/autostart" ] && [ ! -e "$S/env" ] && ok "another rig: the old one's lists are gone" || bad "they stayed"
+
+# No list in a session (the collect failed): nothing is stopped or started.
+cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
+wrun one
+: > "$TMP/no-collect"; : > "$TMP/calls.log"; mark="$(cat "$S/session")"
+wrun two
+[ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -qx 'stage daemons fail' && ok "no autostart list: stage daemons fail" || bad "exit $RC: $OUT"
+[[ "$OUT" == *"nothing stopped or started"* ]] && ok "and says why" || bad "$OUT"
+grep -qE '^systemctl --user (stop|kill)|^systemd-run' "$TMP/calls.log" && bad "something was signalled: $(cat "$TMP/calls.log")" || ok "nothing stopped or started"
+[ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "session.sh and the session file are left alone" || bad "calls: $(session)"
+rm "$TMP/no-collect"; cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+
+# A rename rewrites `active`: whole, or the old one stays.
+wrun one
+before="$(cat "$S/active")"
+ln -s /dev/full "$S/active.rigreg-new"
+"$REPO/bin/rigger" rigs rename one uno >/dev/null 2>&1 && bad "rename on a full disk: exit 0" || ok "rename on a full disk fails"
+[ "$(cat "$S/active")" = "$before" ] && ok "and active is whole" || bad "active: $(cat "$S/active")"
+rm -f "$S/active.rigreg-new"
+"$REPO/bin/rigger" rigs rename uno one >/dev/null 2>&1 || true
 
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"

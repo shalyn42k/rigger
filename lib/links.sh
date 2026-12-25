@@ -15,10 +15,99 @@
 # Nothing is ever deleted: a real directory that was there before the switcher
 # moves to <name>.pre-rig and comes back when a rig doesn't take that place. The
 # set that was linked last is remembered in a manifest, so a rig that disappears
-# from the registry doesn't leave its links behind.
+# from the registry doesn't leave its links behind. Next to it, links.to says
+# where each was pointed: a link is rigger's only while it still says that.
 
 links_manifest() {
     echo "$(rigger_state_dir)/links"
+}
+
+# The record: <link>TAB<target> lines, several per link allowed.
+links__record() {
+    echo "$(rigger_state_dir)/links.to"
+}
+
+# The manifest's last line when it has a record. An older rigger takes it for a
+# path that isn't there and drops it when it rewrites the manifest, so after a
+# rollback the record is known to be stale.
+LINKS_MARKER="# links.to"
+
+# State files are whole or old: written beside the file and renamed over it, so
+# a full disk leaves the one that was there. No fsync.
+state_new() {  # <file>: stdin to <file>.new
+    { cat > "$1.new"; } 2>/dev/null && return 0
+    rm -f -- "$1.new"
+    return 1
+}
+
+state_put() {  # <file>: stdin to <file>
+    state_new "$1" || return 1
+    mv -T -- "$1.new" "$1" && return 0
+    rm -f -- "$1.new"
+    return 1
+}
+
+links__unwritable() {
+    echo "links: the state folder can't be written: $(rigger_state_dir)" >&2
+}
+
+# What the manifest and the record said, and what was on disk, before this run
+# wrote anything:
+#   LINKS_LISTED      the paths in the manifest
+#   LINKS_RECORDED    1: the manifest has a record
+#   LINKS_TO[link]    the targets recorded for it, a line each
+#   LINKS_OURS[link]  set: it is a link rigger made and nobody has changed
+LINKS_LISTED=()
+LINKS_RECORDED=0
+declare -gA LINKS_TO=() LINKS_OURS=()
+
+links__note() {  # <link> <target>
+    [[ $'\n'"${LINKS_TO[$1]:-}" == *$'\n'"$2"$'\n'* ]] || LINKS_TO["$1"]+="$2"$'\n'
+}
+
+links__read() {
+    local manifest record line link target now
+    manifest="$(links_manifest)"
+    record="$(links__record)"
+    LINKS_LISTED=() LINKS_RECORDED=0 LINKS_TO=() LINKS_OURS=()
+    if [[ -f "$manifest" ]]; then
+        while IFS= read -r line; do
+            case "$line" in
+                "$LINKS_MARKER") LINKS_RECORDED=1 ;;
+                ''|'#'*) ;;
+                *) LINKS_LISTED+=("$line") ;;
+            esac
+        done < "$manifest"
+    fi
+    if (( LINKS_RECORDED )) && [[ -f "$record" ]]; then
+        while IFS=$'\t' read -r link target; do
+            [[ -n "$link" && -n "$target" ]] && links__note "$link" "$target"
+        done < "$record"
+    fi
+    for link in "${LINKS_LISTED[@]}"; do
+        [[ -L "$link" ]] || continue
+        now="$(readlink "$link")"
+        # No record (an older rigger, or a rollback): listed is all there is to
+        # go by, and what the link says now goes into the record. Never guessed
+        # from the registry: a user's own link may point into a rig's folder.
+        (( LINKS_RECORDED )) || links__note "$link" "$now"
+        if [[ $'\n'"${LINKS_TO[$link]:-}" == *$'\n'"$now"$'\n'* ]]; then LINKS_OURS["$link"]=1; fi
+    done
+    return 0
+}
+
+# The record and then the manifest for these paths, each whole.
+links__save() {  # <path>...
+    local link rest
+    state_put "$(links__record)" < <(
+        for link in "$@"; do
+            rest="${LINKS_TO[$link]:-}"
+            while [[ -n "$rest" ]]; do
+                printf '%s\t%s\n' "$link" "${rest%%$'\n'*}"
+                rest="${rest#*$'\n'}"
+            done
+        done) || return 1
+    state_put "$(links_manifest)" < <((( $# == 0 )) || printf '%s\n' "$@" "$LINKS_MARKER")
 }
 
 links__config_home() {
@@ -137,36 +226,31 @@ links_preflight() {
     return $rc
 }
 
-# Put our symlink in place without destroying what's there.
+# Put our symlink in place without destroying what's there. 2: the user's own
+# link already says exactly this, so it is left as it is and stays theirs.
 links__claim() {
     local target="$1" link="$2" backup="$2.pre-rig"
-    if [[ -e "$link" && ! -L "$link" ]]; then
-        if [[ -e "$backup" || -L "$backup" ]]; then
+    if [[ ( -e "$link" || -L "$link" ) && -z "${LINKS_OURS[$link]:-}" ]]; then
+        [[ -L "$link" && "$(readlink "$link")" == "$target" ]] && return 2
+        # The user's (stow makes links): kept like a folder.
+        if [[ ! -e "$backup" && ! -L "$backup" ]]; then
+            mv -T -- "$link" "$backup" || return 1
+        elif [[ -L "$link" ]]; then
+            # With the place taken the switch goes on, and the one thing lost is said.
+            echo "links: $link was a link to $(readlink "$link"); replaced, because $backup is already taken" >&2
+        else
             echo "links: $link is not a symlink and $backup is already taken; leaving both alone" >&2
             return 1
         fi
-        mv "$link" "$backup" || return 1
-    elif [[ -L "$link" ]] && ! grep -qxF -- "$link" "$(links_manifest)" 2>/dev/null; then
-        # A link rigger didn't make (stow makes them): kept like a folder. With the
-        # place taken the switch goes on, and the one thing lost is said.
-        if [[ -e "$backup" || -L "$backup" ]]; then
-            echo "links: $link was a link to $(readlink "$link"); replaced, because $backup is already taken" >&2
-        else
-            mv -T -- "$link" "$backup" || return 1
-        fi
     fi
-    # Listed before it is made: a run cut off here must not take rigger's own link
-    # for the user's next time.
-    mkdir -p "$(rigger_state_dir)"
-    grep -qxF -- "$link" "$(links_manifest)" 2>/dev/null || printf '%s\n' "$link" >> "$(links_manifest)" || return 1
     mkdir -p "$(dirname "$link")"
     # -T: a link is replaced, never made inside a folder that is in the way.
     ln -sfnT "$target" "$link"
 }
 
-# Take our symlink away and give back whatever was there before the switcher.
-# Non-zero when what was there before couldn't be given back.
-links__release() {
+# Take whatever link is there away and give back what was there before the
+# switcher. Non-zero when that couldn't be given back.
+links__take_away() {
     local link="$1" backup="$1.pre-rig"
     if [[ -L "$link" ]]; then
         rm -f "$link" || return 1
@@ -176,15 +260,44 @@ links__release() {
     mv -T -- "$backup" "$link"
 }
 
+# The same for a listed path, where only rigger's own link is taken away.
+links__release() {
+    if [[ -L "$1" && -z "${LINKS_OURS[$1]:-}" ]]; then
+        [[ ! -e "$1.pre-rig" && ! -L "$1.pre-rig" ]]
+        return
+    fi
+    links__take_away "$1"
+}
+
 # Lay out one rig: rigger's entry point, the rig's hypr entry by entry, and the
 # directories it hands over. Whatever the previous rig had and this one doesn't is
 # released first, so nothing from it lingers.
+#
+# Written down first, then done: the record and the manifest cover both the old
+# links and the new ones before anything under ~/.config is touched, so a run cut
+# off anywhere still knows its own links, and a full disk changes nothing.
 links_apply() {
-    local rig="$1" cfg plan target link rc=0
+    local rig="$1" cfg plan target link entry was rc=0 claimed
     cfg="$(links__config_home)"
 
     links_preflight "$rig" || return 1
     plan="$(links_plan "$rig")" || return 1
+    entry="$(links_entry_target)"
+    links__read
+
+    local -a paths=() final=("$cfg/hypr/hyprland.lua") left=()
+    local -A wanted=() seen=()
+    links__note "$cfg/hypr/hyprland.lua" "$entry"
+    while IFS=$'\t' read -r target link; do
+        [[ -n "$link" ]] || continue
+        wanted["$link"]=1
+        links__note "$link" "$target"
+    done <<<"$plan"
+    for link in "${LINKS_LISTED[@]}" "$cfg/hypr/hyprland.lua" "${!wanted[@]}"; do
+        [[ -n "${seen[$link]:-}" ]] || paths+=("$link")
+        seen["$link"]=1
+    done
+    mkdir -p "$(rigger_state_dir)" && links__save "${paths[@]}" || { links__unwritable; return 1; }
 
     # ~/.config/hypr becomes rigger's own directory. It used to be a symlink to
     # the active rig; now the rig is reached through the entry point instead.
@@ -193,7 +306,8 @@ links_apply() {
     # where it pointed is written down instead — otherwise uninstall would have
     # nothing to put back, and the previous setup would be gone for good.
     if [[ -L "$cfg/hypr" ]]; then
-        mkdir -p "$(rigger_state_dir)" && readlink "$cfg/hypr" > "$(links__was)" || return 1
+        was="$(readlink "$cfg/hypr")" || return 1
+        state_put "$(links__was)" <<<"$was" || { links__unwritable; return 1; }
         if [[ -e "$cfg/hypr.pre-rig" || -L "$cfg/hypr.pre-rig" ]]; then
             : > "$(links__was).newer" || return 1
         else
@@ -209,37 +323,31 @@ links_apply() {
         links__retire_was || return 1
     fi
     mkdir -p "$cfg/hypr"
-    ln -sfnT "$(links_entry_target)" "$cfg/hypr/hyprland.lua"
+    ln -sfnT "$entry" "$cfg/hypr/hyprland.lua"
 
-    local -A wanted=()
-    while IFS=$'\t' read -r target link; do
-        [[ -n "$link" ]] && wanted["$link"]=1
-    done <<<"$plan"
-
-    if [[ -f "$(links_manifest)" ]]; then
-        while IFS= read -r link; do
-            [[ -n "$link" ]] || continue
-            [[ -n "${wanted[$link]:-}" ]] && continue
-            [[ "$link" == "$cfg/hypr/hyprland.lua" ]] && continue
-            # Up to 0.5.0 a rig's own hypr-shared was linked and listed. The entry
-            # point is reached through that name: never taken away here.
-            [[ "$link" == "$cfg/hypr-shared" ]] && continue
-            links__release "$link" || true
-        done < "$(links_manifest)"
-    fi
+    for link in "${LINKS_LISTED[@]}"; do
+        [[ -n "${wanted[$link]:-}" ]] && continue
+        [[ "$link" == "$cfg/hypr/hyprland.lua" ]] && continue
+        # Up to 0.5.0 a rig's own hypr-shared was linked and listed. The entry
+        # point is reached through that name: never taken away here.
+        [[ "$link" == "$cfg/hypr-shared" ]] && continue
+        links__release "$link" || left+=("$link")
+    done
 
     while IFS=$'\t' read -r target link; do
         [[ -n "$link" ]] || continue
-        links__claim "$target" "$link" || rc=1
+        claimed=0
+        links__claim "$target" "$link" || claimed=$?
+        case $claimed in
+            0) final+=("$link"); LINKS_TO["$link"]="$target"$'\n' ;;
+            2) ;;
+            *) left+=("$link"); rc=1 ;;
+        esac
     done <<<"$plan"
 
-    mkdir -p "$(rigger_state_dir)"
-    {
-        echo "$cfg/hypr/hyprland.lua"
-        while IFS=$'\t' read -r target link; do
-            [[ -n "$link" ]] && echo "$link"
-        done <<<"$plan"
-    } > "$(links_manifest)"
+    # What is linked now, and what couldn't be taken or given back. Should this
+    # write fail, the wider one from above stays, which is safe.
+    links__save "${final[@]}" "${left[@]}" || true
 
     return $rc
 }
@@ -404,7 +512,7 @@ links__clean_folder() {  # <folder>
             elif [[ -e "$dir/$name" ]]; then
                 continue
             fi
-            links__release "$dir/$name" || true   # what stays is kept with the folder
+            links__take_away "$dir/$name" || true   # what stays is kept with the folder
         done < "$(links_manifest)"
     fi
     if links__hypr_is_ours "$dir"; then
@@ -437,15 +545,20 @@ links__clean_old() {
 #   LINKS_NOTES     things to say
 #   LINKS_FAILED    what is not done; then this returns 1
 links_release_all() {
-    local cfg manifest link
+    local cfg manifest link backup
     local -a left=()
     cfg="$(links__config_home)"
     manifest="$(links_manifest)"
     LINKS_HYPR=kept LINKS_STAYS=0 LINKS_UNCLEAN=0
     LINKS_LEFTOVER=() LINKS_NOTES=() LINKS_FAILED=()
 
+    links__read
     links__tidy || return 1
     links__restore_hypr || return 1
+    # An older rigger's manifest: record what its links say before any of them
+    # goes, so that a run cut off can't take the user's for rigger's next time.
+    # With no room for that, taking everything back still goes on.
+    (( LINKS_RECORDED || ${#LINKS_LISTED[@]} == 0 )) || links__save "${LINKS_LISTED[@]}" || true
 
     links__clean_old
     if [[ "$LINKS_HYPR" == none && -d "$cfg/hypr" ]]; then
@@ -455,8 +568,9 @@ links_release_all() {
     fi
 
     if [[ -f "$manifest" ]]; then
-        while IFS= read -r link; do
-            [[ -n "$link" ]] || continue
+        for link in "${LINKS_LISTED[@]}"; do
+            # The entry point is reached through it: the caller takes it last.
+            [[ "$link" == "$cfg/hypr-shared" ]] && continue
             if [[ "$link" == "$cfg/hypr/"* ]]; then
                 # Still needed if a folder of rigger's couldn't be cleaned.
                 (( LINKS_UNCLEAN )) && left+=("$link")
@@ -464,17 +578,17 @@ links_release_all() {
             fi
             links__release "$link" && continue
             left+=("$link")
+            backup="$(links__short "$link.pre-rig")"
             if [[ -d "$link" && ! -L "$link" ]]; then
-                LINKS_FAILED+=("$(links__short "$link"): a folder is there, and your old one is in $(links__short "$link.pre-rig")")
+                LINKS_FAILED+=("$(links__short "$link"): a folder is there, and your old one is in $backup")
+            elif [[ -L "$link" && -z "${LINKS_OURS[$link]:-}" ]]; then
+                LINKS_FAILED+=("$(links__short "$link"): a link rigger didn't make is there, and your old one is in $backup")
             else
-                LINKS_FAILED+=("$(links__short "$link"): your old one in $(links__short "$link.pre-rig") couldn't be put back")
+                LINKS_FAILED+=("$(links__short "$link"): your old one in $backup couldn't be put back")
             fi
-        done < "$manifest"
+        done
 
-        if ! { { (( ${#left[@]} == 0 )) || printf '%s\n' "${left[@]}"; } > "$manifest.new" \
-                && mv -T -- "$manifest.new" "$manifest"; }; then
-            LINKS_FAILED+=("$(links__short "$manifest"): couldn't be rewritten")
-        fi
+        links__save "${left[@]}" || LINKS_FAILED+=("$(links__short "$manifest"): couldn't be rewritten")
     fi
 
     (( ${#LINKS_FAILED[@]} == 0 ))

@@ -144,7 +144,10 @@ mkdir -p "$TMP/rigs/alpha/hypr"
 printf 'alpha = %s/rigs/alpha\n' "$TMP" > "$XDG_CONFIG_HOME/rigger/rigs.conf"
 player "$P.zen" Playing
 old_rig
-out="$("$REPO/bin/rigger" switch alpha 2>&1 | cat)"
+# The stand-in writes the list entry.lua would collect: without one a switch
+# stops nothing.
+printf '#!/bin/sh\ncase "$*" in *__rigger.collect*) : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\n' > "$TMP/bin/hyprctl"
+out="$(HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch alpha 2>&1 | cat)"
 a="$(asks)"; sleep 0.4; b="$(asks)"
 [[ "$(tail -n 1 <<< "$out")" == "active: alpha" ]] && ok "the switch ends on 'active: alpha'" || bad "switch: $out"
 (( b > a )) && ok "its output closed while the watcher was still running" || bad "no watcher after the switch: $a then $b"

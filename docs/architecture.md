@@ -33,17 +33,21 @@ tools load the same file, so a bind is parsed one way everywhere.
   files it didn't make to `~/.config/hypr.leftover`.
 - `~/.config/<dir>` for each folder the active rig ships — symlinks, listed in
   a manifest so the next switch removes exactly what the last one made. A link
-  that was there and isn't in the manifest is the user's: it is kept as
-  `*.pre-rig`, like a folder.
+  is rigger's only while it says what rigger wrote there (see `links.to`
+  below). Any other link is the user's: a switch keeps it as `*.pre-rig`, like
+  a folder, and uninstall leaves it. One that already points where the rig's
+  would is left in place and not listed.
 - `~/.config/hypr-shared` — a symlink to this repo's `.config/hypr-shared`,
   whose `bin` is itself a symlink to `bin/`. Binds, the entry point and the QML
   all call `~/.config/hypr-shared/bin/rigger`. Break either link and nothing
   can find the command. The AUR package must copy the `bin` link as a link.
+  Uninstall takes it last, and only when it leads into this repository or
+  nowhere; a `hypr-shared.pre-rig` then comes back.
 - `~/.config/rigger/` — `rigs.conf`, `contract.conf`, and per rig
   `rigs/<name>/` (excluded folders, changed binds, chosen logo and wallpaper).
 - `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
-  rig), `links` (the manifest), `autostart` and `env` (what the rig asked to
-  start), `last-error` (what went wrong at the last config load; a load that
+  rig), `links` (the manifest), `links.to` (where each listed link was
+  pointed), `autostart` and `env` (what the rig asked to start), `last-error` (what went wrong at the last config load; a load that
   goes well removes it), `session` (whose
   `session.sh` is running, and the script that stops it), `last-switch` (where the last switch's time went: one
   line per stage in milliseconds, plus the overlay's own lines; each switch
@@ -56,6 +60,40 @@ tools load the same file, so a bind is parsed one way everywhere.
   source path, its fingerprint and the fingerprint right after adopting (the
   word `link` for both when `hypr` is a link).
   Entries are never removed. Not `~/.local/share/rigger`: that is the clone.
+
+### `links.to`, the order of writes, a full disk
+
+`links.to` holds `link<TAB>target` lines, several per link allowed. The
+manifest's last line, `# links.to`, says that it has this record; every reader
+skips lines starting with `#`. An older rigger takes the line for a path that
+isn't there and drops it when it rewrites the manifest, so after a rollback the
+record is known to be stale. With the line, a listed link is rigger's when its
+text is among the recorded targets. Without it (an older version, a rollback)
+every listed path is rigger's, and what its link says goes into the record
+before anything moves. Nothing is guessed from the registry.
+
+`links_apply` writes in this order: the record with the old links and the
+planned ones, the manifest the same, then the links, then both again with only
+what is there now plus what couldn't be taken or given back. A run cut off
+anywhere still knows its own links.
+
+`active`, `links`, `links.to`, `hypr-was-symlink`, `autostart` and `env` are
+written beside the old file and renamed over it (`state_put` in `lib/links.sh`,
+`write_lists` in `entry.lua`), with no fsync. On a full disk:
+
+- a switch or install stops before anything under `~/.config` changes and names
+  the state folder (`active.new` is written before the links are touched);
+- if only the last write of the manifest fails, the wider one stays;
+- `__rigger.collect` leaves both old lists and records `last-error`. A login
+  then starts what the same rig asked for last time. A switch to another rig
+  has removed them already, so it finds none: `daemons_sync` stops and starts
+  nothing, leaves `session.sh` alone and the daemons stage fails;
+- uninstall still takes everything back, and reports the manifest it couldn't
+  rewrite.
+
+Known and left: if the user's link had the same text as rigger's, a switch
+moved it to `.pre-rig` and uninstall was cut off right after giving it back,
+the second run removes it.
 
 A rig's own folder is read and never written. So is the source of an adopted
 config: it may be the only copy.
@@ -75,9 +113,9 @@ still on.
    free, and the rig must not be `~/.config/hypr` itself
    (`rigs_is_riggers_own`, also asked by `rigs add`): its entry point would load
    itself. If not, stop: nothing has changed yet.
-2. **links** — remove the old rig's symlinks by the manifest, make the new
-   ones, write the manifest and `active`. The only step whose failure aborts
-   the switch.
+2. **links** — write `active.new`, the record and the manifest; remove the
+   old rig's symlinks, make the new ones; rename `active.new`; for another rig,
+   remove `autostart` and `env`. The only step whose failure aborts the switch.
 3. **settings, animations, rules** — runtime chunks, if the rig has them.
 4. **reload** — `hyprctl reload`. Hyprland runs `entry.lua` again in a fresh
    Lua state, so the old rig's binds are simply gone.

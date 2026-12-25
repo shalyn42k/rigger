@@ -126,10 +126,13 @@ daemons_sync() {
     local t0 rc0 st
     sw_now; t0=$SW_NOW
     file="$(rigger_state_dir)/autostart"
+    # No list is not an empty list: the rig's could not be written (a full disk),
+    # and stopping everything on the strength of that would take the shell down.
     if [[ ! -f "$file" ]]; then
+        echo "daemons: there is no autostart list ($file) — nothing stopped or started" >&2
         sw_span daemons.stop skip "$t0"
         sw_span daemons.start skip "$SW_NOW"
-        return 0
+        return 1
     fi
     mapfile -d '' -t wanted < "$file"
 

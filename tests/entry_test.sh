@@ -85,4 +85,36 @@ lua -e 'hl = require("hl_stub").new()
 [[ "$(sh -c "$(cat "$TMP/cmd")" 2>&1)" == "started: login" ]] && ok "a space in HOME: login is started" \
     || bad "login command: $(cat "$TMP/cmd")"
 
+# 6. collect on a full disk: the lists of the last load stay whole, the rig's
+#    binds are loaded all the same. /dev/full behind a .new name is a full disk.
+export HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config"
+rig='hl.bind("SUPER + X", "x") hl.env("A", "new") hl.exec_cmd("new-program")'
+collect() {  # prints "binds <n>" after the load and the collect
+    lua -e 'hl = require("hl_stub").new()
+            N = 0 local bind = hl.bind hl.bind = function(...) N = N + 1 return bind(...) end
+            dofile(arg[0]); __rigger.collect(); print("binds " .. N); os.exit(0)' \
+        "$REPO/.config/hypr-shared/entry.lua" >"$TMP/out" 2>&1 < /dev/null
+}
+old_lists() { printf 'old-program' > "$STATE/autostart"; printf 'A=old' > "$STATE/env"; }
+new_lists() { tr '\0' ' ' < "$STATE/autostart"; printf '|'; tr '\0' ' ' < "$STATE/env"; }
+
+setup "$rig"; old_lists; collect
+[[ "$(new_lists)" == "new-program|A=new" ]] && ok "collect writes both lists" || bad "lists: $(new_lists) $(cat "$TMP/out")"
+[[ -z "$(find "$STATE" -name '*.new')" ]] && ok "and leaves no .new" || bad "left: $(ls "$STATE")"
+
+for full in autostart.new env.new; do
+    setup "$rig"; old_lists; ln -s /dev/full "$STATE/$full"
+    collect; rc=$?
+    [[ $rc == 0 && "$(cat "$TMP/out")" == *"binds "[1-9]* ]] && ok "$full full: no error, binds load" || bad "$full: rc $rc: $(cat "$TMP/out")"
+    [[ "$(new_lists)" == "old-program|A=old" ]] && ok "$full full: both old lists stay" || bad "$full: lists: $(new_lists)"
+    [[ -z "$(find "$STATE" -name '*.new')" ]] && ok "$full full: no .new left" || bad "$full: left: $(ls "$STATE")"
+    [[ "$(err)" == *"${full%.new}"* ]] && ok "$full full: last-error says so" || bad "$full: last-error: $(err)"
+done
+
+setup "$rig"; old_lists; chmod 555 "$STATE"
+collect; rc=$?
+chmod 755 "$STATE"
+[[ $rc == 0 && "$(cat "$TMP/out")" == *"binds "[1-9]* ]] && ok "a state folder that can't be written: binds load" || bad "rc $rc: $(cat "$TMP/out")"
+[[ "$(new_lists)" == "old-program|A=old" ]] && ok "and the old lists stay" || bad "lists: $(new_lists)"
+
 exit $failed

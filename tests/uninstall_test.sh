@@ -275,7 +275,8 @@ back "kitty and kitty.pre-rig" pre
 has "the message says the config is back" "$ERR" "done: your ~/.config/hypr is back"
 has "and what is not done" "$ERR" \
     "not done: ~/.config/kitty: a folder is there, and your old one is in ~/.config/kitty.pre-rig"
-is "the manifest keeps only that link" test "$(cat "$M")" = "$C/kitty"
+is "the manifest keeps only that link" test "$(grep -v '^#' "$M")" = "$C/kitty"
+is "and says it has a record of it" grep -qx '# links.to' "$M"
 is "hypr-shared stays" test -L "$C/hypr-shared"
 kept "kitty and kitty.pre-rig"
 mv "$C/kitty" "$T/newer"
@@ -406,6 +407,84 @@ back "the same, cut off" link; kept "a link, with an older hypr.pre-rig"
 start pre; echo "$HOME/gone/hypr" > "$W"; keep
 un; code "a stale record from an older rigger" 0; back "a stale record from an older rigger" pre
 done_fully "a stale record from an older rigger"; kept "a stale record from an older rigger"
+
+# ── links somebody else put at a listed path ────────────────────────────────
+# What an older rigger left: paths only, no record.
+unmarked() { sed -i '/^#/d' "$M"; rm -f "$S/links.to"; }
+# The user's stow link at ~/.config/kitty before rigger.
+stowed() {
+    sandbox pre; USERFP="$(fp "$H")"
+    mkdir -p "$HOME/dots/kitty"; echo stow > "$HOME/dots/kitty/a"; ln -s "$HOME/dots/kitty" "$C/kitty"
+    inst
+}
+stow_back() {
+    [[ -L "$C/kitty" && "$(readlink "$C/kitty")" == "$HOME/dots/kitty" ]] && gone "$C/kitty.pre-rig" \
+        && ok "$1: the user's kitty link is back" || bad "$1: kitty: $(ls -ld "$C/kitty" "$C/kitty.pre-rig" 2>&1)"
+}
+from_kitty_pre='[[ "${@: -2:1}" == */.config/kitty.pre-rig ]]'
+for record in new older; do
+    stowed; [[ $record == new ]] || unmarked
+    kill_at mv "$from_kitty_pre" after; un; plain
+    code "cut off after the link came back ($record)" 137
+    un; code "the run after it ($record)" 0; stow_back "cut off after the link came back ($record)"
+    back "cut off after the link came back ($record)" pre
+done
+
+# Put over rigger's later: theirs, and left alone.
+start pre; ln -sfnT "$HOME/dots" "$C/kitty"; mkdir -p "$HOME/dots"
+un; code "a link put over rigger's" 0; back "a link put over rigger's" pre
+is "it stays" test "$(readlink "$C/kitty")" = "$HOME/dots"
+done_fully "a link put over rigger's"
+
+stowed; ln -sfnT "$HOME/other dots" "$C/kitty"
+un; code "a link put over rigger's, a .pre-rig there" 1
+is "theirs stays" test "$(readlink "$C/kitty")" = "$HOME/other dots"
+is "and the kept one" test "$(readlink "$C/kitty.pre-rig")" = "$HOME/dots/kitty"
+has "the message names both" "$ERR" "not done: ~/.config/kitty: "
+has "and the other" "$ERR" "~/.config/kitty.pre-rig"
+
+# ── hypr-shared ─────────────────────────────────────────────────────────────
+# Listed by 0.5.0: it must not go with the other links, only at the very end.
+sandbox pre; mkdir -p "$C/kitty"; inst
+rm "${C:?}/kitty"; mkdir "$C/kitty"; echo "$C/hypr-shared" >> "$M"
+un; code "hypr-shared listed, another link failing" 1
+is "hypr-shared stays for the next run" test -L "$C/hypr-shared"
+
+start pre; mkdir "$HOME/my shared"; ln -sfnT "$HOME/my shared" "$C/hypr-shared"
+un; code "a hypr-shared that leads elsewhere" 0
+is "it is the user's and stays" test "$(readlink "$C/hypr-shared")" = "$HOME/my shared"
+
+start pre; ln -s "$HOME/my shared" "$C/hypr-shared.pre-rig"
+un; code "hypr-shared.pre-rig" 0
+is "it comes back" test "$(readlink "$C/hypr-shared")" = "$HOME/my shared"
+is "and nothing is left aside" gone "$C/hypr-shared.pre-rig"
+
+# ── a full disk ─────────────────────────────────────────────────────────────
+start pre; chmod 555 "$S"; un; chmod 755 "$S"
+back "a state folder that can't be written" pre
+is "a state folder that can't be written: the rig's links are gone" gone "$C/kitty"
+
+# The first install with no room: the user's config isn't even moved.
+for full in links.to.new links.new active.new; do
+    sandbox pre; USERFP="$(fp "$H")"; mkdir -p "$S"; ln -s /dev/full "$S/$full"
+    "$RIGGER" install > /dev/null 2>&1 && bad "install, $full full: exit 0" || ok "install, $full full: fails"
+    back "install, $full full" pre
+    is "install, $full full: kitty was not linked" gone "$C/kitty"
+done
+
+# ── killed at every mv ──────────────────────────────────────────────────────
+for record in new older; do
+    for when in before after; do
+        for at in $(seq 1 20); do
+            stowed; [[ $record == new ]] || unmarked; keep
+            kill_at mv "{ echo >> '$T/mvs'; (( \$(wc -l < '$T/mvs') == $at )); }" $when
+            un; plain
+            [[ $CODE == 137 ]] || break     # fewer mv calls than that
+            label="killed $when mv $at ($record)"
+            un; code "$label: the next run" 0; back "$label" pre; stow_back "$label"; kept "$label"
+        done
+    done
+done
 
 # ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"

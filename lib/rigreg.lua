@@ -283,7 +283,16 @@ function M.rename(old, new, conf)
     local active = read_lines(state_dir() .. "/active")
     if active and active[1] == old then
         active[1] = new
-        write_lines(state_dir() .. "/active", active)
+        -- Whole or old, like the switch writes it: the entry point reads it.
+        local path = state_dir() .. "/active"
+        local tmp = path .. ".rigreg-new"
+        local wrote, werr = pcall(write_lines, tmp, active)
+        local moved, why
+        if wrote then moved, why = os.rename(tmp, path) end
+        if not moved then
+            os.remove(tmp)
+            error(wrote and ("couldn't replace %s: %s"):format(path, tostring(why)) or werr, 0)
+        end
     end
 end
 

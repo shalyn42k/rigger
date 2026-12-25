@@ -176,6 +176,38 @@ if raw_env then
     end
 end
 
+-- The lists `rigger daemons` reads, both or neither, and each whole: written
+-- beside the old files and renamed over them. On a full disk the old ones stay,
+-- so a login starts what the same rig asked for last time. A full disk shows up
+-- at close, so that is checked too.
+local function write_lists(lists)
+    os.execute("mkdir -p " .. sh_quote(STATE))
+    local failed
+    for _, list in ipairs(lists) do
+        local f, why = io.open(STATE .. "/" .. list[1] .. ".new", "w")
+        local ok = f ~= nil
+        if f then
+            local wrote, werr = f:write(table.concat(list[2], "\0"))
+            local closed, cerr = f:close()
+            ok = wrote and closed
+            why = werr or cerr
+        end
+        if not ok then
+            failed = "couldn't write " .. list[1] .. ": " .. tostring(why)
+            break
+        end
+    end
+    for _, list in ipairs(lists) do
+        local path = STATE .. "/" .. list[1]
+        if not failed then
+            local moved, why = os.rename(path .. ".new", path)
+            if not moved then failed = "couldn't write " .. list[1] .. ": " .. tostring(why) end
+        end
+        if failed then os.remove(path .. ".new") end
+    end
+    if failed then record("last-error", failed) end
+end
+
 -- Run the rig's start handlers with exec still intercepted, write what they asked
 -- for, and hand the list back. Called from rigger's own start subscription at
 -- login, and through `hyprctl eval` after a reload on a switch.
@@ -188,17 +220,8 @@ function __rigger.collect()
 
     -- NUL-separated: a command can contain anything, newlines included
     -- (caelestia binds "qs -c caelestia kill; qs -c caelestia -d").
-    os.execute("mkdir -p " .. sh_quote(STATE))
-    local f = io.open(STATE .. "/autostart", "w")
-    if f then
-        f:write(table.concat(__rigger.autostart, "\0"))
-        f:close()
-    end
-    local e = io.open(STATE .. "/env", "w")
-    if e then
-        e:write(table.concat(__rigger.env, "\0"))
-        e:close()
-    end
+    -- In pcall: this runs at login.
+    pcall(write_lists, { { "autostart", __rigger.autostart }, { "env", __rigger.env } })
     return __rigger.autostart
 end
 

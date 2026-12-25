@@ -70,7 +70,13 @@ source "$REPO/lib/links.sh"
 cfg="$XDG_CONFIG_HOME"
 alpha="$TMP/rigs/alpha"; beta="$TMP/rigs/beta"
 listing() { find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort; }
-reset() { rm -rf "$cfg/hypr" "$cfg/kitty" "$cfg/foot" "$cfg"/*.pre-rig; rm -f "$(links_manifest)"; }
+reset() { rm -rf "$cfg/hypr" "$cfg/kitty" "$cfg/foot" "$cfg"/*.pre-rig; rm -f "$(links_manifest)" "$(links_manifest).to"; }
+listed() { grep -v '^#' "$(links_manifest)" || true; }
+# What an older rigger leaves: paths only, no record. After a rollback the
+# record of the newer one is still there, and stale.
+unmarked() { sed -i '/^#/d' "$(links_manifest)"; [ "${1:-}" = stale ] || rm -f "$(links_manifest).to"; }
+# The .pre-rig names anywhere in ~/.config.
+asides() { find "$cfg" -name '*.pre-rig*' -printf '%P\n' | LC_ALL=C sort | tr '\n' ' '; }
 points_into() { [ -L "$1" ] && case "$(readlink "$1")" in "$2"/*) true ;; *) false ;; esac; }
 
 # ── 1. apply on an empty config ────────────────────────────────────────────
@@ -102,7 +108,7 @@ links_apply beta
 [ ! -e "$cfg/hypr/extra.conf" ] && [ ! -L "$cfg/hypr/extra.conf" ] && ok "extra.conf (alpha only) is gone" || bad "extra.conf is still there"
 points_into "$cfg/kitty" "$beta" && ok "kitty links into beta" || bad "kitty not linked into beta"
 [ "$(cat "$cfg/kitty.pre-rig/kitty.conf" 2>/dev/null)" = mine ] && ok "kitty.pre-rig is still there" || bad "kitty.pre-rig vanished"
-m="$(cat "$(links_manifest)")"
+m="$(listed)"
 want="$(printf '%s\n%s\n' "$cfg/hypr/hyprland.lua" "$cfg/kitty")"
 [ "$m" = "$want" ] && ok "manifest lists beta's links only" || bad "manifest: $m"
 
@@ -159,7 +165,7 @@ reset
 mkdir -p "$cfg/kitty"; echo old > "$cfg/kitty/a"; links_apply alpha
 rm "${cfg:?}/kitty"; mkdir "$cfg/kitty"
 links_release_all && bad "release says all is well" || ok "release returns non-zero"
-[ "$(cat "$(links_manifest)")" = "$cfg/kitty" ] && ok "the manifest keeps what is left" || bad "manifest: $(cat "$(links_manifest)")"
+[ "$(listed)" = "$cfg/kitty" ] && ok "the manifest keeps what is left" || bad "manifest: $(cat "$(links_manifest)")"
 [ ! -e "$cfg/foot" ] && [ ! -L "$cfg/foot" ] && ok "the other links are gone" || bad "foot remains"
 [ "$(cat "$cfg/kitty.pre-rig/a")" = old ] && ok "kitty.pre-rig is intact" || bad "kitty.pre-rig lost"
 
@@ -177,11 +183,14 @@ links_apply beta; links_apply alpha
 links_release_all
 [ "$(readlink "$cfg/kitty")" = "$HOME/dots/kitty" ] && [ ! -L "$cfg/kitty.pre-rig" ] && ok "and it comes back" || bad "not back: $(readlink "$cfg/kitty")"
 
-# Cut off after rigger's link was made and before the manifest was written whole.
+# Cut off after rigger's link was made and before anything was written after it.
 reset
 ln -s "$HOME/dots/kitty" "$cfg/kitty"
-mkdir -p "$(rigger_state_dir)"; : > "$(links_manifest)"
-links__claim "$alpha/kitty" "$cfg/kitty"
+mkdir -p "$TMP/cut"
+printf '#!/bin/bash\n%s "$@"\n[[ "${@: -1}" == */.config/kitty ]] && kill -9 $PPID\nexit 0\n' "$(command -v ln)" > "$TMP/cut/ln"
+chmod +x "$TMP/cut/ln"
+( export PATH="$TMP/cut:$PATH"; bash -c 'source "$1/lib/rigs.sh"; source "$1/lib/links.sh"; links_apply alpha' _ "$REPO" ) >/dev/null 2>&1 || true
+points_into "$cfg/kitty" "$alpha" && ok "cut off with rigger's link made" || bad "the cut did not happen: $(readlink "$cfg/kitty")"
 links_apply alpha
 [ "$(readlink "$cfg/kitty.pre-rig")" = "$HOME/dots/kitty" ] && ok "after a run cut off, the kept link is still the user's" || bad "kept: $(readlink "$cfg/kitty.pre-rig")"
 
@@ -205,11 +214,104 @@ links_apply alpha
 rm -rf "${cfg:?}/hypr-shared"; ln -s "$REPO/.config/hypr-shared" "$cfg/hypr-shared"
 mv "$cfg/rigger" "$cfg/rigger.pre-rig"; ln -s "$alpha/rigger" "$cfg/rigger"
 cp "$cfg/rigger.pre-rig/rigs.conf" "$alpha/rigger/"
+unmarked
 printf '%s\n' "$cfg/hypr-shared" "$cfg/rigger" >> "$(links_manifest)"
 links_apply alpha
 [ "$(readlink "$cfg/hypr-shared")" = "$REPO/.config/hypr-shared" ] && ok "listed by 0.5.0: rigger's hypr-shared stays" || bad "hypr-shared: $(readlink "$cfg/hypr-shared" || echo gone)"
 [ ! -L "$cfg/rigger" ] && [ -f "$cfg/rigger/rigs.conf" ] && ok "and the settings folder is the user's again" || bad "rigger: $(ls -ld "$cfg/rigger")"
 rm -r "$alpha/rigger"; rmdir "$alpha/hypr-shared"
+
+# ── 11. the record of what rigger wrote ────────────────────────────────────
+echo "11. links.to"
+reset
+links_apply alpha
+[ "$(tail -n 1 "$(links_manifest)")" = "# links.to" ] && ok "the manifest says it has a record" || bad "last line: $(tail -n 1 "$(links_manifest)")"
+for l in kitty hypr/extra.conf; do
+    t="$alpha/$l"
+    grep -qxF -- "$cfg/$l"$'\t'"$t" "$(links_manifest).to" 2>/dev/null && ok "the record has $l" || bad "record lacks $l"
+done
+[[ "$("$REPO/bin/rigger" status)" != *'#'* ]] && ok "status does not show the marker" || bad "status: $("$REPO/bin/rigger" status)"
+
+# A link somebody else put where rigger's was is theirs.
+mkdir -p "$HOME/dots/kitty"; : > "$HOME/dots/extra.conf"
+theirs() {  # apply alpha, then the user's links over rigger's
+    reset; links_apply alpha
+    ln -sfnT "$HOME/dots/kitty" "$cfg/kitty"; ln -sfnT "$HOME/dots/extra.conf" "$cfg/hypr/extra.conf"
+}
+is_theirs() { [ "$(readlink "$1")" = "$HOME/dots/${2}" ]; }
+theirs; links_apply beta
+is_theirs "$cfg/kitty.pre-rig" kitty && ok "a stow link over rigger's is kept by the next switch" || bad "kitty.pre-rig: $(readlink "$cfg/kitty.pre-rig" || echo none)"
+is_theirs "$cfg/hypr/extra.conf" extra.conf && ok "one inside hypr is left where it is" || bad "extra.conf: $(readlink "$cfg/hypr/extra.conf" || echo gone)"
+theirs; links_release_all || true
+is_theirs "$cfg/kitty" kitty && ok "uninstall leaves it" || bad "kitty: $(readlink "$cfg/kitty" || echo gone)"
+# With the user's own kept aside already, release leaves both.
+reset; mkdir "$cfg/kitty"; echo old > "$cfg/kitty/a"; links_apply alpha
+ln -sfnT "$HOME/dots/kitty" "$cfg/kitty"
+links_release_all && bad "release says all is well" || ok "a link of theirs and a .pre-rig: release says so"
+is_theirs "$cfg/kitty" kitty && [ "$(cat "$cfg/kitty.pre-rig/a")" = old ] && ok "and leaves both" || bad "$(ls -l "$cfg")"
+[[ "${LINKS_FAILED[*]}" == *".config/kitty:"*".config/kitty.pre-rig"* ]] && ok "naming both" || bad "said: ${LINKS_FAILED[*]}"
+[ "$(listed)" = "$cfg/kitty" ] && grep -q '^# links.to$' "$(links_manifest)" && ok "the path stays listed, with a record" || bad "manifest: $(cat "$(links_manifest)")"
+links_release_all || true
+is_theirs "$cfg/kitty" kitty && ok "and a second run leaves it too" || bad "kitty: $(readlink "$cfg/kitty" || echo gone)"
+
+# The mv to .pre-rig fails: the path is listed all the same, the link stays theirs.
+reset; ln -s "$HOME/dots/kitty" "$cfg/kitty"
+printf '#!/bin/bash\n[[ "${@: -1}" == */kitty.pre-rig ]] && exit 1\nexec %s "$@"\n' "$(command -v mv)" > "$TMP/cut/mv"
+chmod +x "$TMP/cut/mv"; rm "$TMP/cut/ln"
+saved="$PATH"; export PATH="$TMP/cut:$PATH"; hash -r
+links_apply alpha 2>/dev/null && bad "a failed mv is not reported" || ok "a failed mv: non-zero"
+export PATH="$saved"; hash -r
+is_theirs "$cfg/kitty" kitty && ok "and nothing is replaced" || bad "kitty: $(readlink "$cfg/kitty")"
+links_release_all || true
+is_theirs "$cfg/kitty" kitty && ok "uninstall leaves that link" || bad "kitty: $(readlink "$cfg/kitty" || echo gone)"
+reset
+
+# The user's own link with the very text rigger would write.
+ln -s "$alpha/kitty" "$cfg/kitty"
+links_apply alpha
+[ -z "$(asides)" ] && ! listed | grep -qxF "$cfg/kitty" && ok "a link already right is left, and not listed" || bad "asides: $(asides); listed: $(listed)"
+links_apply beta
+[ "$(readlink "$cfg/kitty.pre-rig")" = "$alpha/kitty" ] && ok "and is kept aside for another rig" || bad "kitty.pre-rig: $(readlink "$cfg/kitty.pre-rig" || echo none)"
+links_release_all || true
+[ "$(readlink "$cfg/kitty")" = "$alpha/kitty" ] && ok "and comes back" || bad "kitty: $(readlink "$cfg/kitty" || echo gone)"
+
+# rigger's own links are never taken for the user's: after an update (no record)
+# and after a rollback (a record that speaks of another rig), with the rig still
+# there, moved, or gone from rigs.conf.
+cp "$XDG_CONFIG_HOME/rigger/rigs.conf" "$TMP/rigs.conf.keep"
+for how in update rollback moved gone; do
+    reset; cp "$TMP/rigs.conf.keep" "$XDG_CONFIG_HOME/rigger/rigs.conf"
+    case "$how" in
+        rollback) links_apply beta
+                  cp "$(links_manifest).to" "$TMP/stale" 2>/dev/null || : > "$TMP/stale"
+                  links_apply alpha; cp "$TMP/stale" "$(links_manifest).to"; unmarked stale ;;
+        *)        links_apply alpha; unmarked ;;
+    esac
+    case "$how" in
+        moved) cp -r "$alpha" "$TMP/rigs/alpha-moved"; sed -i "s#^alpha = .*#alpha = $TMP/rigs/alpha-moved#" "$XDG_CONFIG_HOME/rigger/rigs.conf" ;;
+        gone)  sed -i '/^alpha = /d' "$XDG_CONFIG_HOME/rigger/rigs.conf" ;;
+    esac
+    links_apply beta
+    [ -z "$(asides)" ] && points_into "$cfg/kitty" "$beta" && [ ! -L "$cfg/hypr/extra.conf" ] && [ ! -L "$cfg/foot" ] \
+        && ok "$how: beta replaces all of alpha's links" || bad "$how: asides '$(asides)'"
+    case "$how" in
+        update|rollback) links_apply alpha
+            [ -z "$(asides)" ] && points_into "$cfg/kitty" "$alpha" && points_into "$cfg/hypr/extra.conf" "$alpha" \
+                && ok "$how: and back again" || bad "$how: asides '$(asides)'" ;;
+    esac
+done
+rm -rf "$TMP/rigs/alpha-moved"; cp "$TMP/rigs.conf.keep" "$XDG_CONFIG_HOME/rigger/rigs.conf"
+
+# The last write failing is not an error: the wider record from before stays.
+reset; links_apply alpha
+printf '#!/bin/bash\nif [[ "${@: -1}" == */rigger/links ]]; then [[ -e "%s" ]] && exit 1; : > "%s"; fi\nexec %s "$@"\n' \
+    "$TMP/once" "$TMP/once" "$(command -v mv)" > "$TMP/cut/mv"
+export PATH="$TMP/cut:$PATH"; hash -r
+links_apply beta && ok "the final write failing: still zero" || bad "non-zero"
+export PATH="$saved"; hash -r
+listed | grep -qxF "$cfg/foot" && listed | grep -qxF "$cfg/kitty" && ok "and the wider manifest stays" || bad "manifest: $(listed)"
+[ ! -e "$(links_manifest).new" ] && ok "with no .new left" || bad "links.new is left"
+reset
 
 # ── the real home was never touched ────────────────────────────────────────
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"

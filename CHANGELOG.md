@@ -5,7 +5,21 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **A link you put where rigger's was is yours.** A switch keeps it as
+  `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
+  The same goes for a link of yours that already points where the rig's would.
+- **Running uninstall again after it was cut off** no longer removes a link it
+  had just given back to you.
+- **Uninstall takes `hypr-shared` last, and only rigger's own.** A link of that
+  name that leads somewhere else is left, and a `hypr-shared.pre-rig` comes back.
+- **A full disk stops a switch before anything changes** and names the folder
+  that can't be written. The list of links and the active rig are never left
+  half written.
+- **A full disk no longer leaves the wrong programs running.** A switch whose
+  list of programs can't be written stops and starts nothing, instead of going
+  by the previous rig's list.
 
 ## 0.6.0
 
