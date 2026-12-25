@@ -21,6 +21,8 @@ depends=(
     'lua'
     'quickshell'
     'libnotify'
+    'coreutils'
+    'procps-ng'
     'systemd'
     'python'
     'python-gobject'

@@ -989,7 +989,7 @@ cmd_transition() {
 # ── install and uninstall ──────────────────────────────────────────────────
 cmd_install() {
     local missing=() tool
-    for tool in hyprctl lua systemd-run systemctl notify-send sha1sum; do
+    for tool in hyprctl lua systemd-run systemctl notify-send sha1sum pgrep; do
         command -v "$tool" >/dev/null || missing+=("$tool")
     done
     [[ -x /usr/bin/qs ]] || missing+=("quickshell")

@@ -31,7 +31,7 @@ YES=false
 DEPS=true
 
 # Packages rigger needs, and the one that only adds polish.
-NEEDED=(hyprland lua quickshell libnotify python-gobject gtk4 libadwaita git)
+NEEDED=(hyprland lua quickshell libnotify procps-ng python-gobject gtk4 libadwaita git)
 OPTIONAL=(grim)
 
 # ── output ─────────────────────────────────────────────────────────────────
