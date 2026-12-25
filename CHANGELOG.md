@@ -21,6 +21,10 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   is on: stopping the rig killed it and left the session locked, with only
   another terminal as a way out. Now the switch says to unlock first, with
   `--force` too.
+- **Notifications go with their rig.** A notification daemon that D-Bus or
+  systemd started (mako, swaync, dunst) stayed and showed the new rig's
+  notifications in the old rig's look. A switch to another rig stops its
+  service.
 - **`rigger doctor` says when the last config load had an error**, in one line.
   It was only in `--json` before.
 - **A program started by a rig's key no longer fills memory with what it

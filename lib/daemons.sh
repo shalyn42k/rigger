@@ -102,7 +102,33 @@ daemons_stop() {
     return $rc
 }
 
-# Bring the running set in line with what the active rig asked for.
+# The notification daemon's unit, when it is a user service that D-Bus or
+# systemd started: it lives outside rigger's scopes and would stay with the rig
+# before. Empty otherwise.
+#
+# Only the units named here. Anything else that owns the name may sit in the
+# session's own unit (a shell started by a key does), and stopping that ends the
+# session.
+daemons_notification_unit() {
+    local out owner unit
+    # The owner first, then its unit by the owner's own name: a question put to
+    # org.freedesktop.Notifications itself would start the service. Half a second
+    # each, a second for the question.
+    out="$(timeout 0.5 busctl --user --auto-start=no call org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus GetNameOwner s org.freedesktop.Notifications 2>/dev/null)" || return 0
+    out="${out#*\"}"; owner="${out%\"*}"
+    [[ "$owner" =~ ^:[0-9]+\.[0-9]+$ ]] || return 0
+    out="$(timeout 0.5 busctl --user --auto-start=no status "$owner" 2>/dev/null)" || return 0
+    unit="$(sed -n 's/^UserUnit=//p' <<< "$out")"
+    case "$unit" in
+        mako.service|swaync.service|dunst.service|dbus-*org.freedesktop.Notifications*.service)
+            echo "$unit" ;;
+    esac
+}
+
+# Bring the running set in line with what the active rig asked for. With
+# "leaving" as the argument the rig is being left for another one, and its
+# notification service goes too.
 #
 #   running \ wanted  → stopped
 #   wanted \ running  → started, in the order the rig listed them
@@ -176,6 +202,16 @@ daemons_sync() {
         fi
     fi
     daemons_stop "${unwanted[@]}" || rc=1
+    # After the old scopes, so that nothing of theirs brings it back; before the
+    # new ones, so that the new shell finds the name free.
+    if [[ "${1:-}" == leaving ]]; then
+        local notifier
+        notifier="$(daemons_notification_unit)"
+        if [[ -n "$notifier" ]]; then
+            timeout 1 systemctl --user stop -- "$notifier" >/dev/null 2>&1 \
+                || echo "daemons: $notifier did not stop within a second"
+        fi
+    fi
     if [[ -n "$watcher" ]]; then
         ( sleep 1; kill "$watcher" ) </dev/null >/dev/null 2>&1 &
         disown 2>/dev/null || true

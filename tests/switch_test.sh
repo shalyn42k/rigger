@@ -40,7 +40,7 @@ unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 
 FAKEBIN="$TMP/fakebin"
 mkdir -p "$FAKEBIN"
-STUBS="hyprctl gsettings pkill systemctl systemd-run notify-send grim kitty"
+STUBS="hyprctl gsettings pkill systemctl systemd-run notify-send grim kitty busctl"
 for s in $STUBS; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\nexit 0\n' "$s" "$TMP" > "$FAKEBIN/$s"
     chmod +x "$FAKEBIN/$s"
@@ -49,7 +49,7 @@ done
 # writes an (empty) autostart list as entry.lua would: in a session, a switch
 # without one is a failed daemons stage. The no-collect flag plays that case.
 # `locked -j` is answered by the shell snippet in $TMP/lock, when there is one.
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
@@ -474,10 +474,66 @@ wrun two
 [ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: the switch is finished" || bad "exit $RC, calls: $(session)"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
+# ── 4f. the notification daemon ────────────────────────────────────────────
+# D-Bus starts it as a user service, outside rigger's scopes, so it stayed with
+# the rig before. $TMP/owner is the unit of whoever owns the name.
+echo "4f. the notification daemon"
+cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
+cat > "$FAKEBIN/busctl" <<FAKE
+#!/bin/sh
+echo "busctl \$*" >> "$TMP/calls.log"
+case "\$*" in *" list "*) exit 0 ;; esac
+[ ! -e "$TMP/bus-hangs" ] || exec sleep 5
+[ -e "$TMP/owner" ] || exit 1
+case "\$*" in
+    *"GetNameOwner s org.freedesktop.Notifications") echo 's ":1.42"' ;;
+    *"status :1.42") printf 'PID=1\nUnit=user@1000.service\nUserUnit=%s\nUniqueName=:1.42\n' "\$(cat "$TMP/owner")" ;;
+    *) exit 1 ;;
+esac
+FAKE
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; *"stop -- "*) [ ! -e "%s/stop-hangs" ] || exec sleep 5 ;; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" "$TMP" > "$FAKEBIN/systemctl"
+printf 'new-shell\0' > "$TMP/wanted"
+stops() { grep -E '^systemctl --user (stop|kill)' "$TMP/calls.log" | grep -v "$RIGGER_UNIT_PREFIX" || true; }
+# A switch to the other rig of one and two, with <unit> owning the name.
+other() { printf '%s' "$1" > "$TMP/owner"; wrun one; : > "$TMP/calls.log"; wrun two; sleep 0.3; }
+
+for unit in mako.service swaync.service dunst.service 'dbus-:1.2-org.freedesktop.Notifications@0.service'; do
+    other "$unit"
+    [ "$RC" -eq 0 ] && [ "$(stops)" = "systemctl --user stop -- $unit" ] && ok "$unit goes with its rig" || bad "$unit: exit $RC: $(cat "$TMP/calls.log")"
+done
+order="$(grep -nE "^systemctl --user stop ${RIGGER_UNIT_PREFIX}|^systemctl --user stop -- |^systemd-run" "$TMP/calls.log" | sed -E 's/^[0-9]+:(systemd-run|systemctl --user stop (--)?).*/\1/' | tr '\n' ',')"
+[ "$order" = "systemctl --user stop ,systemctl --user stop --,systemd-run," ] \
+    && ok "after the old scopes stop, before the new ones start" || bad "order: $order: $(cat "$TMP/calls.log")"
+asked="$(grep -E '^busctl .*(Notifications| status )' "$TMP/calls.log")"
+[[ "$(head -n 1 <<< "$asked")" == *"GetNameOwner s org.freedesktop.Notifications" && "$asked" != *"status org."* ]] \
+    && ok "the owner is asked for by name, its unit by the unique name: nothing is started" || bad "asked: $asked"
+
+for unit in wayland-wm@hyprland.desktop.service app-foot-123.scope "${RIGGER_UNIT_PREFIX}abc.scope" \
+        'strange name; x.service' makoX.service user@1000.service; do
+    other "$unit"
+    [ "$RC" -eq 0 ] && [ -z "$(stops)" ] && ok "left alone: $unit" || bad "$unit: $(stops)"
+done
+rm -f "$TMP/owner"; wrun one; : > "$TMP/calls.log"; wrun two
+[ "$RC" -eq 0 ] && [ -z "$(stops)" ] && ! grep -q 'busctl.* status' "$TMP/calls.log" && ok "no owner: nothing more is asked or stopped" || bad "$(cat "$TMP/calls.log")"
+
+printf 'mako.service' > "$TMP/owner"; : > "$TMP/calls.log"; wrun two
+[ -z "$(stops)" ] && ! grep -q Notifications "$TMP/calls.log" && ok "the rig that is on keeps its notifications" || bad "$(cat "$TMP/calls.log")"
+: > "$TMP/calls.log"; WAYLAND_DISPLAY=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
+[ -z "$(stops)" ] && ! grep -q Notifications "$TMP/calls.log" && ok "login does not ask" || bad "$(cat "$TMP/calls.log")"
+
+for hang in bus-hangs stop-hangs; do
+    : > "$TMP/$hang"
+    started="$(date +%s)"; other mako.service; took=$(( $(date +%s) - started ))
+    [ "$RC" -eq 0 ] && [ "$took" -lt 5 ] && ok "$hang: the switch goes on" || bad "$hang: exit $RC after ${took}s: $OUT"
+    rm "$TMP/$hang"
+done
+rm -f "$TMP/owner" "$TMP/wanted"
+cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+
 # ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"
 grep -q '^gsettings ' "$TMP/calls.log" && ok "gsettings (theme refresh) went to the stub" || bad "gsettings never called: $(cat "$TMP/calls.log")"
-stray="$(grep -vE '^(hyprctl|gsettings|pkill|systemctl|systemd-run|notify-send|grim|kitty)( |$)' "$TMP/calls.log" || true)"
+stray="$(grep -vE '^(hyprctl|gsettings|pkill|systemctl|systemd-run|notify-send|grim|kitty|busctl)( |$)' "$TMP/calls.log" || true)"
 [ -z "$stray" ] && ok "calls.log holds only stub calls" || bad "unexpected lines: $stray"
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"
 

@@ -134,7 +134,12 @@ at start must still get its shell. Who holds the lock is not looked for.
 5. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
    told to re-read their colours.
 6. **daemons** — stop what only the old rig started, start what the new one
-   needs, leave running what both share. Players that were Playing before the
+   needs, leave running what both share. When the rig really changes (told by
+   `session`), the notification daemon's user service is stopped between the
+   two: D-Bus starts it outside the scopes. Only mako, swaync, dunst and
+   `dbus-*org.freedesktop.Notifications*` units; any other owner of the name
+   may be the session's own unit and is left alone. A notify-send before the
+   new shell is up starts the service again. Players that were Playing before the
    stop and pause during it are sent Play (`lib/players.sh`).
 7. **hooks** — the user's `post-switch`.
 

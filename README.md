@@ -205,6 +205,10 @@ A locked screen is not switched, with `--force` or without: the lock screen is
 a program of the rig that is on, and stopping it would leave you locked out.
 Unlock, then switch.
 
+A notification daemon started as a user service (mako, swaync, dunst) is
+stopped when you switch to another rig, so the new rig's own one can take over.
+A notification sent before the new shell is up starts it again.
+
 ## Commands
 
 ```

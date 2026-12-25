@@ -179,8 +179,6 @@ apply_daemons() {
         hyprctl eval "if __rigger and __rigger.collect then __rigger.collect() end" >/dev/null || true
     fi
 
-    daemons_sync || return 1
-
     path="$(rigs_path "$new" || true)"
     mark="$(rigger_state_dir)/session"
     if [[ -f "$mark" ]]; then
@@ -190,6 +188,12 @@ apply_daemons() {
             ran_stop="$(rig_file "$old" session.sh || true)"
         fi
     fi
+
+    # state/session says whether the rig really changes: only then does its
+    # notification service go.
+    local leaving=leaving
+    [[ -n "$path" && "$ran_path" == "$path" ]] && leaving=""
+    daemons_sync $leaving || return 1
 
     # The rig that is already running: daemons_sync left its shell alone and
     # started what was missing. Its session.sh stop would kill that shell with
