@@ -200,7 +200,7 @@ rigart_wallpaper() {
 # rigart_palette <name> <rig path> — what the rig's `palette` file says, into
 # RIGART_PALETTE (a readable file, absolute) and RIGART_STYLE; "" when it says
 # nothing. Rigger's side wins over the rig's root, as for `requires`. Sets
-# variables rather than printing: scan must not fork once more per rig.
+# variables rather than printing: scan must not fork for a rig without one.
 #
 # One line is a path (~/ works), an optional other is `style <word>`. The file
 # comes from a rig: nothing in it is expanded, and a value with a control
@@ -211,7 +211,7 @@ rigart_palette() {
     file="$RIGGER_CONFIG/rigs/$name/palette"
     [[ -e "$file" ]] || file="$root/palette"
     [[ -f "$file" && -r "$file" ]] || return 0
-    # Bounded in lines and in their length: it is a rig's file.
+    # Bounded, and without NULs, which `read` skips uncounted: it is a rig's file.
     while (( left-- > 0 )) && { IFS= read -r -n 4096 line || [[ -n "$line" ]]; }; do
         line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
         case "$line" in
@@ -221,7 +221,7 @@ rigart_palette() {
                 case "$line" in grid|serpentine|drift) RIGART_STYLE="$line" ;; esac ;;
             *) [[ -n "$path" ]] || path="$line" ;;
         esac
-    done < "$file"
+    done < <(head -c 8192 -- "$file" 2>/dev/null | tr -d '\0')
     [[ "$path" != "~/"* ]] || path="$HOME/${path#"~/"}"
     [[ "$path" == /* && "$path" != *[[:cntrl:]]* && -f "$path" && -r "$path" ]] || return 0
     RIGART_PALETTE="$path"

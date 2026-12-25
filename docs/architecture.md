@@ -135,10 +135,11 @@ one again finishes the job. `rigger daemons` asks as well. Login never asks: a r
 that locks at start must still get its shell. Who holds the lock is not looked for.
 
 A rig that failed to load, asks for no program and has no `session.sh` would leave
-an empty screen: the programs of the rig before are left running, and `session`
-again names the old rig. Going back to that one prints `kept`: its shell never
-left, so the overlay doesn't wait for a new one. A rig that failed after asking for something is switched
-as usual, even if that something was not its shell.
+an empty screen: the programs of the rig before are left running, by `rigger
+daemons` too, and `session` again names the old rig. Going back to that one prints
+`kept`: its shell never left, so the overlay doesn't wait for a new one. A rig
+that failed after asking for something is switched as usual, even if that
+something was not its shell.
 
 0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
    marked `!` stops the switch here, before anything has changed; the rest are
@@ -281,6 +282,7 @@ with everything that starts a program or writes, removes or renames a file doing
 nothing (`put_gate`, in place before the config loads), and drops what they bind.
 10 s and 2 GiB of address space; past that the text says it could not be read. The
 gate is shut for the handlers only: the config itself runs as in any other reading.
+It doesn't cover a file the config had opened for writing, or a C module.
 
 So adding a rig runs its code, before any switch. Everything that comes out of
 a rig (its name, paths, commands) is untrusted input.

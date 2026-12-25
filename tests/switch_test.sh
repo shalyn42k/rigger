@@ -428,7 +428,7 @@ rm -f "$S/active.rigreg-new"
 # leaves Hyprland locked.
 echo "4e. a locked screen"
 cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
-printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) [ -e "%s/no-scopes" ] || echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
 signalled() { grep -qE '^systemctl --user (stop|kill)|^systemd-run' "$TMP/calls.log"; }
 wrun one
 echo "echo '{\"locked\": true}'" > "$TMP/lock"
@@ -504,6 +504,10 @@ locks_after 2
 locks_after 3
 [ "$RC" -ne 0 ] && signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "locked while they were stopping: session.sh is left alone" || bad "exit $RC, calls: $(session); $(cat "$TMP/calls.log")"
 rm -f "$TMP/lock"; wrun two
+# Back to one instead: its programs had been stopped by then.
+wrun one
+! printf '%s\n' "$OUT" | grep -qx kept && ok "back to a rig that was stopped halfway: not called kept" || bad "$OUT"
+wrun two
 [ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: finished here too" || bad "exit $RC, calls: $(session)"
 echo "echo '{\"locked\": true}'" > "$TMP/lock"; : > "$TMP/calls.log"; RC=0
 WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons >/dev/null 2>&1 || RC=$?
@@ -520,7 +524,16 @@ printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
 wrun empty
 ! signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "failed to load, starts nothing: the programs before it stay" || bad "calls: $(session); $(cat "$TMP/calls.log")"
 [[ "$OUT" == *"left running"* && "$OUT" == *"problem: broken here"* && "$(last)" == "active: empty" ]] && ok "and it is said" || bad "$OUT"
-rm -f "$TMP/reload"; wrun one
+: > "$TMP/calls.log"; WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons >/dev/null 2>&1 || true
+! signalled && ok "rigger daemons leaves them too" || bad "calls: $(cat "$TMP/calls.log")"
+# What hypr-local starts is in the list too, and is not the rig's.
+wrun one; printf 'from-hypr-local\0' > "$TMP/wanted"; : > "$TMP/calls.log"
+wrun empty
+! signalled && [[ "$OUT" == *"left running"* ]] && ok "also when hypr-local starts something" || bad "$OUT; $(cat "$TMP/calls.log")"
+echo 'hl.exec_cmd("its-own")' > "$TMP/rigs/empty/hypr/hyprland.lua"; wrun one; : > "$TMP/calls.log"; wrun empty
+signalled && ok "a rig that starts something of its own is switched to" || bad "$OUT"
+: > "$TMP/rigs/empty/hypr/hyprland.lua"; rm -f "$TMP/wanted"; wrun one; wrun empty
+rm -f "$TMP/reload"; : > "$TMP/no-scopes"; wrun one; rm -f "$TMP/no-scopes"
 printf '%s\n' "$OUT" | grep -qx kept && [ "$(session)" = "" ] && ok "going back: its programs never left, and the switcher is told" || bad "calls: $(session); $OUT"
 : > "$TMP/calls.log"; wrun empty
 signalled && [ "$(session)" = "one stop," ] && ok "mended and chosen again: the switch is finished" || bad "calls: $(session); $(cat "$TMP/calls.log")"

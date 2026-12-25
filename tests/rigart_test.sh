@@ -282,6 +282,10 @@ expect "rigger's side wins over the rig's file, whole" "$(scan own 7)|$(scan own
 
 pal binary ''
 head -c 3000000 /dev/zero > "$TMP/rigs/binary/palette"
+mkrig endless hypr; ln -s /proc/self/pagemap "$TMP/rigs/endless/palette"
+started="$(date +%s)"; got="$(timeout 10 "$REPO/bin/rigger" scan | grep -c .)"
+[[ "$got" -gt 5 && $(( $(date +%s) - started )) -lt 5 ]] && ok "a palette file with no end holds nobody" || bad "scan: $got lines after $(( $(date +%s) - started )) s"
+rm -f "$TMP/rigs/endless/palette"
 expect "a huge junk palette file: empty columns" "$(scan binary 7)|$(scan binary 8)" "|"
 
 exit $fail

@@ -139,6 +139,8 @@ daemons_notification_unit() {
 # A one-shot command (hyprctl setcursor, gsettings …) has already exited by now and
 # its scope is gone, so it lands in "wanted \ running" and runs again — which is
 # what a switch wants: the new rig's cursor and GTK settings get applied.
+# DAEMONS_STOPPED: how many of rigger's scopes the last call had to stop.
+DAEMONS_STOPPED=0
 daemons_sync() {
     local file cmd unit rc=0
     local -a wanted=() unwanted=()
@@ -192,6 +194,7 @@ daemons_sync() {
     for unit in "${!is_running[@]}"; do
         [[ -n "${want_units[$unit]:-}" ]] || unwanted+=("$unit")
     done
+    DAEMONS_STOPPED=${#unwanted[@]}
     # As late as it can be: what is stopped next may be the lock screen.
     if [[ " $* " == *" ask "* && ( ${#unwanted[@]} -gt 0 || " $* " == *" leaving "* ) ]] && screen_locked; then
         echo "daemons: $LOCK_SAYS; nothing stopped or started: unlock and choose the rig again" >&2
