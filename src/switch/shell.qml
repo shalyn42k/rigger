@@ -479,7 +479,8 @@ ShellRoot {
         stdout: StdioCollector {
             onStreamFinished: {
                 const now = this.text.trim();
-                if (now === root.layersSeen && now !== "")
+                // No layers at all is an answer only from a rig that has no shell.
+                if (now === root.layersSeen && (now !== "" || root.kept))
                     root.layersStable += 1;
                 else
                     root.layersStable = 0;

@@ -23,7 +23,7 @@
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall low-wall widgets slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
+SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -403,6 +403,7 @@ inside() {
         dies)         knobs=(T_DIE_MS=300) ;;
         broken-lua)   broken=1; kinds=() ;;
         slow-all)     knobs=(T_WALL_MS=12000 T_BAR_MS=12000) ;;
+        bare)         kinds=() ;;
         pointer|locked) ;;
     esac
 
@@ -410,6 +411,7 @@ inside() {
     make_rig a '#35507a' F5 F6
     make_rig b '#7a4a35' F9 F10 "${knobs[@]}"
     (( broken )) && echo 'this is not lua(' >> "$HOME/rigs/b/.config/hypr/hyprland.lua"
+    [[ "$scenario" != bare ]] || sed -i '/qs -c b/d' "$HOME/rigs/b/.config/hypr/hyprland.lua"
     mkdir -p "$HOME/.config/rigger" "$HOME/.config/hypr-local"
     # Hyprland's own notices would sit on top of the screenshots. This is the
     # machine's config, so it holds for both rigs, a broken one included.
@@ -479,6 +481,9 @@ LUA
             [[ "$reason" == problem ]] || FAILS+=("there: faded by ${reason:-nothing}, not by the problem")
             [[ -n "$gone" && -n "$ACTIVE_AT" ]] && (( gone >= ACTIVE_AT + 4000 && gone < ACTIVE_AT + 6000 )) \
                 || FAILS+=("there: the overlay went at ${gone:-never}, the switch ended at ${ACTIVE_AT:-never}") ;;
+        bare)
+            [[ "$reason" == stable && -n "$gone" ]] && (( gone < 4500 )) \
+                || FAILS+=("there: a rig with no shell was covered until ${gone:-never}, ${reason:-no reason}") ;;
         low-wall)
             [[ "$reason" == wallpaper && -n "$gone" ]] && (( gone < 5500 )) \
                 || FAILS+=("there: faded by ${reason:-nothing}, gone at ${gone:-never}") ;;
@@ -586,7 +591,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall low-wall widgets slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done
