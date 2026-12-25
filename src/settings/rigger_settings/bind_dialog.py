@@ -26,6 +26,9 @@ class BindDialog(Adw.Dialog):
         view = Adw.ToolbarView(content=scroll)
         view.add_top_bar(Adw.HeaderBar(show_title=False))
         self.set_child(view)
+        # Else the focus lands on the command, and it opens selected.
+        if self.panel.first_button:
+            self.set_focus(self.panel.first_button)
 
     def _pick(self, offer, row, line):
         self.close()

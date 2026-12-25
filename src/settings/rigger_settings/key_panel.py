@@ -43,6 +43,7 @@ class KeyPanel(Gtk.Box):
         self.on_run, self.on_pick = on_run, on_pick
         self.wide = False
         self._lines = []
+        self.first_button = None
         self._font = ""
 
     def set_font(self, px):
@@ -61,6 +62,7 @@ class KeyPanel(Gtk.Box):
 
     def _clear(self):
         self._lines = []
+        self.first_button = None
         while self.get_first_child():
             self.remove(self.get_first_child())
 
@@ -117,6 +119,7 @@ class KeyPanel(Gtk.Box):
             button = Gtk.Button(label=_LABELS[offer.kind], tooltip_text=offer.tip or None,
                                 css_classes=[_STYLES.get(offer.kind, "suggested-action")])
             button.offer = offer
+            self.first_button = self.first_button or button
             button.connect("clicked", self._clicked, row, line)
             if offer.kind == "undo":
                 side.append(buttons)
