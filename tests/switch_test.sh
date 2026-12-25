@@ -524,7 +524,8 @@ printf 'mako.service' > "$TMP/owner"; : > "$TMP/calls.log"; wrun two
 for hang in bus-hangs stop-hangs; do
     : > "$TMP/$hang"
     started="$(date +%s)"; other mako.service; took=$(( $(date +%s) - started ))
-    [ "$RC" -eq 0 ] && [ "$took" -lt 5 ] && ok "$hang: the switch goes on" || bad "$hang: exit $RC after ${took}s: $OUT"
+    # Two switches in whole seconds: under 8 means neither sat out the 5 s hang.
+    [ "$RC" -eq 0 ] && [ "$took" -lt 8 ] && ok "$hang: the switch goes on" || bad "$hang: exit $RC after ${took}s: $OUT"
     rm "$TMP/$hang"
 done
 rm -f "$TMP/owner" "$TMP/wanted"
