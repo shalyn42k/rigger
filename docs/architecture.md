@@ -164,7 +164,9 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
 - **Reload, not unbind.** Removing binds one by one by their handles crashed
   the compositor. A reload rebuilds the whole set from nothing.
 - **`rigdo` watches an action for two seconds.** It runs the action as a
-  child with its stderr in a temp file. An action that fails inside the window
+  child with its stderr in a pipe to a `gawk` reader that keeps only the last
+  line, in a temp folder: a file would grow in memory for as long as a shell
+  lives. An action that fails inside the window
   gets a notification with its last stderr line; one still running after it
   (a launcher, a screenshot) is left alone. `RIGDO_WATCH` changes the window.
   With `exec`, a dead shell meant a key that silently did nothing.

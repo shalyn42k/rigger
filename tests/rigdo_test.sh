@@ -34,6 +34,8 @@ printf 'alpha\n' > "$XDG_STATE_HOME/rigger/active"
 action() { printf '#!/bin/sh\n%s\n' "$2" > "$rig/actions/$1"; chmod +x "$rig/actions/$1"; }
 run() { RC=0; : > "$TMP/notes.log"; "$REPO/bin/rigdo" "$@" 2>&1; RC=$?; }
 nothing_left() { [ -z "$(ls -A "$XDG_RUNTIME_DIR")" ]; }
+now() { date +%s.%N; }
+since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
 
 echo "1. success"
 action fine 'exit 0'
@@ -94,5 +96,44 @@ sleep 0.2
 echo "8. a missing action keeps its hint"
 run absent
 [ "$RC" -eq 0 ] && grep -q 'has no "absent" action' "$TMP/notes.log" && ok "hint unchanged" || bad "rc=$RC notes: $(cat "$TMP/notes.log")"
+
+echo "9. stderr is read as it comes, not kept"
+# An action that stays for hours must not fill the runtime folder with what it
+# prints: it writes into a pipe, and one line is all that is kept.
+action pipe "readlink /proc/self/fd/2 > '$TMP/fd2'; exit 0"
+run pipe
+[[ "$(cat "$TMP/fd2")" == pipe:* ]] && ok "stderr is a pipe" || bad "stderr is $(cat "$TMP/fd2")"
+
+action stays "i=0; while [ \$i -lt 40 ]; do echo tick >&2 || exit 1; i=\$((i+1)); sleep 0.05; done; echo alive > '$TMP/stays.out'"
+RIGDO_WATCH=0.3 run stays
+[ "$RC" -eq 0 ] && ok "a launcher that stays: exit 0" || bad "exit $RC"
+nothing_left && ok "nothing left while it runs" || bad "left: $(ls "$XDG_RUNTIME_DIR")"
+for _ in $(seq 100); do [ -f "$TMP/stays.out" ] && break; sleep 0.05; done
+[ -f "$TMP/stays.out" ] && ok "it goes on writing to stderr after rigdo returned" || bad "it died"
+nothing_left && ok "and nothing is written any more" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
+
+# A grandchild that holds stderr: the pipe never ends, the line is still shown.
+action held "echo 'the parent failed' >&2; sleep 5 >/dev/null & echo \$! > '$TMP/held.pid'; exit 3"
+start=$(now)
+run held
+took=$(since "$start")
+kill "$(cat "$TMP/held.pid")" 2>/dev/null
+grep -q 'held in alpha failed: the parent failed' "$TMP/notes.log" && ok "a grandchild holds stderr: the line is shown" || bad "notes: $(cat "$TMP/notes.log")"
+awk -v t="$took" 'BEGIN { exit !(t < 2) }' && ok "without waiting for it (${took}s)" || bad "took ${took}s"
+
+action flood 'head -c 1000000 /dev/zero | tr "\0" x | fold -w 100 >&2; echo >&2; echo "the last one" >&2; printf "  \n" >&2; exit 1'
+run flood
+grep -q 'flood in alpha failed: the last one$' "$TMP/notes.log" && ok "1 MB of stderr: the last line is right" || bad "notes: $(cut -c1-300 "$TMP/notes.log")"
+
+action long 'printf "%0300d\n" 0 >&2; exit 1'
+run long
+grep -qE 'failed: 0{200}$' "$TMP/notes.log" && ok "a long line is cut at 200" || bad "notes: $(cat "$TMP/notes.log")"
+
+# Faster than the reader starts.
+action quick 'echo quick >&2; exit 1'
+missed=0
+for _ in $(seq 20); do run quick; grep -q 'quick in alpha failed: quick' "$TMP/notes.log" || missed=$((missed + 1)); done
+[ "$missed" -eq 0 ] && ok "an action faster than the reader: 20 of 20 lines" || bad "$missed lines missed"
+nothing_left && ok "nothing left in XDG_RUNTIME_DIR" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
 
 [ "$failed" -eq 0 ] && echo "rigdo: all ok" || { echo "rigdo: FAILED"; exit 1; }

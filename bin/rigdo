@@ -55,16 +55,29 @@ dir="$(rigs_path "$rig")" || { hint "rig \"$rig\" is not declared in rigs.conf";
 # If there's an executable, that's the rig's action. If there isn't, the rig doesn't have it.
 cmd="$dir/actions/$action"
 if [[ -x "$cmd" ]]; then
-    # The action runs as a child, with its stderr in a temp file, so a failure
-    # that comes quickly can be reported: with `exec` nobody looked at the exit
-    # code and a dead shell meant a key that silently did nothing. Past the watch
-    # window the action is left alone (a launcher, a menu, a screenshot), and the
-    # file is unlinked at exit; an open file stays writable after that.
-    errf="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/rigdo.XXXXXX")" || exec "$cmd" "${@:2}"
-    trap 'rm -f "$errf"' EXIT
+    # The action runs as a child so that a failure that comes quickly can be
+    # reported: with `exec` nobody looked at the exit code and a dead shell meant
+    # a key that silently did nothing. Past the watch window the action is left
+    # alone (a launcher, a menu, a screenshot).
+    #
+    # Its stderr goes through a pipe to a reader that keeps the last line only: a
+    # file would grow in memory (tmpfs) for as long as a shell lives. Without the
+    # reader the pipe would kill the action, so without gawk there is no watching.
+    command -v gawk >/dev/null || exec "$cmd" "${@:2}"
+    tmp="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/rigdo.XXXXXX")" || exec "$cmd" "${@:2}"
+    # Once the folder is gone the reader can't write anywhere; it goes on
+    # reading, so an action that stays can go on writing.
+    trap 'rm -rf "$tmp"' EXIT
+    exec {errfd}> >(exec setsid gawk -v last="$tmp/last" '
+        BEGIN { PROCINFO["NONFATAL"] = 1 }
+        /[^[:space:]]/ { print substr($0, 1, 200) > last; close(last) }
+    ' >/dev/null 2>&1)
+    reader=$!
     # <&0 keeps stdin: a background job would otherwise get /dev/null.
-    setsid "$cmd" "${@:2}" <&0 2>"$errf" &
+    setsid "$cmd" "${@:2}" <&0 2>&"$errfd" {errfd}>&- &
     pid=$!
+    # The action's copy is the only one now: the pipe ends when it is done with it.
+    exec {errfd}>&-
     watch="${RIGDO_WATCH:-2}"
     [[ "$watch" =~ ^[0-9]+([.][0-9]+)?$ ]] || watch=2
     steps="$(awk -v w="$watch" 'BEGIN { printf "%d", w / 0.05 + 0.5 }')"
@@ -79,7 +92,13 @@ if [[ -x "$cmd" ]]; then
     rc=0
     wait "$pid" || rc=$?
     (( rc == 0 )) && exit 0
-    line="$(grep -v '^[[:space:]]*$' "$errf" | tail -n 1 | cut -c1-200)"
+    # Let the reader get to the end. A grandchild that holds stderr keeps the
+    # pipe open, so not for long: the line so far is shown.
+    for (( i = 0; i < 20; i++ )); do
+        kill -0 "$reader" 2>/dev/null || break
+        sleep 0.01
+    done
+    line="$(cat "$tmp/last" 2>/dev/null)"
     if (( rc == 127 )); then
         msg="$action in $rig failed: a program it needs is missing${line:+: $line}"
     elif [[ -n "$line" ]]; then
