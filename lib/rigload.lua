@@ -60,13 +60,49 @@ local function load_local(hl, live)
     return mine, (not ok) and tostring(err) or nil
 end
 
+-- Stand-ins for the two ways from Lua to a program. What a handler reads from
+-- the one that "started" is empty, so that it goes on as after a silent command.
+local function no_execute() return true, "exit", 0 end
+local function no_popen()
+    return {
+        read = function(_, format)
+            if type(format) == "string" and format:find("a") then return "" end
+        end,
+        lines = function() return function() end end,
+        write = function(self) return self end,
+        close = function() return true end,
+    }
+end
+
+-- What the rig starts: the commands run while its config loaded and those of its
+-- hyprland.start handlers, which the stub only records. They are run here to see
+-- what they ask for, with os.execute and io.popen doing nothing: reading a rig
+-- must not start its desktop. A function the config kept in a local before this
+-- is out of reach. What the handlers bind is dropped, so the set read stays the
+-- one the config makes.
+local function autostart(live, calls)
+    local execute, popen = os.execute, io.popen
+    os.execute, io.popen = no_execute, no_popen
+    local binds = { table.unpack(live) }
+    pcall(function()
+        for _, on in ipairs(calls.on) do
+            if on.event == "hyprland.start" then pcall(on.handler) end
+        end
+    end)
+    os.execute, io.popen = execute, popen
+    for i = #live, 1, -1 do live[i] = nil end
+    for i, b in ipairs(binds) do live[i] = b end
+    -- A copy: the machine's own config is read next and may add to the list.
+    return { table.unpack(calls.exec) }
+end
+
 -- A rig is addressed by NAME, and everything else is asked from the registry —
 -- including WHERE its hypr directory is. Gluing the path together here would
 -- assume every rig keeps the config at <rig>/hypr, and half of them keep it under
 -- .config instead.
 function M.load(rig, config)
     local entry_rig = rigs.find(rig, config)
-    local hl, live = hl_stub.new()
+    local hl, live, _, calls = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
     _G.HOME = os.getenv("HOME")
@@ -142,6 +178,8 @@ function M.load(rig, config)
 
     local entry = entry_rig.hypr .. "/hyprland.lua"
     local ok, err = pcall(real.dofile, entry)
+    -- Still under the redirect: a handler reads the rig's files too.
+    local starts = autostart(live, calls)
 
     _G.dofile, _G.loadfile, _G.require = real.dofile, real.loadfile, real.require
     io.open, io.lines = real.open, real.lines
@@ -195,7 +233,7 @@ function M.load(rig, config)
     -- A load that dies halfway gives FEWER binds than there are, and silently looks
     -- like "the rig doesn't have this combo" — i.e. like a false difference. The
     -- caller has to see the error.
-    return binds, (not ok) and tostring(err) or nil, remaps, remap_error, local_error
+    return binds, (not ok) and tostring(err) or nil, remaps, remap_error, local_error, starts
 end
 
 return M

@@ -257,6 +257,39 @@ req rig 'font Rubik | get it'
     && ok "font: found at the top of a long list" || bad "font in a long list: $(chk rig)"
 printf 'Material Symbols Rounded\nNoto Sans,Noto Sans Regular\n' > "$TMP/fonts"
 
+# ── programs a rig starts and this machine doesn't have ────────────────────
+mkrig starts
+mkdir -p "$TMP/rigs/starts/hypr/scripts" "$TMP/rigs/starts/waybar"
+: > "$TMP/rigs/starts/hypr/scripts/there.sh"; : > "$TMP/rigs/starts/waybar/launch.sh"
+{
+    echo 'hl.on("hyprland.start", function()'
+    for c in 'havebin --daemon' 'VAR=x gone1' 'env A=1 B=$HOME gone2' 'exec gone3 --flag' \
+             'sleep 2 && gone4' 'sleep 1 && exec uwsm app -- gone5' 'gone1 again' 'gone6; havebin' \
+             '~/.config/hypr/scripts/there.sh' '~/.config/hypr/scripts/gone.sh' \
+             '~/.config/waybar/launch.sh -x' '~/.config/waybar/gone.sh' \
+             'cd /tmp && gone-after-cd' 'if true; then gone-in-if; fi' '[ -f x ] && gone-after-test' \
+             '"gone quoted"' '$HOME/bin/gone' '$(which gone)' '`which gone`' '(gone-sub)' \
+             'X="a b" gone-after-quoted' 'X=$(date +%s) gone-after-sub' 'env -u X gone-after-option'; do
+        printf '    hl.exec_cmd([==[%s]==])\n' "$c"
+    done
+    echo 'end)'
+} > "$TMP/rigs/starts/hypr/hyprland.lua"
+want="starts, but not installed: gone1, gone2, gone3, gone4, gone5, gone6, ~/.config/hypr/scripts/gone.sh, ~/.config/waybar/gone.sh"
+out="$(chk starts)"
+[[ "$(printf '%s\n' "$out" | grep '^starts, but')" == "$want" ]] && ok "check names them, once each" || bad "check: $out"
+[[ "$(code starts)" == 0 ]] && ok "and the exit code stays 0" || bad "exit $(code starts)"
+[[ "$(chk starts --json)" == "[]" ]] && ok "--json is as it was" || bad "json: $(chk starts --json)"
+out="$("$REPO/bin/rigger" doctor 2>&1)"
+[[ "$out" == *"   $want"$'\n'* ]] && ok "doctor says the same" || bad "doctor: $out"
+[[ "$("$REPO/bin/rigger" doctor --json 2>&1)" != *"not installed: gone"* ]] && ok "doctor --json is as it was" || bad "doctor json changed"
+# What the config prints while it loads is not a program it starts.
+printf 'print("noise")\nio.write("more noise")\nhl.exec_cmd("havebin")\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
+out="$(chk starts)"
+[[ "$out" != *"not installed"* ]] && ok "all there: no line, whatever the config prints" || bad "check: $out"
+printf 'this is not lua(\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
+out="$(chk starts)"; rc=$?
+[[ $rc == 0 && "$out" != *"not installed"* ]] && ok "a config that does not load: check still answers" || bad "exit $rc: $out"
+
 # ── nothing escaped the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REAL_HOME/.config/rigger/requires" && ! -e "$TMP/pwned" ]] \
     && ok "nothing was written outside the sandbox" || bad "the test wrote outside its sandbox"

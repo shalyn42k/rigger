@@ -201,6 +201,12 @@ rig with something missing: Enter switches anyway (only when nothing fatal is
 missing), Esc stays. `rigger switch <name> --force` skips the check, for example
 to get back to a rig whose check is wrong.
 
+For a rig that declares nothing, `rigger check <name>` and `rigger doctor` also
+read the commands it starts by itself and print `starts, but not installed: …`
+for the programs you don't have. It is a guess from the first word of each
+command, so it never stops a switch or changes an exit code. Reading the
+commands runs the rig's config, as adding it does.
+
 A locked screen is not switched, with `--force` or without: the lock screen is
 a program of the rig that is on, and stopping it would leave you locked out.
 Unlock, then switch.

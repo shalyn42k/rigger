@@ -178,6 +178,76 @@ health__run_check() {
     return 0
 }
 
+# The commands a rig starts, each ended by a NUL, after one more NUL: whatever
+# the config prints while it loads stays in front of that one. Reading a rig runs
+# it, so it gets no input and a limit.
+health__autostart() {
+    env RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" timeout 10 lua -e '
+        package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
+        local _, _, _, _, _, starts = require("rigload").load(os.getenv("RIGGER_RIG"))
+        io.write("\0")
+        for _, cmd in ipairs(starts) do io.write((cmd:gsub("%z", "")), "\0") end
+    ' < /dev/null 2>/dev/null
+}
+
+# The program a command begins with, into H_PROGRAM, past the usual things put in
+# front of one. Empty when the shell would have to work it out first (quotes, a
+# variable, a substitution): better to say nothing than to guess.
+health__program() {
+    local -a w=()
+    local i=0
+    H_PROGRAM=""
+    read -r -d '' -a w <<< "$1" || true
+    while true; do
+        case "${w[i]:-}" in
+            [A-Za-z_]*=*)
+                [[ "${w[i]%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || break
+                # A quoted or substituted value can go on for several words.
+                case "${w[i]}" in *[\'\"\`]*|*'$('*) return 0 ;; esac
+                i=$((i + 1)) ;;
+            env|exec) i=$((i + 1)) ;;
+            sleep) [[ "${w[i+2]:-}" == "&&" ]] || break; i=$((i + 3)) ;;
+            uwsm)  [[ "${w[i+1]:-}" == app && "${w[i+2]:-}" == -- ]] || break; i=$((i + 3)) ;;
+            *) break ;;
+        esac
+    done
+    local word="${w[i]:-}"
+    word="${word%%[;&|<>]*}"
+    case "$word" in
+        ""|-*|*[\'\"\`\$\(\)\\]*|*[*?]*|*[[:cntrl:]]*) return 0 ;;
+    esac
+    case "$(type -t -- "$word" || true)" in builtin|keyword) return 0 ;; esac
+    H_PROGRAM="$word"
+}
+
+# The programs a rig starts that this machine doesn't have, as "a, b, c", or
+# nothing. A path under ~/.config is looked for in the rig, which is where it
+# will be once the rig is on. Not part of health_scan: it must not make a switch
+# ask or the exit code change, since a command's first word is only a good guess.
+health_absent() {
+    local name="$1" hypr root cmd path out=""
+    local -A seen=()
+    hypr="$(rigs_hypr "$name")" && root="$(rigs_root "$name")" || return 0
+    while IFS= read -r -d '' cmd; do
+        health__program "$cmd"
+        [[ -n "$H_PROGRAM" && -z "${seen[$H_PROGRAM]:-}" ]] || continue
+        seen[$H_PROGRAM]=1
+        case "$H_PROGRAM" in
+            "~/.config/hypr/"*) path="$hypr/${H_PROGRAM#"~/.config/hypr/"}" ;;
+            "~/.config/"*)      path="$root/${H_PROGRAM#"~/.config/"}" ;;
+            "~/"*)              path="$(health__path "$H_PROGRAM")" ;;
+            *)                  path="" ;;
+        esac
+        if [[ -n "$path" ]]; then
+            [[ -e "$path" ]] && continue
+        else
+            type -P -- "$H_PROGRAM" >/dev/null 2>&1 && continue
+        fi
+        out+="${out:+, }$H_PROGRAM"
+    done < <(health__autostart "$name" | { IFS= read -r -d '' _ || true; cat; })
+    printf '%s' "$out"
+}
+
 # Everything missing for one rig, one line each:
 #   fatal<TAB>kind<TAB>value<TAB>how<TAB>effect<TAB>detail
 # Prints nothing when all is well. Always succeeds: a broken requires file or a

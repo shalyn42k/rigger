@@ -97,4 +97,38 @@ esac
 [[ "$(readlink "$XDG_CONFIG_HOME/hypr")" == "$TMP/rigs/alpha/hypr" ]] \
     && ok "~/.config/hypr is left as it was" || bad "~/.config/hypr moved"
 
+# ── what a rig starts ──────────────────────────────────────────────────────
+# The commands of the config itself and of its hyprland.start handlers. The
+# handlers are run to see them, and must start nothing while they are.
+mkdir -p "$TMP/rigs/starts/hypr"
+cat > "$TMP/rigs/starts/hypr/hyprland.lua" <<LUA
+hl.bind("SUPER + A", hl.dsp.exec_cmd("true"))
+hl.exec_cmd("top-level")
+hl.on("hyprland.start", function()
+    hl.exec_cmd("first")
+    os.execute("touch '$TMP/ran-execute'")
+    local pipe = io.popen("touch '$TMP/ran-popen'")
+    pipe:read("*a"); pipe:read("l"); for _ in pipe:lines() do end; pipe:close()
+    hl.bind("SUPER + Z", hl.dsp.exec_cmd("true"))
+    hl.unbind("SUPER + A")
+    hl.exec_cmd("second")
+    error("boom")
+end)
+hl.on("hyprland.start", function() hl.exec_cmd("third") end)
+hl.on("window.open", function() hl.exec_cmd("never") end)
+LUA
+got="$("$REPO/bin/rigbinds-dump" starts | python3 -c 'import json,sys
+d=json.load(sys.stdin); print(",".join(d["autostart"]), "|", ",".join(b["keys"] for b in d["binds"]), "|", d["partial"])' 2>&1)"
+[[ "$got" == "top-level,first,second,third | SUPER + A | None" ]] \
+    && ok "the dump lists what the rig starts, and its binds are the config's" || bad "dump: $got"
+[[ ! -e "$TMP/ran-execute" && ! -e "$TMP/ran-popen" ]] \
+    && ok "a start handler's os.execute and io.popen run nothing" || bad "a start handler ran something"
+# The stand-ins are only there for the handlers.
+after="$(env RIGGER_ROOT="$REPO" lua -e '
+    package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
+    local execute, popen = os.execute, io.popen
+    require("rigload").load("starts")
+    print(os.execute == execute and io.popen == popen)' 2>&1)"
+[[ "$after" == true ]] && ok "os.execute and io.popen are put back" || bad "not restored: $after"
+
 exit $failed

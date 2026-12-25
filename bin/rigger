@@ -15,7 +15,9 @@
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
 #   rigger check <rig> [--json] what a rig asks for (its requires and check) that is
-#                               missing; exit 0 nothing, 1 warnings, 2 something fatal
+#                               missing; exit 0 nothing, 1 warnings, 2 something fatal.
+#                               The text also names programs the rig starts and the
+#                               machine lacks (as does doctor's); no exit code for that
 #   rigger rigs <cmd>           the registry: add, rename, exclude, include, list,
 #                               logo, wallpaper, transition (choose a look for a
 #                               rig or, with --global, for all; - forgets it)
@@ -58,7 +60,7 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 1
 }
 
@@ -767,7 +769,7 @@ cmd_status() {
 #
 # Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
 doctor__gather() {
-    local name path hypr problems link stray need
+    local json="${1:-0}" name path hypr problems link stray need absent
 
     printf 'config\t%s\n' "$(rigs_config)"
 
@@ -820,6 +822,12 @@ doctor__gather() {
                 "$(health_text "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL")" \
                 "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL"
         done < <(health_scan "$name")
+        # For the terminal only: the settings window reads the JSON, and its
+        # Health icon is for what a rig declares.
+        if (( ! json )); then
+            absent="$(health_absent "$name")"
+            [[ -z "$absent" ]] || printf 'rigwarn\t%s\t%s\n' "$name" "starts, but not installed: $absent"
+        fi
     done < <(rigs_names)
 
     (( found )) || printf 'norigs\t%s\n' "$(rigs_config)"
@@ -1010,7 +1018,7 @@ cmd_doctor() {
     [[ "${1:-}" == "--json" ]] && json=1
 
     local facts rc=0
-    facts="$(doctor__gather)"
+    facts="$(doctor__gather "$json")"
 
     # One rule for the status, read off the facts rather than set while printing,
     # so `doctor` and `doctor --json` can never disagree about it.
@@ -1087,6 +1095,12 @@ cmd_check() {
             [[ -z "$N_EFFECT" ]] || printf '      %s\n' "$N_EFFECT"
             [[ -z "$N_HOW" ]] || printf '      fix: %s\n' "$N_HOW"
         done <<< "$needs"
+    fi
+
+    if (( ! json )); then
+        local absent
+        absent="$(health_absent "$name")"
+        [[ -z "$absent" ]] || printf 'starts, but not installed: %s\n' "$absent"
     fi
 
     (( fatal )) && return 2
