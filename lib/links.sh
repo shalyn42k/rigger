@@ -221,6 +221,9 @@ links_apply() {
             [[ -n "$link" ]] || continue
             [[ -n "${wanted[$link]:-}" ]] && continue
             [[ "$link" == "$cfg/hypr/hyprland.lua" ]] && continue
+            # Up to 0.5.0 a rig's own hypr-shared was linked and listed. The entry
+            # point is reached through that name: never taken away here.
+            [[ "$link" == "$cfg/hypr-shared" ]] && continue
             links__release "$link" || true
         done < "$(links_manifest)"
     fi

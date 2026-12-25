@@ -198,7 +198,18 @@ mkdir -p "$alpha/rigger" "$alpha/hypr-shared"
 [ "$(rigs_links alpha | tr '\n' ' ')" = "foot kitty " ] && ok "bash: neither goes to ~/.config" || bad "bash: $(rigs_links alpha | tr '\n' ' ')"
 got="$(LUA_PATH="$REPO/lib/?.lua;;" lua -e 'local r = require("rigs"); print(table.concat(r.links(r.find("alpha")), " "))')"
 [ "$got" = "foot kitty" ] && ok "lua: neither goes to ~/.config" || bad "lua: $got"
-rmdir "$alpha/rigger" "$alpha/hypr-shared"
+# 0.5.0 linked both and listed them. After the update rigger's own link must stay:
+# the entry point is reached through it. A settings folder kept aside comes back.
+reset
+links_apply alpha
+rm -rf "${cfg:?}/hypr-shared"; ln -s "$REPO/.config/hypr-shared" "$cfg/hypr-shared"
+mv "$cfg/rigger" "$cfg/rigger.pre-rig"; ln -s "$alpha/rigger" "$cfg/rigger"
+cp "$cfg/rigger.pre-rig/rigs.conf" "$alpha/rigger/"
+printf '%s\n' "$cfg/hypr-shared" "$cfg/rigger" >> "$(links_manifest)"
+links_apply alpha
+[ "$(readlink "$cfg/hypr-shared")" = "$REPO/.config/hypr-shared" ] && ok "listed by 0.5.0: rigger's hypr-shared stays" || bad "hypr-shared: $(readlink "$cfg/hypr-shared" || echo gone)"
+[ ! -L "$cfg/rigger" ] && [ -f "$cfg/rigger/rigs.conf" ] && ok "and the settings folder is the user's again" || bad "rigger: $(ls -ld "$cfg/rigger")"
+rm -r "$alpha/rigger"; rmdir "$alpha/hypr-shared"
 
 # ── the real home was never touched ────────────────────────────────────────
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"

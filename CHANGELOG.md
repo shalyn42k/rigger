@@ -67,7 +67,7 @@ The `curl` command in the README always takes the new script.
 - `kbm list` failed or printed nothing.
 - With a space in the path to your home, rigger's own keys didn't work and
   login started nothing.
-- A link of your own in `~/.config` (from stow, say) was replaced by the rig's and
+- A link that was in `~/.config` before rigger (from stow, say) was replaced by the rig's and
   didn't come back on uninstall. It is now kept and given back, like a folder.
 - A rig that holds a folder named `rigger` took the place of rigger's settings.
 - `rigger doctor` kept showing an error that had been fixed.
