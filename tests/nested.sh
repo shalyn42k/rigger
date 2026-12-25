@@ -23,7 +23,7 @@
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
+SCENARIOS=(plain slow-wall low-wall widgets slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -101,7 +101,7 @@ make_rig() {
     mv "$dir/.config/quickshell/testshell" "$dir/.config/quickshell/$name"
     # Every knob is written, the ones that are off too: the compositor keeps a
     # variable it was once given, and the other copy must not inherit it.
-    local -A set=([T_WALL_MS]=0 [T_BAR_MS]=0 [T_CONTENT_MS]=0 [T_DIE_MS]=0 [T_NO_WALL]=0 [T_NO_BAR]=0
+    local -A set=([T_WALL_MS]=0 [T_BAR_MS]=0 [T_CONTENT_MS]=0 [T_DIE_MS]=0 [T_NO_WALL]=0 [T_NO_BAR]=0 [T_LOW_WALL]=0 [T_WIDGETS]=0
                   [T_COLOR]="$color" [T_NS]="$name" [T_LOG]="/tmp/shown-$name")
     for knob in "$@"; do set["${knob%%=*}"]="${knob#*=}"; done
     lines=""
@@ -393,6 +393,9 @@ inside() {
     case "$scenario" in
         plain)        ;;
         slow-wall)    knobs=(T_WALL_MS=2500) ;;
+        low-wall)     knobs=(T_LOW_WALL=1) ;;
+        # The clear window must not pass for the wallpaper that follows it.
+        widgets)      knobs=(T_WIDGETS=1 T_WALL_MS=2000) ;;
         slow-bar)     knobs=(T_BAR_MS=2500) ;;
         slow-content) knobs=(T_CONTENT_MS=2500) ;;
         no-bar)       knobs=(T_NO_BAR=1); kinds=(wall) ;;
@@ -476,7 +479,10 @@ LUA
             [[ "$reason" == problem ]] || FAILS+=("there: faded by ${reason:-nothing}, not by the problem")
             [[ -n "$gone" && -n "$ACTIVE_AT" ]] && (( gone >= ACTIVE_AT + 4000 && gone < ACTIVE_AT + 6000 )) \
                 || FAILS+=("there: the overlay went at ${gone:-never}, the switch ended at ${ACTIVE_AT:-never}") ;;
-        plain|slow-wall|slow-bar|slow-content) [[ "$reason" == wallpaper ]] || FAILS+=("there: faded by $reason") ;;
+        low-wall)
+            [[ "$reason" == wallpaper && -n "$gone" ]] && (( gone < 5500 )) \
+                || FAILS+=("there: faded by ${reason:-nothing}, gone at ${gone:-never}") ;;
+        plain|slow-wall|widgets|slow-bar|slow-content) [[ "$reason" == wallpaper ]] || FAILS+=("there: faded by $reason") ;;
         slow-all) [[ "$reason" == ceiling ]] || FAILS+=("there: faded by $reason") ;;
     esac
     if [[ "$scenario" != broken-lua ]]; then
@@ -506,6 +512,9 @@ LUA
     done
     local early="-"
     [[ -n "$latest" && -n "$gone" ]] && early=$(( latest - gone ))
+
+    [[ "$scenario" != widgets || ( "$early" != - && "$early" -lt 0 ) ]] \
+        || FAILS+=("there: the overlay went before the wallpaper came")
 
     # ── and back ──
     [[ "$scenario" == broken-lua ]] || : > /tmp/shown-a
@@ -577,7 +586,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall low-wall widgets slow-bar slow-content no-bar plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done

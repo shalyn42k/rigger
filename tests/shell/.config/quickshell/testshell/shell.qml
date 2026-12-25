@@ -6,6 +6,8 @@
 //   T_CONTENT_MS  the bar's window is there at once, empty; what is in it comes later
 //   T_DIE_MS      the shell exits after this long
 //   T_NO_WALL=1   no wallpaper
+//   T_LOW_WALL=1  the wallpaper is on the Bottom layer, as end-4 has it
+//   T_WIDGETS=1   a clear window on the Bottom layer over the whole monitor, at once
 //   T_NO_BAR=1    no bar
 //   T_COLOR       the colour of this copy
 //   T_NS          the layer namespace of this copy
@@ -68,13 +70,28 @@ ShellRoot {
             id: wall
             required property var modelData
             screen: wall.modelData
-            WlrLayershell.layer: WlrLayer.Background
+            WlrLayershell.layer: root.knob("T_LOW_WALL") ? WlrLayer.Bottom : WlrLayer.Background
             WlrLayershell.namespace: root.ns + "-wall"
             exclusionMode: ExclusionMode.Ignore
             anchors { top: true; bottom: true; left: true; right: true }
             color: root.tint
 
             Shown { kind: "wall"; monitor: wall.modelData.name }
+        }
+    }
+
+    Variants {
+        model: root.knob("T_WIDGETS") ? Quickshell.screens : []
+
+        PanelWindow {
+            id: widgets
+            required property var modelData
+            screen: widgets.modelData
+            WlrLayershell.layer: WlrLayer.Bottom
+            WlrLayershell.namespace: root.ns + "-widgets"
+            exclusionMode: ExclusionMode.Ignore
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: "transparent"
         }
     }
 

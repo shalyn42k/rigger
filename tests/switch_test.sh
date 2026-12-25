@@ -536,6 +536,7 @@ signalled && ok "a rig that starts something of its own is switched to" || bad "
 rm -f "$TMP/reload"; : > "$TMP/no-scopes"; wrun one; rm -f "$TMP/no-scopes"
 printf '%s\n' "$OUT" | grep -qx kept && [ "$(session)" = "" ] && ok "going back: its programs never left, and the switcher is told" || bad "calls: $(session); $OUT"
 : > "$TMP/calls.log"; wrun empty
+printf '%s\n' "$OUT" | grep -qx kept && ok "a rig that starts nothing: the switcher is told not to wait" || bad "$OUT"
 signalled && [ "$(session)" = "one stop," ] && ok "mended and chosen again: the switch is finished" || bad "calls: $(session); $(cat "$TMP/calls.log")"
 wrun one; : > "$TMP/calls.log"; printf 'echo "broken here" > "%s/last-error"\n' "$S" > "$TMP/reload"
 wrun two

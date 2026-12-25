@@ -300,6 +300,8 @@ apply_daemons() {
     else
         session_mark "$path" ""
         sw_span session.start skip "$t0"
+        # It starts nothing: no shell will appear here either.
+        [[ -s "$(rigger_state_dir)/autostart" ]] || echo "kept"
     fi
     return 0
 }

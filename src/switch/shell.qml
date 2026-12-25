@@ -88,7 +88,7 @@ ShellRoot {
         rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
-    property bool kept: false             // the `kept` line: the rig's shell never left, no new one will draw
+    property bool kept: false             // the `kept` line: no new shell will draw (it never left, or the rig has none)
     property string problem: ""           // the `problem:` line: an error at config load
     property bool switchDone: false
     property bool dismissed: false
@@ -346,6 +346,7 @@ ShellRoot {
         root.layersStable = 0;
         root.layersSeen = "";
         root.wallSeen = ({});
+        root.lowSeen = ({});
         root.wallReady = false;
         layersPoll.start();
         settleCeiling.start();
@@ -402,6 +403,7 @@ ShellRoot {
     property var baseBg: ({})        // output -> [address:pid] before the switch
     property bool baseOk: false
     property var wallSeen: ({})      // output -> ms (since switch start) a new surface was first seen
+    property var lowSeen: ({})       // output -> ms any new surface was first seen, Bottom ones too
     property bool wallReady: false
 
     // "<output> <addr>:<pid> ..." per line -> { output: ["addr:pid", ...] }. Data from
@@ -452,8 +454,13 @@ ShellRoot {
                     if (o in root.wallSeen)
                         continue;
                     const before = root.baseBg[o];
-                    if ((now[o] || []).some(a => before.indexOf(a) === -1)) {
-                        const ms = Date.now() - root.switchT0;
+                    const fresh = (now[o] || []).filter(a => before.indexOf(a) === -1);
+                    const ms = Date.now() - root.switchT0;
+                    // One on the Bottom layer may be a clear window for widgets
+                    // that came before the wallpaper: it counts after a second.
+                    if (fresh.length > 0 && !(o in root.lowSeen))
+                        root.lowSeen[o] = ms;
+                    if (fresh.some(a => !a.endsWith(":bottom")) || (fresh.length > 0 && ms - root.lowSeen[o] >= 1000)) {
                         const next = Object.assign({}, root.wallSeen);
                         next[o] = ms;
                         root.wallSeen = next;

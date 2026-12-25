@@ -170,10 +170,14 @@ something was not its shell.
 `hyprctl configerrors` names `hyprland.lua`: Hyprland may have read `entry.lua`
 while git was replacing it, and then it stops watching the file.
 
-The switcher shows the new rig's wallpaper full-screen once `active:` arrives and
-fades out only when the new shell has drawn its own Background surface (told by
-address and process: Hyprland reuses addresses) on every monitor (and the layer set has settled), or after 8 s, so the last frame is the
-same wallpaper with nothing popping in; between stage reports the sweep keeps
+The switcher shows the new rig's wallpaper full-screen once `active:` arrives, so
+the last frame is the same wallpaper with nothing popping in. It fades out when the
+layer set has settled and the new shell has drawn its own wallpaper on every
+monitor, or after 8 s. A wallpaper is a new surface (told by address and process:
+Hyprland reuses addresses) on the Background layer, or one on Bottom that fills the
+monitor and has been there for a second: end-4 draws its wallpaper there, others a
+clear window for widgets. After `kept` no new wallpaper is waited for: the shell
+never left, or the rig starts nothing. Between stage reports the sweep keeps
 creeping toward the next step and never gets ahead of the switch.
 
 At login the same happens from the other end: `entry.lua` loads the rig, then

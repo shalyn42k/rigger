@@ -18,22 +18,32 @@ command -v hyprctl >/dev/null || exit 0
 # layer order, and we are comparing SETS between samples — an unsorted line
 # would read as "changed" every time a layer moved between levels.
 #
-# `riglayers --background` answers a different question: which surfaces sit on
-# the Background level (level 0, where both shells draw the wallpaper)? One line
+# `riglayers --background` answers a different question: which surfaces may be a
+# wallpaper? Those on the Background level (0), and those on Bottom (1) that fill
+# their output, marked ":bottom": end-4 draws its wallpaper there, others a clear
+# window for widgets, so the overlay trusts them less. One line
 # per output, "<output> <addr>:<pid> <addr>:<pid> ...", an output with none is just
 # "<output>". The overlay compares them with a sample taken before the
 # switch: a new one is the new rig's wallpaper. The address alone doesn't tell:
 # Hyprland often gives the new surface the one the old has just freed. The data is only compared and
 # printed, never run.
 if [ "${1:-}" = "--background" ]; then
-    hyprctl layers 2>/dev/null | awk '
+    { hyprctl monitors 2>/dev/null; echo "== layers"; hyprctl layers 2>/dev/null; } | awk '
+        # An output in layout units: its mode, turned and scaled.
+        /^== layers$/        { layers = 1; next }
+        !layers && /^Monitor / { mon = $2; next }
+        !layers && /^[ \t]*[0-9]+x[0-9]+@/ { split($1, m, /[x@]/); w[mon] = m[1]; h[mon] = m[2]; next }
+        !layers && /^[ \t]*scale:/ && $2 > 0 { w[mon] /= $2; h[mon] /= $2; next }
+        !layers && /^[ \t]*transform:/ && $2 % 2 { t = w[mon]; w[mon] = h[mon]; h[mon] = t; next }
+        !layers              { next }
+        function fills(o)    { return w[o] > 0 && $6 >= w[o] - 2 && $7 + 0 >= h[o] - 2 }
         /^Monitor /          { out = $2; sub(/:$/, "", out); print out; lvl = ""; next }
         /^[ \t]*Layer level / { lvl = $3; next }
         /namespace: /        { ns = $0; sub(/.*namespace: /, "", ns); sub(/,.*/, "", ns)
-                               if (out != "" && lvl == "0" && ns != "rigswitch") {
+                               if (out != "" && ns != "rigswitch" && (lvl == "0" || (lvl == "1" && fills(out)))) {
                                    addr = $2; sub(/:$/, "", addr)
                                    pid = $0; if (!sub(/.*, pid: */, "", pid)) pid = ""
-                                   print out, addr ":" pid } }
+                                   print out, addr ":" pid (lvl == "1" ? ":bottom" : "") } }
     ' | sort -u | awk '
         { if ($1 != cur) { if (cur != "") printf "\n"; printf "%s", $1; cur = $1 }
           if (NF > 1) printf " %s", $2 }
