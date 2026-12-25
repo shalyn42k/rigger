@@ -7,8 +7,9 @@
 #                               switch to a rig; --force skips the check of what
 #                               the rig asks for (see rigger check)
 #   rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
-#                               opens already pointed at it (the settings window's
-#                               Switch button), and an open switcher is left open
+#                               switches to it at once, asking first only if the rig
+#                               lacks something (the settings window's Switch
+#                               button); an open switcher is left open
 #   rigger settings             the settings window (SUPER+SHIFT+B)
 #   rigger status               the active rig and where the links point
 #   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
