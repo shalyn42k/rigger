@@ -88,7 +88,7 @@ ShellRoot {
         rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
-    property bool kept: false             // the `kept` line: no new shell will draw (it never left, or the rig has none)
+    property bool kept: false             // no new shell will draw: the rig has none, or its own never left
     property string problem: ""           // the `problem:` line: an error at config load
     property bool switchDone: false
     property bool dismissed: false
@@ -306,7 +306,10 @@ ShellRoot {
                 root.anyFailed = true;
             return;
         }
-        if (trimmed === "kept")
+        // `bare`: the rig starts nothing. `kept`: its programs never left; its shell
+        // may still have died, and then there was no wallpaper before the switch.
+        if (trimmed === "bare" || (trimmed === "kept" && root.baseOk
+                && Object.values(root.baseBg).every(l => l.length > 0)))
             root.kept = true;
         const p = /^problem: (.*)$/.exec(trimmed);
         if (p) {

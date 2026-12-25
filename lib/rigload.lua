@@ -128,8 +128,9 @@ end
 -- .config instead.
 --
 -- `want_starts`: also return what the rig starts. Its handlers are run for that,
--- so only `rigger check` and `doctor` ask, under a time limit: a handler that
--- waits for a program or exits would take the keybinds window with it.
+-- so only `rigger check`, `doctor` and a switch to a rig that failed to load ask,
+-- under a time limit: a handler that waits for a program or exits would take the
+-- keybinds window with it.
 function M.load(rig, config, want_starts)
     local entry_rig = rigs.find(rig, config)
     local hl, live, _, calls = hl_stub.new()

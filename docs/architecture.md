@@ -176,8 +176,9 @@ layer set has settled and the new shell has drawn its own wallpaper on every
 monitor, or after 8 s. A wallpaper is a new surface (told by address and process:
 Hyprland reuses addresses) on the Background layer, or one on Bottom that fills the
 monitor and has been there for a second: end-4 draws its wallpaper there, others a
-clear window for widgets. After `kept` no new wallpaper is waited for: the shell
-never left, or the rig starts nothing. Between stage reports the sweep keeps
+clear window for widgets. No new wallpaper is waited for after `bare` (the rig starts
+nothing) or `kept` (its programs never left), the second only if there was a
+wallpaper before the switch: a shell that died meanwhile is started again. Between stage reports the sweep keeps
 creeping toward the next step and never gets ahead of the switch.
 
 At login the same happens from the other end: `entry.lua` loads the rig, then
@@ -280,8 +281,9 @@ JSON is read with an argument list, at most 256 KiB of it.
 `rigger scan` also runs a rig's `theme/wallpaper` if it has one, with no stdin
 and 2 s to answer; after that the wallpaper is looked for in the rig's files.
 
-`rigger check` and `doctor` (text only), and nothing else, also read what the rig
-starts. The stub only records `hyprland.start` handlers, so `rigload` runs them,
+`rigger check` and `doctor` (text only) also read what the rig starts. So does a
+switch or `rigger daemons`, for 2 s, when the rig failed to load and hypr-local
+starts something (`starts_nothing`); nothing else does. The stub only records `hyprland.start` handlers, so `rigload` runs them,
 with everything that starts a program or writes, removes or renames a file doing
 nothing (`put_gate`, in place before the config loads), and drops what they bind.
 10 s and 2 GiB of address space; past that the text says it could not be read. The

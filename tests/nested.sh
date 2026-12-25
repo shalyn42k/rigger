@@ -23,7 +23,7 @@
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
+SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua kept-dead slow-all pointer locked)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -401,7 +401,7 @@ inside() {
         no-bar)       knobs=(T_NO_BAR=1); kinds=(wall) ;;
         no-wall)      knobs=(T_NO_WALL=1); kinds=(bar content) ;;
         dies)         knobs=(T_DIE_MS=300) ;;
-        broken-lua)   broken=1; kinds=() ;;
+        broken-lua|kept-dead) broken=1; kinds=() ;;
         slow-all)     knobs=(T_WALL_MS=12000 T_BAR_MS=12000) ;;
         bare)         kinds=() ;;
         pointer|locked) ;;
@@ -475,7 +475,7 @@ LUA
     # A rig that loaded with an error says so and goes after 4 s; the others wait
     # for their wallpaper as before.
     case "$scenario" in
-        broken-lua)
+        broken-lua|kept-dead)
             grep -q '^problem: .*hyprland.lua' /out/there-switch.log || FAILS+=("there: no problem line")
             [[ "$(hyprctl layers)" == *a-bar* ]] || FAILS+=("there: the old shell was stopped")
             [[ "$reason" == problem ]] || FAILS+=("there: faded by ${reason:-nothing}, not by the problem")
@@ -490,7 +490,7 @@ LUA
         plain|slow-wall|widgets|slow-bar|slow-content) [[ "$reason" == wallpaper ]] || FAILS+=("there: faded by $reason") ;;
         slow-all) [[ "$reason" == ceiling ]] || FAILS+=("there: faded by $reason") ;;
     esac
-    if [[ "$scenario" != broken-lua ]]; then
+    if (( ! broken )); then
         ! grep -q '^problem: ' /out/there-switch.log || FAILS+=("there: a problem line for a good rig")
     fi
     local active keys own overlay
@@ -523,11 +523,18 @@ LUA
 
     # ── and back ──
     [[ "$scenario" == broken-lua ]] || : > /tmp/shown-a
+    if [[ "$scenario" == kept-dead ]]; then
+        # a's shell, left running behind the broken b, dies: going back starts it.
+        pkill -f 'qs -c a$'
+        shell_gone() { [[ "$(hyprctl layers)" != *a-wall* ]]; }
+        wait_for 5 shell_gone || FAILS+=("back: the old shell did not die")
+    fi
     run_switch a back
     must_after a back
     ! grep -q '^problem: ' /out/back-switch.log || FAILS+=("back: a problem line for a good rig")
     wait_for 10 all_shown a wall bar content || FAILS+=("back: the old shell did not come back")
     # b started nothing, so a's shell never left: nothing new to wait for.
+    [[ "$scenario" != kept-dead || "$REASON" == wallpaper ]] || FAILS+=("back: faded by $REASON, not by the new wallpaper")
     if [[ "$scenario" == broken-lua ]]; then
         [[ "$(hyprctl layers)" == *a-bar* ]] || FAILS+=("back: the old shell is not there")
         [[ "$REASON" == stable && -n "$GONE" ]] && (( GONE < 4000 )) \
@@ -591,7 +598,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua kept-dead pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done

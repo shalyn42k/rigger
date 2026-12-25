@@ -29,14 +29,15 @@ command -v hyprctl >/dev/null || exit 0
 # printed, never run.
 if [ "${1:-}" = "--background" ]; then
     { hyprctl monitors 2>/dev/null; echo "== layers"; hyprctl layers 2>/dev/null; } | awk '
-        # An output in layout units: its mode, turned and scaled.
+        # An output in layout units: its mode, turned and scaled. The scale is
+        # printed with two digits, hence the 1% in fills().
         /^== layers$/        { layers = 1; next }
         !layers && /^Monitor / { mon = $2; next }
         !layers && /^[ \t]*[0-9]+x[0-9]+@/ { split($1, m, /[x@]/); w[mon] = m[1]; h[mon] = m[2]; next }
         !layers && /^[ \t]*scale:/ && $2 > 0 { w[mon] /= $2; h[mon] /= $2; next }
         !layers && /^[ \t]*transform:/ && $2 % 2 { t = w[mon]; w[mon] = h[mon]; h[mon] = t; next }
         !layers              { next }
-        function fills(o)    { return w[o] > 0 && $6 >= w[o] - 2 && $7 + 0 >= h[o] - 2 }
+        function fills(o)    { return w[o] > 0 && $6 >= w[o] * 0.99 && $7 + 0 >= h[o] * 0.99 }
         /^Monitor /          { out = $2; sub(/:$/, "", out); print out; lvl = ""; next }
         /^[ \t]*Layer level / { lvl = $3; next }
         /namespace: /        { ns = $0; sub(/.*namespace: /, "", ns); sub(/,.*/, "", ns)

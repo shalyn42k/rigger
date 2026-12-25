@@ -21,7 +21,7 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/hyprctl" <<'FAKE'
 #!/usr/bin/env bash
 if [ "$1" = monitors ]; then
-    printf 'Monitor eDP-1 (ID 0):\n\t2880x1620@144.06300 at 0x360\n\tscale: 1.50\n\ttransform: 0\n\tavailableModes: 640x480@60Hz\n'
+    printf 'Monitor eDP-1 (ID 0):\n\t2560x1440@144.06300 at 0x360\n\tscale: 1.33\n\ttransform: 0\n\tavailableModes: 640x480@60Hz\n'
     printf 'Monitor HDMI-A-1 (ID 1):\n\t1440x2560@144.00101 at 1920x0\n\tscale: 1.00\n\ttransform: 1\n'
     exit 0
 fi

@@ -27,7 +27,7 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   another terminal as a way out. Now the switch says to unlock first, with
   `--force` too, and does the same when Hyprland doesn't answer.
 - **The switcher no longer covers a finished desktop for 8 seconds** when the
-  rig draws its wallpaper one layer higher (end-4 does), or starts no shell.
+  rig draws its wallpaper one layer higher (end-4 does), or starts nothing at all.
 - **A rig that fails to load and starts nothing no longer leaves an empty
   screen.** The programs of the rig before stay until you go back or mend it.
 - **Notifications go with their rig.** A notification daemon that D-Bus or
