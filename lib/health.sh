@@ -226,7 +226,7 @@ health__program() {
 # will be once the rig is on. Not part of health_scan: it must not make a switch
 # ask or the exit code change, since a command's first word is only a good guess.
 health_absent() {
-    local name="$1" hypr root cmd path list out=""
+    local name="$1" hypr root cmd path rest list out=""
     local -A seen=()
     hypr="$(rigs_hypr "$name")" && root="$(rigs_root "$name")" || return 0
     list="$(mktemp)"
@@ -237,7 +237,11 @@ health_absent() {
         seen[$H_PROGRAM]=1
         case "$H_PROGRAM" in
             "~/.config/hypr/"*) path="$hypr/${H_PROGRAM#"~/.config/hypr/"}" ;;
-            "~/.config/"*)      path="$root/${H_PROGRAM#"~/.config/"}" ;;
+            "~/.config/"*)
+                rest="${H_PROGRAM#"~/.config/"}"
+                # A folder the rig doesn't bring stays the user's own.
+                if [[ -e "$root/${rest%%/*}" ]]; then path="$root/$rest"
+                else path="${XDG_CONFIG_HOME:-$HOME/.config}/$rest"; fi ;;
             "~/"*)              path="$(health__path "$H_PROGRAM")" ;;
             *)                  path="" ;;
         esac

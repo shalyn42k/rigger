@@ -267,6 +267,7 @@ mkdir -p "$TMP/rigs/starts/hypr/scripts" "$TMP/rigs/starts/waybar"
              'sleep 2 && gone4' 'sleep 1 && exec uwsm app -- gone5' 'gone1 again' 'gone6; havebin' \
              '~/.config/hypr/scripts/there.sh' '~/.config/hypr/scripts/gone.sh' \
              '~/.config/waybar/launch.sh -x' '~/.config/waybar/gone.sh' \
+             '~/.config/theirs/run.sh' '~/.config/theirs/gone.sh' \
              'cd /tmp && gone-after-cd' 'if true; then gone-in-if; fi' '[ -f x ] && gone-after-test' \
              '"gone quoted"' '$HOME/bin/gone' '$(which gone)' '`which gone`' '(gone-sub)' \
              'X="a b" gone-after-quoted' 'X=$(date +%s) gone-after-sub' 'env -u X gone-after-option'; do
@@ -274,7 +275,8 @@ mkdir -p "$TMP/rigs/starts/hypr/scripts" "$TMP/rigs/starts/waybar"
     done
     echo 'end)'
 } > "$TMP/rigs/starts/hypr/hyprland.lua"
-want="starts, but not installed: gone1, gone2, gone3, gone4, gone5, gone6, ~/.config/hypr/scripts/gone.sh, ~/.config/waybar/gone.sh"
+mkdir -p "$XDG_CONFIG_HOME/theirs"; : > "$XDG_CONFIG_HOME/theirs/run.sh"
+want="starts, but not installed: gone1, gone2, gone3, gone4, gone5, gone6, ~/.config/hypr/scripts/gone.sh, ~/.config/waybar/gone.sh, ~/.config/theirs/gone.sh"
 out="$(chk starts)"
 [[ "$(printf '%s\n' "$out" | grep '^starts, but')" == "$want" ]] && ok "check names them, once each" || bad "check: $out"
 [[ "$(code starts)" == 0 ]] && ok "and the exit code stays 0" || bad "exit $(code starts)"
