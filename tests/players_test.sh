@@ -181,6 +181,10 @@ t0=$(now_ms); got="$(players_playing)"; took=$(( $(now_ms) - t0 ))
 [[ "$got" == "$P.zen" ]] && (( took <= 1500 )) \
     && ok "two hung players cost ${took} ms, not one after the other" || bad "took ${took} ms, got '$got'"
 
+# Is it still running? A container's first process may never collect an orphan:
+# it has ended, and `kill -0` still finds it as a zombie.
+running() { local state; state="$(ps -o stat= -p "$1" 2>/dev/null)" && [[ -n "$state" && "$state" != Z* ]]; }
+
 # The watcher on its own: its cap, its descriptors, a player that is closed.
 reset
 player "$P.zen" Playing
@@ -190,7 +194,7 @@ took=$(( $(now_ms) - t0 ))
 (( took < 1000 )) && ok "starting it holds nothing up" || bad "took ${took} ms"
 fds="$(readlink "/proc/$pid/fd/0" "/proc/$pid/fd/1" "/proc/$pid/fd/2" 2>/dev/null | tr '\n' ' ')"
 [[ "$fds" == "/dev/null /dev/null /dev/null " ]] && ok "stdin, stdout and stderr are /dev/null" || bad "fds: '$fds'"
-while kill -0 "$pid" 2>/dev/null && (( $(now_ms) - t0 < 8000 )); do sleep 0.1; done
+while running "$pid" && (( $(now_ms) - t0 < 8000 )); do sleep 0.1; done
 took=$(( $(now_ms) - t0 ))
 (( took >= 4500 && took < 6500 )) && ok "gone after its cap (${took} ms)" || bad "gone after ${took} ms"
 
@@ -199,7 +203,7 @@ player "$P.zen" Playing
 t0=$(now_ms)
 pid="$(players_watch "$P.zen"; echo "$PLAYERS_WATCH_PID")"
 sleep 0.3; rm -f "${BUS:?}/$P.zen"
-while kill -0 "$pid" 2>/dev/null && (( $(now_ms) - t0 < 8000 )); do sleep 0.1; done
+while running "$pid" && (( $(now_ms) - t0 < 8000 )); do sleep 0.1; done
 [[ -n "$pid" ]] && (( $(now_ms) - t0 < 2000 )) && ok "a closed player is dropped" || bad "the watcher stayed for a closed player"
 
 exit $fail

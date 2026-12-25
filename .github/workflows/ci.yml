@@ -11,7 +11,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install what the tests need
-        run: pacman -Syu --noconfirm --needed lua python git shellcheck file
+        run: pacman -Syu --noconfirm --needed lua python python-gobject diffutils git shellcheck file
 
       - uses: actions/checkout@v4
 
