@@ -5,13 +5,25 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+## 0.7.0
+
+Works with rigs made by other people: end-4's dots-hyprland, ML4W and Tsugumori
+were tried in a virtual machine. To update, run the install command from the
+README again.
+
+Known: a rig whose config is made by its own installer (HyDE) has to be installed
+that way first; end-4's wallpaper is on screen a couple of seconds before its bar;
+a rig that fails while loading, after it asked for some program, may leave an empty
+desktop, with rigger's keys working.
+
 ### Changed
 
 - **The switcher takes its colours from the rig.** Any rig now gets colours of
   its own, taken from its wallpaper, where before only two were known and the
   rest were given a teal with a made-up hue. A `palette` file can name the
   colour file your shell writes, and the layout (`style`). Without that file, a
-  rig that used its shell's colours until now takes them from its wallpaper.
+  rig that used its shell's colours until now takes them from its wallpaper. The
+  names stay readable whatever the colours are.
 - **The keyboard map shows a key's details beside the keys.** A click opened a
   second window over the keyboard, which hid the keys and could cut off
   "Remove". Now the panel says what each rig does with the combo, and Move,
@@ -27,10 +39,7 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   another terminal as a way out. Now the switch says to unlock first, with
   `--force` too, and does the same when Hyprland doesn't answer.
 - **The switcher opens in the rig's colours at once.** It used to open in
-  rigger's own and change a moment later. Colours taken from a wallpaper are
-  remembered until the picture changes.
-- **The names in the switcher stay readable whatever palette a rig gives.** A
-  colour too close to what is under it is made lighter or darker.
+  rigger's own and change a moment later.
 - **The switcher no longer covers a finished desktop for 8 seconds** when the
   rig draws its wallpaper one layer higher (end-4 does), or starts nothing at all.
 - **A rig that fails to load and starts nothing no longer leaves an empty

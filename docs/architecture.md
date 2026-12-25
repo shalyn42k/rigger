@@ -5,7 +5,7 @@ user is in `README.md`; the working rules are in `CLAUDE.md`. Every claim here
 was checked against the code; where a design note in `docs/design/` disagrees,
 the code is right and the note is old.
 
-Checked against the code at 0.6.1.
+Checked against the code at 0.7.0.
 
 ## Three layers
 
@@ -332,7 +332,8 @@ the only check is a real session and `docs/manual-testing.md`.
 
 `tests/nested.sh` runs real Hyprland, quickshell and the switcher in a sandbox
 of its own and switches to the shell in `tests/shell`, which misbehaves on
-request; it also checks what a resting and a moved pointer choose. CI doesn't
+request; it also checks what a resting and a moved pointer choose, that a locked screen is
+not switched, and, frame by frame, that the picker keeps its colours. CI doesn't
 run it, having no compositor, and it is not part of "Check": run it by hand
 after a change to the switcher or to a switch.
 

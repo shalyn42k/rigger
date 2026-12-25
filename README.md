@@ -1,6 +1,6 @@
 # Rigger
 
-<!-- Checked against the code at 0.6.1. -->
+<!-- Checked against the code at 0.7.0. -->
 
 Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one
 keypress, without logging out. See and change every rig's keybinds in one window.
@@ -68,7 +68,36 @@ changed `~/.config/hypr` itself since, it makes a new copy and keeps the old one
 if it is a link, there is nothing to copy, and the rig stays the same while the
 link points to the same folder.
 
-A `#` after a space starts a comment.
+### Somebody else's rig
+
+Clone it, add its folder, look at what it lacks, switch:
+
+```
+git clone --recurse-submodules <its repository> ~/rigs/theirs
+rigger rigs add ~/rigs/theirs
+rigger check theirs                 # what it needs or starts and you don't have
+rigger switch theirs
+```
+
+What a rig must have: a `hyprland.lua` in its folder, at most three folders
+deep, and its programs, fonts and libraries on your system. Install those the
+way its own README says; `rigger check` helps to find what is missing, but can't
+know everything.
+
+What rigger doesn't do: it doesn't install a rig's packages, run its installer or
+change its files. A rig whose config only exists after its own installer has run
+(HyDE is one) has to be installed that way first. Rigger switches the desktop of
+your session, not the login screen, system services or your shell's settings.
+
+end-4's dots-hyprland, ML4W and Tsugumori were tried this way in a virtual
+machine. Tsugumori locks the screen when it starts: unlock it before you switch
+away.
+
+If a rig comes up empty, its config probably failed while loading. `SUPER +
+SHIFT + D` still opens the switcher, so you can go back, and `rigger doctor` says
+what the error was.
+
+A `#` after a space in `rigs.conf` starts a comment.
 
 To uninstall, run `rigger uninstall`. It puts your own `~/.config/hypr` back
 as it was before rigger first, in one step, so a running session loads it at
@@ -97,7 +126,9 @@ stay as that rig set them.
 
 ![The switcher](assets/screenshots/switcher.png)
 
-**Switching** takes a few seconds. A still image of the old desktop gives way to
+**Switching** takes a few seconds, most of it the new shell starting: in a virtual
+machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A
+heavy shell may draw its bar a little after the wallpaper. A still image of the old desktop gives way to
 the new rig's wallpaper, which stays until the new shell has drawn its own. How it
 looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-looks).
 
@@ -169,7 +200,12 @@ in the colours of the rig you are going to. They are the first of these:
 1. the JSON file the rig's `palette` file names;
 2. colours taken from the rig's wallpaper: the most colourful one becomes the
    accent, and a grey picture gives grey;
-3. rigger's own teal, when there is no wallpaper it can read.
+3. rigger's own teal, when the rig has no wallpaper.
+
+The colours of a wallpaper are remembered until the picture changes. The first
+time, the switcher waits for them for a moment; if they take too long, or the
+picture can't be read, it opens in grey. A colour that would be hard to read is
+made lighter or darker.
 
 `palette` goes in `~/.config/rigger/rigs/<name>/`, or in the rig's folder
 (rigger's copy wins):
