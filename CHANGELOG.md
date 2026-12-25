@@ -7,6 +7,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ### Fixed
 
+- On a system where packages were missing, the install command from the README
+  ended right after installing them, with no error and nothing set up.
 - **`rigger doctor` says when the last config load had an error**, in one line.
   It was only in `--json` before.
 - **A program started by a rig's key no longer fills memory with what it
