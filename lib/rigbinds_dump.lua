@@ -30,7 +30,7 @@ end
 function M.build(rig)
     local CONTRACT = contract_actions()
     local declared = twins.read(rigs.path(rig) .. "/twins")
-    local binds, partial, remaps, remap_error = rigload.load(rig)
+    local binds, partial, remaps, remap_error, local_error = rigload.load(rig)
 
     local out = {}
     for _, b in ipairs(binds) do
@@ -50,6 +50,7 @@ function M.build(rig)
         out[#out + 1] = {
             keys = keys, dispatcher = b.render, owner = b.owner,
             action = action or json.null, source = source,
+            submap = b.submap,   -- left out for a global bind
         }
     end
 
@@ -75,6 +76,7 @@ function M.build(rig)
     -- so without this a single typo looks exactly like a rig nobody has remapped.
     return json.encode({
         rig = rig, partial = partial or json.null,
+        localError = local_error or json.null,
         remaps = moved, remapError = remap_error or json.null,
         binds = out,
     })

@@ -38,7 +38,13 @@ function M.live_set(raw)
     local set = {}
     -- In a hyprctl object "modmask" comes before "key", so the pair is caught in
     -- a single pass.
-    for mask, key in raw:gmatch('"modmask":%s*(%d+).-"key":%s*"([^"]*)"') do
+    for mask, key, after in raw:gmatch('"modmask":%s*(%d+).-"key":%s*"([^"]*)"()') do
+        -- A bind made by keycode ("code:191") has an empty "key" and the code
+        -- in the next field.
+        if key == "" then
+            local code = raw:match('^%s*,%s*"keycode":%s*(%d+)', after)
+            if code then key = "code:" .. code end
+        end
         if not IGNORE[key] then
             set[keys_from(tonumber(mask), key)] = true
         end
@@ -49,7 +55,7 @@ end
 -- Returns (ok, report).
 function M.report(rig, raw)
     local live = M.live_set(raw)
-    local binds, partial = rigload.load(rig)
+    local binds, partial, _, _, local_error = rigload.load(rig)
 
     local derived = {}
     for _, b in ipairs(binds) do derived[combo.normalize(b.keys)] = true end
@@ -77,6 +83,9 @@ function M.report(rig, raw)
     if partial then
         lines[#lines + 1] = "set loaded partially: " .. partial
     end
+    if local_error then
+        lines[#lines + 1] = "machine config failed to load: " .. local_error
+    end
     for _, k in ipairs(only_live) do
         lines[#lines + 1] = "  live only:      " .. k
     end
@@ -84,7 +93,7 @@ function M.report(rig, raw)
         lines[#lines + 1] = "  from code only: " .. k
     end
 
-    local ok = (#only_live == 0 and #only_derived == 0 and not partial)
+    local ok = (#only_live == 0 and #only_derived == 0 and not partial and not local_error)
     return ok, table.concat(lines, "\n")
 end
 

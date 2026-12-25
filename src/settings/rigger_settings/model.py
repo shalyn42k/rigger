@@ -57,7 +57,11 @@ def build_rows(rigs):
     by_keys = {}
     for r in rigs:
         for bind in r.binds:
-            by_keys.setdefault(bind["keys"], {})[r.name] = bind
+            per = by_keys.setdefault(bind["keys"], {})
+            # A submap reuses combos: it never hides the global bind.
+            old = per.get(r.name)
+            if old is None or not bind.get("submap") or old.get("submap"):
+                per[r.name] = bind
     rows = []
     for keys in sorted(by_keys):
         per = by_keys[keys]
@@ -69,7 +73,8 @@ def build_rows(rigs):
         else:
             mark = "same"
         action = next((b["action"] for b in per.values()
-                       if b.get("source") == "contract" and b.get("action")), None)
+                       if b.get("source") == "contract" and b.get("action")
+                       and b.get("owner") != "machine"), None)
         rows.append(Row(keys, per, mark, action))
     return rows
 
@@ -118,7 +123,8 @@ def remap_for(rig, keys):
 
 def editable_in(row, rig_name):
     bind = row.per.get(rig_name)
-    return bind is not None and bind.get("owner") != "shared"
+    # "machine" is hypr-local: no remap rule reaches it, so there is nothing to offer.
+    return bind is not None and bind.get("owner") not in ("shared", "machine")
 
 
 def _source(rig, row):

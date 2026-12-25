@@ -13,6 +13,53 @@ local rigs = require("rigs")
 
 local M = {}
 
+-- This machine's own settings, loaded by the entry point after the rig and before
+-- rigger's binds. Read the same way here: after the rig, with no redirect, since
+-- it isn't the rig's file.
+--
+-- Returns the handles it bound, and why it failed or nil.
+local function load_local(hl, live)
+    local xdg = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+    local path = xdg .. "/hypr-local/hyprland.lua"
+    local mine = {}
+    local probe = io.open(path, "r")
+    if not probe then return mine end
+    probe:close()
+
+    -- Live, no rig is being attributed to by then: these binds get no owner and
+    -- no rig's remap table touches them.
+    local registry = _G.__rig
+    if registry then registry.begin(nil) end
+
+    local before, contract = {}, {}
+    for _, b in ipairs(live) do
+        before[b.handle] = true
+        if registry and registry.owner_of and registry.owner_of(b.handle) == "shared" then
+            contract[#contract + 1] = b
+        end
+    end
+
+    local ok, err = pcall(dofile, path)
+    for _, b in ipairs(live) do
+        if not before[b.handle] then mine[b.handle] = true end
+    end
+
+    -- The entry point loads the contract after this file, so it takes its combos
+    -- back. A rig that loaded it itself has it here already: put it on top again,
+    -- replacing that set rather than adding a second one.
+    if #contract > 0 and registry.drop_shared then
+        registry.drop_shared()
+        registry.own("shared", function()
+            for _, b in ipairs(contract) do
+                hl.unbind(b.keys)
+                hl.bind(b.keys, b.dispatcher, b.opts)
+            end
+        end)
+    end
+
+    return mine, (not ok) and tostring(err) or nil
+end
+
 -- A rig is addressed by NAME, and everything else is asked from the registry —
 -- including WHERE its hypr directory is. Gluing the path together here would
 -- assume every rig keeps the config at <rig>/hypr, and half of them keep it under
@@ -99,6 +146,8 @@ function M.load(rig, config)
     _G.dofile, _G.loadfile, _G.require = real.dofile, real.loadfile, real.require
     io.open, io.lines = real.open, real.lines
 
+    local machine, local_error = load_local(hl, live)
+
     package.path = saved_path
     -- Without the reset the second rig would get the first rig's modules from the cache.
     for k in pairs(package.loaded) do
@@ -112,11 +161,9 @@ function M.load(rig, config)
     local registry = _G.__rig
     local binds = {}
     for _, b in ipairs(live) do
-        local owner = "unknown"
-        if registry and registry.owner_of then
-            owner = registry.owner_of(b.handle) or "unknown"
-        end
-        binds[#binds + 1] = { keys = b.keys, render = b.render, owner = owner }
+        local owner = registry and registry.owner_of and registry.owner_of(b.handle)
+        owner = owner or (machine[b.handle] and "machine") or "unknown"
+        binds[#binds + 1] = { keys = b.keys, render = b.render, owner = owner, submap = b.submap }
     end
 
     -- What the rig's remap table did. Copied out rather than handed over: these
@@ -148,7 +195,7 @@ function M.load(rig, config)
     -- A load that dies halfway gives FEWER binds than there are, and silently looks
     -- like "the rig doesn't have this combo" — i.e. like a false difference. The
     -- caller has to see the error.
-    return binds, (not ok) and tostring(err) or nil, remaps, remap_error
+    return binds, (not ok) and tostring(err) or nil, remaps, remap_error, local_error
 end
 
 return M

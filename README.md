@@ -97,6 +97,9 @@ looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-l
 
 **The settings window** lists every key combo in every rig, in plain words:
 
+Keys bound in `~/.config/hypr-local/hyprland.lua`, this machine's own settings,
+are listed too. They are changed in that file, not from the window.
+
 - **Search and filter.** Type to search by what a bind does or by its keys,
   for example `super+q`. The two menus at the top filter by rig and by category.
 - **Change a bind.** Double-click a row to move the bind to another key, remove

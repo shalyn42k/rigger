@@ -10,6 +10,8 @@
 --   * binding the same combo again STACKS rather than replaces (99 -> 187);
 --   * :remove() removes the bind (100 -> 99);
 --   * unbind(combo) removes the bind by string.
+local combo = require("combo")
+
 local M = {}
 
 -- Build a fresh stub. Returns (hl, live, config, calls):
@@ -25,6 +27,7 @@ function M.new()
     local config = {}          -- the merged result of every hl.config(...)
     local calls = { on = {}, exec = {} }
     local hl = {}
+    local submap = nil         -- the submap being defined, nil outside one
 
     -- hl.config merges by leaves rather than replacing a branch: apply_rig_colors
     -- sends only general.col and doesn't wipe the rest of general. The stub repeats
@@ -94,7 +97,7 @@ function M.new()
         })
         live[#live + 1] = {
             handle = handle, keys = keys, dispatcher = dispatcher, opts = opts,
-            render = render_dispatcher(dispatcher),
+            render = render_dispatcher(dispatcher), submap = submap,
             kill = function() dead = true end,
         }
         return handle
@@ -111,6 +114,23 @@ function M.new()
         calls.exec[#calls.exec + 1] = tostring(cmd)
     end
 
+    -- hl.define_submap(name, [reset,] fn) runs fn at once, and what it binds
+    -- belongs to the submap.
+    function hl.define_submap(name, reset, fn)
+        fn = type(reset) == "function" and reset or fn
+        if not fn then return end
+        local outer = submap
+        submap = name
+        local ok, err = pcall(fn)
+        submap = outer
+        if not ok then error(err, 0) end
+    end
+
+    -- A combo is the same combo however it is spaced, ordered or capitalised.
+    local function same(keys)
+        return combo.normalize(keys):lower()
+    end
+
     function hl.unbind(keys)
         -- The real hl.unbind addresses by combo string. We remove every match: in a
         -- live session one combo can be bound twice (stacking).
@@ -119,8 +139,9 @@ function M.new()
         -- has to be an error. What the real hyprkcs does on a double removal hasn't
         -- been checked — the stub deliberately takes the STRICT model so the
         -- registry has to survive it.
+        local wanted = same(keys)
         for i = #live, 1, -1 do
-            if live[i].keys == keys then
+            if same(live[i].keys) == wanted then
                 live[i].kill()
                 table.remove(live, i)
             end

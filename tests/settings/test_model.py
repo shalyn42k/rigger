@@ -77,6 +77,23 @@ class Edits(unittest.TestCase):
                              action="launcher")])
         self.assertFalse(m.editable_in(m.build_rows([shared])[0], "a"))
 
+    def test_machine_binds_are_not_editable(self):
+        r = rig("a", [b("SUPER + U", "exec_cmd(x)", owner="machine")])
+        self.assertFalse(m.editable_in(m.build_rows([r])[0], "a"))
+
+    def test_machine_rigdo_offers_no_contract_change(self):
+        r = rig("a", [b("code:191", "exec_cmd(rigdo lock)", owner="machine",
+                        source="contract", action="lock")])
+        self.assertIsNone(m.build_rows([r])[0].action)
+
+    def test_submap_bind_does_not_hide_the_global_one(self):
+        inside = dict(b("SUPER + Q", "exec_cmd(in-submap)", owner="machine"), submap="gaming")
+        r = rig("a", [b("SUPER + Q", "window.close()"), inside])
+        row = m.build_rows([r])[0]
+        self.assertEqual(row.per["a"]["dispatcher"], "window.close()")
+        alone = m.build_rows([rig("a", [inside])])[0]
+        self.assertEqual(alone.per["a"]["dispatcher"], "exec_cmd(in-submap)")
+
     def test_remove_names_the_rigs_own_combo(self):
         moved = rig("a", [b("SUPER + P", "exec_cmd(x)")],
                     remaps=[{"from": "SUPER + J", "to": "SUPER + P", "drop": False, "applied": True}])

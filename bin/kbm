@@ -107,7 +107,9 @@ cmd_diff() {
             names[#names + 1] = rig.name
             local map = {}
             for _, b in ipairs(rigload.load(rig.name)) do
-                map[combo.normalize(b.keys)] = b.render
+                local keys = combo.normalize(b.keys)
+                -- A submap reuses combos; the global bind is the one compared.
+                if not (b.submap and map[keys]) then map[keys] = b.render end
             end
             byrig[rig.name] = map
         end
@@ -303,7 +305,9 @@ cmd_remap() {
         -- make rather than ours.
         for _, h in ipairs(hits) do
             io.stderr:write(("warning: %s already holds this combo: %s\n")
-                :format(h.owner == "shared" and "the contract" or ("rig " .. rig),
+                :format(h.owner == "shared" and "the contract"
+                            or h.owner == "machine" and "this machine'"'"'s config"
+                            or ("rig " .. rig),
                         h.dispatcher))
         end
     ' "$to"
