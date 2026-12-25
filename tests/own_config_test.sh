@@ -176,6 +176,13 @@ names_line "a scanned folder" $'rigs = ~/.config\nother = ~/rigs/other' \
     'take out line 1 of '"$TMP/$((n + 1))"'/home/.config/rigger/rigs.conf, or this comes back: "rigs = ~/.config"'
 names_line "a link among good rigs, not the other scan line" $'rigs = ~/none\nrigs = ~/rigs' 'line 2 of '
 
+# A scan line that gives other rigs too: keep the line, take that one entry out.
+sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"; ln -s "$C/hypr" "$HOME/rigs/linked"
+mkdir -p "$C/rigger"; echo 'rigs = ~/rigs' > "$CONF"
+out="$(rigger switch linked 2>&1)"
+[[ "$out" == *"take $HOME/rigs/linked out of it"* && "$out" != *"take out line"* ]] \
+    && ok "a scan with other rigs: names the entry, keeps the line" || bad "scan entry: ${out:0:500}"
+
 # Following the message to the end gets out of it.
 sandbox; config "$C/hypr"; mkdir -p "$C/rigger"; echo 'mine = ~/.config/hypr' > "$CONF"
 rigger install >/dev/null 2>&1 && bad "a broken first line was accepted"

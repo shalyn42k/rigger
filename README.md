@@ -57,7 +57,8 @@ the copy; rigger names it.
 
 Running the first command again answers with the rig you already have. If you
 changed `~/.config/hypr` itself since, it makes a new copy and keeps the old one;
-if it is a link, there is nothing to copy and the rig stays the same.
+if it is a link, there is nothing to copy, and the rig stays the same while the
+link points to the same folder.
 
 A `#` after a space starts a comment.
 

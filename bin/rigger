@@ -528,6 +528,9 @@ cmd_rigs() {
             [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
             [[ "$path" == /* ]] || path="$PWD/$path"
             hypr="$(rigs__find_hypr "$path")" || hypr="$path"
+            # ~/.config/hypr with no hyprland.lua of its own: a rig kept deeper
+            # inside it must not become the answer. Adopting says what is missing.
+            [[ "$path" -ef "$CONFIG_HOME/hypr" && ! -e "$path/hyprland.lua" ]] && hypr="$path"
             if [[ "$hypr" -ef "$CONFIG_HOME/hypr" ]] && rigs_through_hypr "$hypr"; then
                 adopt_config "$2"
                 return

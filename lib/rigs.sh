@@ -128,7 +128,7 @@ rigs__line_of() {  # <rig name> <rig path>
 # is the rig's name when a switch or an install was refused: another rig is then
 # suggested, if there is one. Needs lib/links.sh as well.
 rigs_own_message() {
-    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at
+    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at shared
     hypr="$(links__config_home)/hypr"
     was="$(rigger_state_dir)/hypr-was-symlink"
 
@@ -169,8 +169,22 @@ rigs_own_message() {
             printf '    rigger rigs add %q\n' "$hypr"
         fi
         if [[ -n "$rig" ]] && where="$(rigs__line_of "$rig" "$path")"; then
-            printf '  Then take out line %s of %s, or this comes back: "%s"\n' \
-                "${where%%:*}" "$(rigs_config)" "${where#*:}"
+            # A `rigs =` line that gives other rigs too has to stay.
+            shared=0
+            if [[ "${where#*:}" =~ ^rigs[[:space:]]*= ]]; then
+                while IFS=$'\t' read -r name other ignored; do
+                    [[ "$name" != "$rig" && "$(rigs__line_of "$name" "$other")" == "$where" ]] || continue
+                    shared=1
+                    break
+                done < <(rigs_entries 2>/dev/null)
+            fi
+            if (( shared )); then
+                printf '  The folder in line %s of %s has other rigs too: take %q out of it, or this comes back.\n' \
+                    "${where%%:*}" "$(rigs_config)" "$path"
+            else
+                printf '  Then take out line %s of %s, or this comes back: "%s"\n' \
+                    "${where%%:*}" "$(rigs_config)" "${where#*:}"
+            fi
         fi
         if [[ -n "$rig" ]]; then
             while IFS=$'\t' read -r name ignored other ignored; do

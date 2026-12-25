@@ -272,4 +272,11 @@ add "$C/hypr"
 [[ $CODE == 3 && "$ERR" == *"no hyprland.lua in it"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \
     && ok "a folder without hyprland.lua is refused" || bad "no lua: $CODE $ERR"
 
+
+# A rig kept deeper inside doesn't turn the answer into "is inside".
+sandbox; mkdir -p "$C/hypr/themes/hypr"; : > "$C/hypr/hyprland.conf"; : > "$C/hypr/themes/hypr/hyprland.lua"
+add "$C/hypr"
+[[ $CODE == 3 && "$ERR" == *"no hyprland.lua in it"* && "$ERR" != *"is inside"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \
+    && ok "without a hyprland.lua of its own, that is what it says" || bad "nested: $CODE $ERR"
+
 exit $failed
