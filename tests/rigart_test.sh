@@ -153,4 +153,43 @@ for i in 1 6 12; do
         || bad "many$i is found by name: $out"
 done
 
+# ── a theme/wallpaper script that misbehaves ───────────────────────────────
+# The switcher waits for `scan`, so a rig's script gets a time limit.
+script() {
+    mkrig "$1" hypr
+    img "$TMP/rigs/$1/walls/fallback.png"
+    mkdir -p "$TMP/rigs/$1/theme"
+    printf '#!/usr/bin/env bash\n%s\n' "$2" > "$TMP/rigs/$1/theme/wallpaper"
+    chmod +x "$TMP/rigs/$1/theme/wallpaper"
+}
+: > "$CONF"
+img "$TMP/pick/live.png"
+script hangs "echo '$TMP/pick/live.png'; sleep 20"
+script leaves "sleep 8 & echo '$TMP/pick/live.png'"
+script reads "cat >/dev/null"
+script fails "echo '$TMP/pick/live.png'; exit 1"
+mkrig after hypr
+
+export RIGGER_ART_TIMEOUT=1
+start=$SECONDS
+out="$(timeout 15 "$REPO/bin/rigger" scan)"
+took=$(( SECONDS - start ))
+wall() { awk -F'\t' -v n="$1" '$1 == n { print $3 }' <<< "$out"; }
+(( took < 6 )) && ok "a hanging or lingering script doesn't hold the scan (${took}s)" \
+    || bad "scan took ${took}s"
+expect "a hanging script: the other ways are tried" "$(wall hangs)" "$TMP/rigs/hangs/walls/fallback.png"
+expect "a script that leaves a child behind still answers" "$(wall leaves)" "$TMP/pick/live.png"
+expect "a script that reads stdin gets nothing" "$(wall reads)" "$TMP/rigs/reads/walls/fallback.png"
+expect "a failing script: the other ways are tried" "$(wall fails)" "$TMP/rigs/fails/walls/fallback.png"
+expect "and the rig after it is still listed" "$(cut -f1 <<< "$out" | grep -cx after)" "1"
+
+# Anything but a positive integer means the usual 2 s.
+: > "$CONF"
+script slow "sleep 1; echo '$TMP/pick/live.png'"
+for bad_value in 0 abc -1 0.1; do
+    export RIGGER_ART_TIMEOUT="$bad_value"
+    expect "RIGGER_ART_TIMEOUT=$bad_value means 2 s" "$(scan slow 3)" "$TMP/pick/live.png"
+done
+unset RIGGER_ART_TIMEOUT
+
 exit $fail

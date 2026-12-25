@@ -148,7 +148,8 @@ unredirected, as the entry point does: what it binds is owned by `machine`, no
 remap rule reaches it, and a contract the rig loaded is put back on top. An
 error there is reported apart from the rig's (`localError` in the dump).
 
-`rigger scan` also runs a rig's `theme/wallpaper` if it has one.
+`rigger scan` also runs a rig's `theme/wallpaper` if it has one, with no stdin
+and 2 s to answer; after that the wallpaper is looked for in the rig's files.
 
 So adding a rig runs its code, before any switch. Everything that comes out of
 a rig (its name, paths, commands) is untrusted input.

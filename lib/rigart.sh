@@ -141,6 +141,26 @@ rigart__images() {
         -o -type f \( "${args[@]:1}" \) -print 2>/dev/null | LC_ALL=C sort
 }
 
+# How long a rig's theme/wallpaper may run, in seconds. RIGGER_ART_TIMEOUT
+# exists for the tests.
+rigart__timeout() {
+    local secs="${RIGGER_ART_TIMEOUT:-2}"
+    [[ "$secs" =~ ^[1-9][0-9]*$ ]] || secs=2
+    echo "$secs"
+}
+
+# What the rig's own script prints, or nothing when it fails or is too slow.
+# Into a file, not a pipe: a child the script leaves behind would keep a pipe
+# open. stdin is /dev/null: the caller is reading the registry from its own.
+rigart__ask() {
+    local out rc=0
+    out="$(mktemp)" || return 1
+    timeout "$(rigart__timeout)" "$1" < /dev/null > "$out" 2>/dev/null || rc=$?
+    (( rc != 0 )) || cat "$out"
+    rm -f "$out"
+    return "$rc"
+}
+
 # rigart_wallpaper <name> [<rig path> <hypr dir>]
 rigart_wallpaper() {
     local name="$1" root="${2:-}" hypr="${3:-}" exe p
@@ -151,8 +171,7 @@ rigart_wallpaper() {
     # copy first, as everywhere else.
     exe="$(rigart__first "$RIGGER_CONFIG/rigs/$name/theme/wallpaper" "$root/theme/wallpaper")"
     if [[ -n "$exe" && -x "$exe" ]]; then
-        p="$("$exe" 2>/dev/null)"
-        [[ -f "$p" ]] && { echo "$p"; return 0; }
+        p="$(rigart__ask "$exe")" && [[ -f "$p" ]] && { echo "$p"; return 0; }
     fi
 
     [[ -n "$hypr" ]] || hypr="$(rigs__find_hypr "$root")" || hypr=""
