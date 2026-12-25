@@ -161,8 +161,8 @@ cmd_set() {
         -- be said out loud, not decided for the user.
         local hits = kbm.rig_conflicts(os.getenv("KBM_ARG2"))
         for _, h in ipairs(hits) do
-            io.stderr:write(("warning: rig %s had this combo bound to: %s\n")
-                :format(h.rig, h.dispatcher))
+            io.stderr:write(("warning: %s had this combo bound to: %s\n")
+                :format(h.who, h.dispatcher))
         end
     '
 

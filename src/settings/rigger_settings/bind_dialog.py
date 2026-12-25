@@ -55,6 +55,9 @@ class BindDialog(Adw.Dialog):
         elif rig and model.dropped_in(rig, row.keys):
             here.add(self._button(f"{row.keys} was removed in {target}", "Put it back",
                                   "suggested-action", ["kbm", "unremap", target, row.keys]))
+        elif row.per.get(target, {}).get("owner") == "machine":
+            here.add(_row("Set in hypr-local, this machine's own settings",
+                          "Change it in ~/.config/hypr-local/hyprland.lua"))
         else:
             here.add(_row(f"Not bound in {target}"))
         page.add(here)

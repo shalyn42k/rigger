@@ -97,12 +97,19 @@ end
 -- the contract loads last and wins, but the rig's action silently disappears.
 function M.rig_conflicts(keys)
     local wanted = combo.normalize(keys)
-    local hits = {}
+    local hits, seen = {}, {}
     for _, rig in ipairs(rigs.list()) do
         local binds = rigload.load(rig.name)
         for _, b in ipairs(binds) do
-            if combo.normalize(b.keys) == wanted and b.owner ~= "shared" then
-                hits[#hits + 1] = { rig = rig.name, dispatcher = b.render }
+            -- hypr-local is read with every rig, and it is one file: said once.
+            local machine = b.owner == "machine"
+            if combo.normalize(b.keys) == wanted and b.owner ~= "shared"
+                and not (machine and seen[b.render]) then
+                if machine then seen[b.render] = true end
+                hits[#hits + 1] = {
+                    who = machine and "this machine's config" or ("rig " .. rig.name),
+                    dispatcher = b.render,
+                }
             end
         end
     end

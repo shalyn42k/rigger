@@ -146,6 +146,15 @@ verify="$(env RIGGER_ROOT="$REPO" lua -e '
     print(select(2, require("rigbinds_verify").report("beta", "")))')"
 has "$verify" "machine config failed" && ok "--verify names the broken file" || bad "verify: $verify"
 
+# `kbm set` warns about a combo in use, and says whose it is.
+printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("mine"))\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
+hits="$(env RIGGER_ROOT="$REPO" lua -e '
+    local r = os.getenv("RIGGER_ROOT")
+    package.path = r .. "/lib/?.lua;" .. r .. "/.config/hypr-shared/?.lua;" .. package.path
+    for _, h in ipairs(require("kbm").rig_conflicts("SUPER + U")) do print(h.who, h.dispatcher) end')"
+[[ "$(grep -c mine <<< "$hits")" == 1 && "$hits" == "this machine's config"* ]] \
+    && ok "a combo of this machine's is reported once, as the machine's" || bad "conflicts: $hits"
+
 # A bind by keycode: hyprctl leaves its "key" empty and gives the code apart.
 printf 'hl.bind("code:191", hl.dsp.exec_cmd("x"))\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 verify="$(env RIGGER_ROOT="$REPO" lua -e '
