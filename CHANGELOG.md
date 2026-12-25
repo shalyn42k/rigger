@@ -17,6 +17,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   another one with a `<name> = <path>` line in `rigs.conf`.
 - **With `XDG_CONFIG_HOME` set**, rigger's keys, `kbm apply` and the switcher
   find rigger under it. They looked in `~/.config`.
+- **A rig you moved to another folder under the same name** gets a transition
+  in the switcher, like any other rig. The switcher closed at once, as for the
+  rig that is on.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.

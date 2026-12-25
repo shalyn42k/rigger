@@ -203,14 +203,15 @@ ShellRoot {
         if (phase !== "picker" || quitting)
             return;
         root.asking = false;
-        // The rig that is already on. The switch refreshes it and its shell stays,
-        // so there is no new desktop to sweep in and no new wallpaper to wait for.
-        if (Rigs.active !== "" && name === Rigs.active) {
+        const rig = Rigs.list.find(r => r.name === name);
+        // The rig that is already on, the folder included (rig.current). The switch
+        // refreshes it and its shell stays, so there is no new desktop to sweep in
+        // and no new wallpaper to wait for.
+        if (name === Rigs.active && rig && rig.current) {
             root.launchSwitch(name, force);
             root.fadeOutAndQuit();
             return;
         }
-        const rig = Rigs.list.find(r => r.name === name);
         root.fromName = Rigs.active;
         root.target = name;
         root.targetRelogin = rig ? rig.relogin : false;

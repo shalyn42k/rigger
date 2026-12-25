@@ -493,14 +493,17 @@ cmd_daemons() {
 
 # ── what the overlay reads ─────────────────────────────────────────────────
 #
-# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo, one line per rig. There are no
-# rig names in here and there mustn't be: what a rig looks like is answered by the
+# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current, one line per rig.
+# current is 1 for the folder state/active names, compared as cmd_switch does: a
+# rig moved to another path under the same name is not the one that is on.
+# There are no rig names in here and there mustn't be: what a rig looks like is answered by the
 # rig, and where its wallpaper is by its own executable.
 cmd_scan() {
     # The registry is read ONCE. Looking every rig up by name again (rigs_path,
     # rig_file) re-parsed the whole registry and re-walked every rig per lookup:
     # 0.8 s for 5 rigs, 11 s for 20 — and the switcher waits for this to open.
-    local name path hypr root role logo wallpaper
+    local name path hypr root role logo wallpaper current on=""
+    [[ ! -f "$(rigger_state_dir)/active" ]] || on="$(sed -n 2p "$(rigger_state_dir)/active")"
     while IFS=$'\t' read -r name path hypr root; do
         role=""
         if [[ -f "$RIGGER_CONFIG/rigs/$name/role" ]]; then role="$(cat "$RIGGER_CONFIG/rigs/$name/role")"
@@ -508,7 +511,9 @@ cmd_scan() {
         fi
         logo="$(rigart_logo "$name" "$path" || true)"
         wallpaper="$(rigart_wallpaper "$name" "$path" "$hypr" || true)"
-        printf '%s\t%s\t%s\t%s\t%s\n' "$name" lua "$wallpaper" "$role" "$logo"
+        current=""
+        [[ "$path" != "$on" ]] || current=1
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" lua "$wallpaper" "$role" "$logo" "$current"
     done < <(rigs_entries 2>/dev/null)
 }
 

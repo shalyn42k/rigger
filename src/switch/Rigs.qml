@@ -37,12 +37,12 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }
 
-    property var scanned: []   // [{name, engine, wallpaper, role, logo}]
+    property var scanned: []   // [{name, engine, wallpaper, role, logo, current}]
     function parseScan(t) {
-        // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo (empty fields allowed)
+        // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current (empty fields allowed)
         root.scanned = t.trim().split("\n").filter(l => l).map(l => {
             const p = l.split("\t");
-            return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "" };
+            return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "", current: p[5] === "1" };
         });
         root.refresh();
     }
@@ -53,6 +53,8 @@ Singleton {
             name: r.name,
             engine: r.engine,
             active: r.name === root.active,
+            // The folder that is on, not only the name: see rigger scan.
+            current: r.current,
             relogin: root.sessionEngine !== "" && r.engine !== root.sessionEngine,
             wallpaper: r.wallpaper ? "file://" + r.wallpaper : "",
             role: r.role,

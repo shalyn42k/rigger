@@ -194,4 +194,19 @@ for bad_value in 0 abc -1 0.1; do
 done
 unset RIGGER_ART_TIMEOUT
 
+# ── the sixth field: the folder that is on ──────────────────────────────────
+# The switcher closes without a transition when asked for the rig that is on. A
+# rig whose path changed under the same name is not that rig (cmd_switch compares
+# the same two strings).
+: > "$CONF"
+mkrig here hypr
+mkrig there hypr
+printf 'here\n%s\n%s\n' "$TMP/rigs/here" "$TMP/rigs/here/hypr" > "$XDG_STATE_HOME/rigger/active"
+expect "the rig that is on is marked" "$(scan here 6)" "1"
+expect "another is not" "$(scan there 6)" ""
+printf 'here = %s\n' "$TMP/rigs/there" > "$CONF"
+expect "the same name on another path is not" "$(scan here 6)" ""
+rm "$XDG_STATE_HOME/rigger/active"
+expect "no state/active: nothing is on" "$(scan here 6)" ""
+
 exit $fail
