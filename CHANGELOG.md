@@ -5,6 +5,16 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+### Changed
+
+- **The keyboard map shows a key's details beside the keys.** A click opened a
+  second window over the keyboard, which hid the keys and could cut off
+  "Remove". Now the panel says what each rig does with the combo, and Move,
+  Remove, Change key and Put it back are there. Moving happens on the same map:
+  press the new key, or Escape to keep it. The map also follows the size of its
+  window: the keys and the text scale, and the panel goes below the keys where
+  that leaves them larger.
+
 ### Fixed
 
 - **`rigger doctor` says when the last config load had an error**, in one line.

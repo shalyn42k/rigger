@@ -12,6 +12,7 @@ hard way:
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import humanize
@@ -248,3 +249,198 @@ def apply_cmd(argv):
     """A contract edit is applied by re-running the contract; a rig edit is
     applied while the config is read, so it needs a re-read."""
     return ["kbm", "apply"] if argv[:2] == ["kbm", "set"] else ["kbm", "reload"]
+
+
+# ── the key's panel ───────────────────────────────────────────────────────
+
+
+@dataclass
+class Line:
+    rigs: list[str]
+    bind: dict | None            # None: these rigs don't bind the combo
+
+
+def rig_lines(row, names):
+    """One line per different action: rigs that do the same share it."""
+    lines = {}
+    for name in names:
+        bind = row.per.get(name)
+        kind = None
+        if bind:
+            # What can be done depends on who owns a bind, so the same
+            # dispatcher from hypr-local or the contract is another line.
+            owner = bind.get("owner")
+            kind = (bind["dispatcher"], owner if owner in ("shared", "machine") else "rig")
+        lines.setdefault(kind, Line([], bind)).rigs.append(name)
+    return list(lines.values())
+
+
+def where_label(rigs, names):
+    if len(rigs) == len(names) and len(names) > 1:
+        return "in both rigs" if len(names) == 2 else "in every rig"
+    return "in " + ", ".join(rigs)
+
+
+def panel_lines(by_keys, rigs, keys, rig_filter):
+    """The panel's lines for a combo, or None when it reads as free."""
+    row = by_keys.get(keys)
+    if row is None:
+        return None
+    if rig_filter is not None and rig_filter not in row.per:
+        # Free on the map too, except where the rig had it taken away: that
+        # line is the only way back from here.
+        rig = next((r for r in rigs if r.name == rig_filter), None)
+        if not (rig and dropped_in(rig, keys)):
+            return None
+    return rig_lines(row, [r.name for r in rigs])
+
+
+@dataclass
+class Offer:
+    kind: str                    # move, change_key, remove, undo, restore
+    rig: str | None              # None: every rig
+    argv: list | None = None
+    to_argv: Callable | None = None     # for a move: the new combo -> argv
+    tip: str = ""
+
+
+@dataclass
+class LineOffers:
+    offers: list
+    change_in: str = ""          # the rig a line of several acts on
+    note: str = ""
+
+
+MACHINE_NOTE = ("Set in hypr-local, this machine's own settings. "
+                "Change it in ~/.config/hypr-local/hyprland.lua")
+
+
+def line_offers(row, rigs, line, target):
+    """What can be done to one panel line. `target` is the rig it acts on
+    when the line holds it."""
+    by_name = {r.name: r for r in rigs}
+    order = sorted(line.rigs, key=lambda n: n != target)
+    if line.bind is None:
+        name = next((n for n in order if dropped_in(by_name[n], row.keys)), None)
+        if name is None:
+            return LineOffers([])
+        offers = [Offer("restore", name, ["kbm", "unremap", name, row.keys],
+                        tip=f"{row.keys} was removed in {name}")]
+    else:
+        name = next((n for n in order if editable_in(row, n)), None)
+        if name is None:
+            owner = line.bind.get("owner")
+            if owner == "machine":
+                return LineOffers([], note=MACHINE_NOTE)
+            if owner == "shared" and row.action:
+                action = row.action
+                return LineOffers(
+                    [Offer("change_key", None, to_argv=lambda to: set_cmd(action, to))],
+                    note=f"“{action}” is shared by every rig")
+            return LineOffers([])
+        rig = by_name[name]
+        offers = [Offer("move", name, to_argv=lambda to: move_cmd(rig, row, to),
+                        tip=f"Move to another key in {name}"),
+                  Offer("remove", name, remove_cmd(rig, row),
+                        tip=f"{row.keys} stops doing anything in {name}")]
+        undo = undo_cmd(rig, row)
+        if undo:
+            offers.append(Offer("undo", name, undo, tip=f"Moved here from {undo[3]}"))
+    return LineOffers(offers, change_in=name if len(line.rigs) > 1 else "")
+
+
+def find_offer(by_keys, rigs, keys, rig, kind, target):
+    """The same offer in the binds as they are now, or None if it is gone.
+
+    A move waits for a second click, and the binds can be reloaded meanwhile.
+    """
+    row = by_keys.get(keys)
+    if row is None:
+        return None
+    for line in rig_lines(row, [r.name for r in rigs]):
+        for offer in line_offers(row, rigs, line, rig or target).offers:
+            if (offer.kind, offer.rig) == (kind, rig):
+                return offer
+    return None
+
+
+# ── the keyboard map's room ───────────────────────────────────────────────
+
+KEYS_WIDE = 15.0                 # the width of LAYOUT, in key units
+KEY_ASPECT = 0.9                 # a key row's height, in key units
+KEY_ROWS = len(LAYOUT) * KEY_ASPECT
+UNIT_MIN, UNIT_MAX = 28, 140
+UNIT_BESIDE = 36                 # smaller keys than this: the panel goes below
+BELOW_GAIN = 1.3                 # as it does when the keys grow this much there
+PANEL_MIN = 160                  # the least height the panel is left below
+GAP = 8                          # between keyboard, legend and panel
+
+
+def _clamp(value, low, high):
+    return max(low, min(value, high))
+
+
+def key_unit(width, height):
+    """One key unit in the room the keys are given."""
+    return _clamp(min(width / KEYS_WIDE, height / KEY_ROWS), UNIT_MIN, UNIT_MAX)
+
+
+def margin(width):
+    return _clamp(round(width / 60), 8, 40)
+
+
+def panel_width(width):
+    return _clamp(round(width * 0.26), 270, 640)
+
+
+def narrow(width):
+    """Too narrow for the panel beside the keys, whatever the height."""
+    return (width - panel_width(width) - 3 * margin(width)) / KEYS_WIDE < UNIT_BESIDE
+
+
+def below_panel(height):
+    return max(round(height / 3), PANEL_MIN)
+
+
+def foot_reserve(u):
+    """The legend's share of the height. Reckoned, not measured: the legend's
+    font follows the keys, and the keys must not follow the legend back."""
+    return max(28, round(u * 0.45))
+
+
+def arrange(width, height, panel=True):
+    """(is the panel below, the key unit) for this much room and nothing else,
+    so that a resize can't make the layout depend on how it was reached."""
+    m = margin(width)
+
+    def unit(across, down):
+        # foot_reserve grows with u, so the height is shared out twice.
+        u = key_unit(across, down - foot_reserve(UNIT_MIN))
+        return key_unit(across, down - foot_reserve(u))
+
+    down = height - 2 * m - GAP
+    if not panel:
+        return False, unit(width - 2 * m, down)
+    beside = unit(width - panel_width(width) - 3 * m, down)
+    under = unit(width - 2 * m, down - below_panel(height) - GAP)
+    if narrow(width) or under >= beside * BELOW_GAIN:
+        return True, under
+    return False, beside
+
+
+def key_font(u):
+    return _clamp(round(u * 0.27), 9, 34)
+
+
+def panel_font(u):
+    return _clamp(round(u * 0.22) + 3, 12, 26)
+
+
+def header_font(width):
+    """The header's font in a large window; 0 leaves the system's."""
+    return 0 if width < 1600 else _clamp(15 + (width - 1600) // 300, 15, 20)
+
+
+def bar_rows(width, mods, tools, title):
+    """The header's rows: one when modifiers, title and tools fit side by side."""
+    return 1 if width >= mods + tools + title else 2

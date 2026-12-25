@@ -148,6 +148,8 @@ class Window(Adw.ApplicationWindow):
             self.rig_drop.set_model(Gtk.StringList.new([ALL_RIGS]))
             self.store.remove_all()
             self.stack.set_visible_child_name("norigs")
+            if self.keyboard is not None:
+                self.keyboard.refresh()
             return
         names = [r.name for r in rigs]
         if names != self.names:

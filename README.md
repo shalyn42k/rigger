@@ -109,8 +109,13 @@ looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-l
   for example `super+q`. The two menus at the top filter by rig and by category.
 - **Change a bind.** Double-click a row to move the bind to another key, remove
   it, or put it back. The rig's own files are never edited.
-- **Keyboard button (⌨).** Shows which keys are free and which are taken, for
-  the modifiers you select.
+- **Keyboard button (⌨).** The keyboard map: which keys are free and which are
+  taken, for the modifiers you select. Click a key and the panel beside the
+  keys says what each rig does with it (rigs that do the same share a line),
+  and moves, removes or puts back a bind there. After **Move**, press the new
+  key on the map; **Cancel** or Escape keeps things as they were. The keys grow
+  and shrink with the window; where that leaves them larger, as in a narrow or
+  tall window, the panel goes below them.
 - **Folder button.** Add a rig by picking its folder, rename it, or switch to it.
   Also here: the transition for every rig, and one per rig.
 - **Health button.** Shows whether anything is wrong with your setup. It turns
