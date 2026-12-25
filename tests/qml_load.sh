@@ -175,7 +175,7 @@ chmod +x "$pal/config/hypr-shared/bin/"*
 
 palettes() {   # <label> <switcher copy> <with the quantizer: 1|0>
     local out lines
-    out="$(XDG_CONFIG_HOME="$pal/config" PAL_QUANT="$3" timeout 30 "$QS" -p "$2" 2>&1)"
+    out="$(XDG_CONFIG_HOME="$pal/config" XDG_STATE_HOME="$pal/state-$3" PAL_QUANT="$3" PAL_KEPT="${4:-}" timeout 30 "$QS" -p "$2" 2>&1)"
     lines="$(printf '%s\n' "$out" | strip | grep -o 'PAL .*')"
     if ! grep -q '^PAL done' <<< "$lines"; then
         bad "$1: the harness did not finish" "$(printf '%s\n' "$out" | strip | tail -8)"
@@ -190,7 +190,25 @@ palettes() {   # <label> <switcher copy> <with the quantizer: 1|0>
 
 cp -rL "$REPO/src/switch" "$tmp/palettes"
 cp "$REPO/tests/palette/harness.qml" "$tmp/palettes/shell.qml"
+mkdir -p "$pal/state-1/rigger" "$pal/state-0/rigger"
 palettes "a rig's palette and layout" "$tmp/palettes" 1
+kept="$pal/state-1/rigger/accents.json"
+if [[ -s "$kept" ]]; then
+    python3 -I - "$kept" "$pal/scan" <<'PY'
+import json, sys
+kept = json.load(open(sys.argv[1]))
+kept["grey"]["accent"] = "red; }"
+json.dump(kept, open(sys.argv[1], "w"))
+scan = open(sys.argv[2]).read()
+open(sys.argv[2], "w").write("".join(
+    l.replace("1:2:3", "1:2:4") if l.startswith("red\t") else l for l in scan.splitlines(True)))
+PY
+    palettes "the accents remembered from the run before" "$tmp/palettes" 1 kept
+else
+    bad "the accents were not remembered"
+fi
+echo '["not", "ours"' > "$kept"
+palettes "a broken file of remembered accents" "$tmp/palettes" 1
 
 cp -rL "$tmp/palettes" "$tmp/noquant"
 if sed -i 's/^ColorQuantizer {/NoSuchQuantizer {/' "$tmp/noquant/Quantizer.qml" 2>/dev/null \

@@ -10,6 +10,17 @@ ShellRoot {
     // the first palette each rig was given: it must not be replaced by another
     property var first: ({})
     property var changed: []
+    // the palettes that were there when the list of rigs came
+    property var atOnce: ({})
+    Connections {
+        target: Rigs
+        function onListChanged() {
+            if (Object.keys(root.atOnce).length > 0) return;
+            const now = { "": "seen" };
+            for (const name in Palettes.byRig) now[name] = JSON.stringify(Palettes.byRig[name]);
+            root.atOnce = now;
+        }
+    }
 
     Connections {
         target: Palettes
@@ -91,7 +102,12 @@ ShellRoot {
 
         const big = P("json-big");
         root.check("a JSON over 256 KiB is not read", root.isFallback("json-big"), big);
-        root.check("a text file for a picture: the fallback", root.isFallback("not-a-picture"), P("not-a-picture"));
+        root.check("a text file for a picture: no accent", root.quant ? root.same(P("not-a-picture").primary, Palettes.neutral.primary)
+            : root.isFallback("not-a-picture"), P("not-a-picture"));
+        const plain = Qt.color(Palettes.neutral.primary);
+        root.check("colours not known yet: grey", plain.r === plain.g && plain.g === plain.b
+            && root.same(P("no-such-rig").primary, Palettes.neutral.primary), Palettes.neutral);
+        root.readable("neutral", Palettes.neutral);
         root.check("nothing at all: the fallback", root.isFallback("bare"), P("bare"));
 
         if (root.quant) {
@@ -164,6 +180,24 @@ ShellRoot {
             ["json-full", "json-cat", "red", "bare"].every(n => root.same(id(n, "").accent, P(n).primary)), id("bare", ""));
         root.check("the window is painted with the active rig's palette",
             root.same(Tokens.c.primary, P("json-full").primary), Tokens.c);
+        // What the last run remembered was there with the list of rigs.
+        const again = Quickshell.env("PAL_KEPT") || "";
+        if (again !== "") {
+            root.check("remembered: the colours come with the list", root.atOnce["odd-path"] === root.first["odd-path"]
+                && root.atOnce["odd-path"] !== undefined, root.atOnce["odd-path"]);
+            root.check("another picture at the same path is read again", root.atOnce["red"] === undefined
+                && root.near(root.hue(P("red").primary), 0), root.atOnce["red"]);
+            root.check("a remembered accent that is no colour is read again", root.atOnce["grey"] === undefined
+                && root.first["grey"] !== undefined, root.atOnce["grey"]);
+        }
+        const before = JSON.stringify(Palettes.byRig);
+        Palettes.frozen = true;
+        Palettes.store("red", Palettes.fallback);
+        root.check("frozen: nothing changes", JSON.stringify(Palettes.byRig) === before, P("red"));
+        const shown = JSON.stringify(Tokens.c);
+        Tokens.hold();
+        Tokens.activeRig = "red";
+        root.check("held: the window keeps its colours", JSON.stringify(Tokens.c) === shown, Tokens.c);
         console.log("PAL done");
         Qt.quit();
     }

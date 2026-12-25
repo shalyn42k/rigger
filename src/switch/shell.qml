@@ -235,6 +235,8 @@ ShellRoot {
             root.fadeOutAndQuit();
             return;
         }
+        root.showPanel();
+        Palettes.frozen = true;
         root.fromName = Rigs.active;
         root.target = name;
         root.targetRelogin = rig ? rig.relogin : false;
@@ -574,9 +576,36 @@ ShellRoot {
     property string switchTo: Quickshell.env("RIGGER_SWITCH_TO") || ""
     property bool switchToHandled: false
 
+    // The panel is not drawn until the colours of the rig that is on are known,
+    // and doesn't change them afterwards. Known ones are there with the list of
+    // rigs. A new wallpaper has to be read: past `colourWait` the panel opens
+    // without an accent. `scanWait` is for a scan that never answers.
+    property bool coloured: false
+    function showPanel() {
+        if (root.coloured)
+            return;
+        Tokens.hold();
+        root.coloured = true;
+    }
+    function showIfColoured() {
+        if (Tokens.activeRig !== "" && Palettes.byRig[Tokens.activeRig])
+            root.showPanel();
+    }
+    Timer { id: colourWait; interval: 200; onTriggered: root.showPanel() }
+    Timer { id: scanWait; interval: 3000; running: true; onTriggered: root.showPanel() }
+    Connections {
+        target: Palettes
+        function onByRigChanged() { root.showIfColoured(); }
+    }
+    Connections {
+        target: Tokens
+        function onActiveRigChanged() { root.showIfColoured(); }
+    }
+
     Connections {
         target: Rigs
         function onListChanged() {
+            if (!root.coloured) colourWait.start();
             const i = Rigs.list.findIndex(r => r.active);
             if (i >= 0) root.currentIndex = i;
             if (root.switchTo !== "" && !root.switchToHandled && Rigs.list.length > 0) {
@@ -678,7 +707,7 @@ ShellRoot {
                 Rectangle {
                     id: panel
                     anchors.centerIn: parent
-                    visible: opacity > 0
+                    visible: opacity > 0 && root.coloured
                     opacity: root.phase === "picker" && !root.asking ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.durEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.effectsCurve } }
                     width: pickerCol.width + 40
@@ -706,7 +735,7 @@ ShellRoot {
                         }
 
                         Repeater {
-                            model: Rigs.list
+                            model: root.coloured ? Rigs.list : []
                             RigCard {
                                 id: card
                                 required property int index

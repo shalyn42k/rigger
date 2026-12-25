@@ -219,7 +219,7 @@ pal() { mkrig "$1" hypr; printf "$2" > "$TMP/rigs/$1/palette"; }
 
 mkrig none hypr
 expect "no palette file: both columns empty" "$(scan none 7)|$(scan none 8)" "|"
-expect "no palette file: eight columns" "$("$REPO/bin/rigger" scan | awk -F'\t' '{ print NF }')" "8"
+expect "no palette file: nine columns" "$("$REPO/bin/rigger" scan | awk -F'\t' '{ print NF }')" "9"
 
 pal abs "$TMP/pick/colours.json\n"
 expect "the path a palette file names" "$(scan abs 7)" "$TMP/pick/colours.json"
@@ -287,5 +287,14 @@ started="$(date +%s)"; got="$(timeout 10 "$REPO/bin/rigger" scan | grep -c .)"
 [[ "$got" -gt 5 && $(( $(date +%s) - started )) -lt 5 ]] && ok "a palette file with no end holds nobody" || bad "scan: $got lines after $(( $(date +%s) - started )) s"
 rm -f "$TMP/rigs/endless/palette"
 expect "a huge junk palette file: empty columns" "$(scan binary 7)|$(scan binary 8)" "|"
+
+# The ninth column says which picture it is, for the colours taken from it.
+mkrig stamped hypr
+expect "no wallpaper: no stamp" "$(scan stamped 9)" ""
+img "$TMP/rigs/stamped/wallpapers/a.png"
+one="$(scan stamped 9)"
+[[ -n "$one" && "$one" == "$(scan stamped 9)" ]] && ok "the same picture: the same stamp" || bad "stamp: $one"
+printf 'other' > "$TMP/rigs/stamped/wallpapers/a.png"
+[[ "$(scan stamped 9)" != "$one" ]] && ok "another picture at the same path: another stamp" || bad "stamp: still $one"
 
 exit $fail

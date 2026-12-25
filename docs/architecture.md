@@ -25,7 +25,12 @@ the colour file its `palette` names and its layout word; `src/shared/palette.js`
 holds the pure part (which keys a JSON has, the accent of a picture, the derived
 tokens). `Quantizer.qml` is loaded by name, so that a quickshell without
 `ColorQuantizer` loses only the colours taken from wallpapers. The colours
-arrive after the window is up: it never waits for them.
+of the active rig come before its panel is drawn, and stay until it closes. An
+accent taken from a wallpaper is kept in `accents.json` in the state folder, with
+the path, inode, time and size of the picture (`rigger scan`, last column), and is
+there with the list of rigs. A picture not seen before is read first, 45-95 ms; past
+200 ms the panel opens grey and stays so. Every opening reads all rigs, so a switch
+finds the target's accent there.
 
 `contract.lua` and `remap.lua` are shared: the compositor and the command-line
 tools load the same file, so a bind is parsed one way everywhere.
@@ -61,7 +66,8 @@ tools load the same file, so a bind is parsed one way everywhere.
   goes well removes it), `session` (whose
   `session.sh` is running, and the script that stops it), `last-switch` (where the last switch's time went: one
   line per stage in milliseconds, plus the overlay's own lines; each switch
-  starts a new file and the nine before it rotate to `last-switch.1` … `.9`). `contract-applied` lives in a second folder,
+  starts a new file and the nine before it rotate to `last-switch.1` … `.9`),
+  `accents.json` (the colours read from wallpapers, a cache). `contract-applied` lives in a second folder,
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
 - `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch.
 - `${XDG_DATA_HOME:-~/.local/share}/rigger-rigs/<name>/`, mode 700 — a user's

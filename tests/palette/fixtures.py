@@ -70,4 +70,4 @@ rigs = [
     ("bare", "", "", "", ""),
 ]
 for name, wallpaper, role, palette, style in rigs:
-    print("\t".join([name, "lua", wallpaper, role, "", "", palette, style]))
+    print("\t".join([name, "lua", wallpaper, role, "", "", palette, style, "1:2:3" if wallpaper else ""]))

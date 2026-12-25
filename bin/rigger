@@ -616,7 +616,7 @@ cmd_scan() {
     # The registry is read ONCE. Looking every rig up by name again (rigs_path,
     # rig_file) re-parsed the whole registry and re-walked every rig per lookup:
     # 0.8 s for 5 rigs, 11 s for 20 — and the switcher waits for this to open.
-    local name path hypr root role logo wallpaper current on=""
+    local name path hypr root role logo wallpaper current stamp on=""
     [[ ! -f "$(rigger_state_dir)/active" ]] || on="$(sed -n 2p "$(rigger_state_dir)/active")"
     while IFS=$'\t' read -r name path hypr root; do
         role=""
@@ -631,8 +631,12 @@ cmd_scan() {
         [[ "$wallpaper" != *[[:cntrl:]]* ]] || wallpaper=""
         [[ "$role" != *[[:cntrl:]]* ]] || role=""
         [[ "$logo" != *[[:cntrl:]]* ]] || logo=""
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-            "$name" lua "$wallpaper" "$role" "$logo" "$current" "$RIGART_PALETTE" "$RIGART_STYLE"
+        # Which picture it is, not only where: a shell may write every new
+        # wallpaper to the same path.
+        stamp=""
+        [[ -z "$wallpaper" ]] || stamp="$(stat -Lc '%i:%.Y:%s' -- "$wallpaper" 2>/dev/null || true)"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$name" lua "$wallpaper" "$role" "$logo" "$current" "$RIGART_PALETTE" "$RIGART_STYLE" "$stamp"
     done < <(rigs_entries 2>/dev/null)
 }
 

@@ -10,7 +10,14 @@ Singleton {
     // rig's palette; this only picks the right one by the active rig, which
     // rig-active reads from rigger's state file.
     property string activeRig: ""
-    property var c: activeRig ? Palettes.paletteFor(activeRig) : Palettes.fallback
+    property var c: held ? held : Palettes.paletteFor(activeRig)
+    property var held: null
+
+    // From here on the window keeps the colours it has.
+    function hold() {
+        if (!root.held)
+            root.held = root.c;
+    }
 
     readonly property var springCurve: [0.38, 1.21, 0.22, 1, 1, 1]
     readonly property var effectsCurve: [0.34, 0.8, 0.34, 1, 1, 1]

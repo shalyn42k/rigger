@@ -37,14 +37,14 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }
 
-    property var scanned: []   // [{name, engine, wallpaper, role, logo, current, palette, style}]
+    property var scanned: []   // [{name, engine, wallpaper, role, logo, current, palette, style, stamp}]
     function parseScan(t) {
-        // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current<TAB>palette<TAB>style
+        // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current<TAB>palette<TAB>style<TAB>stamp
         // (empty fields allowed)
         root.scanned = t.trim().split("\n").filter(l => l).map(l => {
             const p = l.split("\t");
             return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "", current: p[5] === "1",
-                     palette: p[6] || "", style: p[7] || "" };
+                     palette: p[6] || "", style: p[7] || "", stamp: p[8] || "" };
         });
         root.refresh();
     }

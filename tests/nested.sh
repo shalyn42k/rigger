@@ -17,13 +17,15 @@
 # under a resting pointer takes the marked rig, a moved pointer chooses, a click
 # works without a move. `locked` locks the session with a real lock client that
 # belongs to the rig on screen: the switch is refused, the lock lives and opens,
-# and the switch goes through afterwards. `early` is only measured: how long before the last part of the new
+# and the switch goes through afterwards. `colours` opens the picker over rigs
+# with a wallpaper and looks at every frame: it must never change its colours
+# while it is open. `early` is only measured: how long before the last part of the new
 # shell was on screen the overlay had gone (negative: it went after).
 #
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua kept-dead slow-all pointer locked)
+SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua kept-dead slow-all pointer locked colours)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -377,6 +379,102 @@ QML
     printf '%s\n' "$must" >> /out/row
 }
 
+# ── the colours ──
+# A wallpaper as big as a real one, so that reading its colours takes time.
+big_png() {   # <file> <r> <g> <b>
+    python3 -I -c '
+import struct, sys, zlib
+w, h = 4096, 2731
+rgb = [int(c) for c in sys.argv[2:5]]
+row = b"\0" + b"".join(bytes(min(255, c + (x * 7 + x // 9) % 40) for c in rgb) for x in range(w))
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress(row * h, 1)) + chunk(b"IEND", b""))
+' "$@"
+}
+
+# Open the picker and close it again. Every frame of its panel goes to
+# /tmp/frames-<name>/<ms since the key>.ppm; frames_said reads them.
+open_picker() {   # <name>
+    local name="$1" dir="/tmp/frames-$1" menu t0 x y
+    read -r x y < <(hyprctl monitors | awk -v m="${MONITORS[0]}" '
+        /^Monitor / { on = $2 == m; next }
+        on && $2 == "at" { split($1, size, /[x@]/); split($3, at, "x") }
+        on && $1 == "scale:" { printf "%d %d\n", at[1] + size[1] / $2 / 2, at[2] + size[2] / $2 / 2; exit }')
+    mkdir -p "$dir"
+    : > /tmp/layers
+    t0="$(now_ms)"
+    timeout 20 "$HOME/.config/hypr-shared/bin/rigger" menu > "/out/$name-menu.log" 2>&1 &
+    menu=$!
+    while (( $(now_ms) < t0 + 1800 )); do
+        grim -g "$(( x - 170 )),$(( y - 100 )) 340x200" -t ppm "/tmp/frame.ppm" && mv /tmp/frame.ppm "$dir/$(printf %05d $(( $(now_ms) - t0 ))).ppm"
+    done
+    key Escape
+    wait_for 10 overlay_went || FAILS+=("$name: the picker did not close")
+    wait "$menu" 2>/dev/null
+}
+
+# `<name> <ms the panel was first seen at> <its colours in order>`: of the title,
+# and of the marked card, the upper one, right of its name.
+frames_said() {
+    python3 -I -c '
+import glob, os, sys
+def hue(c):
+    r, g, b = c
+    return "red" if r > max(g, b) else "teal" if abs(g - b) < (g - r) / 2 else "green" if g > b else "blue"
+said, first = [], None
+for path in sorted(glob.glob("/tmp/frames-%s/*.ppm" % sys.argv[1])):
+    head = open(path, "rb").read().split(b"\n", 3)
+    w = int(head[1].split()[0])
+    def at(x, y):
+        i = (int(y * w / 340) * w + int(x * w / 340)) * 3
+        return tuple(head[3][i:i + 3])
+    title = max((at(x / 2, y) for x in range(270, 410) for y in range(26, 36)), key=sum)
+    if max(title) < 110:
+        continue
+    if first is None:
+        first = int(os.path.basename(path)[:-4])
+    card = at(230, 81)
+    names = ["grey" if max(title) - min(title) < 0.1 * max(title) else hue(title)]
+    if max(card) - min(card) > 9:
+        names.append(hue(card))
+    for name in names:
+        if not said or said[-1] != name:
+            said.append(name)
+print(sys.argv[1], first, *said)
+' "$1" | tee -a /out/colours
+}
+
+colours_scenario() {
+    local monitors="$1" art="$HOME/.config/rigger/rigs" name got
+    mkdir -p "$art/a" "$art/b"
+    big_png "$art/a/wallpaper.png" 170 60 40
+    big_png "$art/b/wallpaper.png" 40 60 170
+    # The first may open grey, when the colours take too long; none may change.
+    for name in first second third; do open_picker "$name"; done
+    big_png "$art/a/wallpaper.png" 40 150 60
+    for name in changed after; do open_picker "$name"; done
+    # A picture that can't be read: no colours will come, the panel opens grey.
+    echo 'not a picture' > "$art/a/wallpaper.png"
+    open_picker unreadable
+    for name in first second third changed after unreadable; do
+        got="$(frames_said "$name")"
+        case "$got" in
+            "$name "[0-9]*" red")   [[ "$name" == [fst]* ]] || FAILS+=("$got") ;;
+            "$name "[0-9]*" green") [[ "$name" == [ca]* ]] || FAILS+=("$got") ;;
+            "$name "[0-9]*" grey")  [[ "$name" == first || "$name" == changed || "$name" == unreadable ]] || FAILS+=("$got") ;;
+            *) FAILS+=("$got") ;;
+        esac
+    done
+    mkdir -p /out/frames && cp -R /tmp/frames-* /out/frames/
+
+    local must=ok IFS=';'
+    (( ${#FAILS[@]} )) && must="FAIL ${FAILS[*]}"
+    printf '%s\t' colours "$monitors" "$(head -1 "$HOME/.local/state/rigger/active")" - - - - - - - - - > /out/row
+    printf '%s\n' "$must" >> /out/row
+}
+
 inside() {
     local scenario="$1" monitors="$2"
     # First of all: nothing of the caller's session may have got in. This part
@@ -404,11 +502,12 @@ inside() {
         broken-lua|kept-dead) broken=1; kinds=() ;;
         slow-all)     knobs=(T_WALL_MS=12000 T_BAR_MS=12000) ;;
         bare)         kinds=() ;;
-        pointer|locked) ;;
+        pointer|locked|colours) ;;
     esac
 
     make_fakes
-    make_rig a '#35507a' F5 F6
+    # A grey desktop, where the picker's own colours are what is seen.
+    make_rig a "$([[ "$scenario" == colours ]] && echo '#404040' || echo '#35507a')" F5 F6
     make_rig b '#7a4a35' F9 F10 "${knobs[@]}"
     (( broken )) && echo 'this is not lua(' >> "$HOME/rigs/b/.config/hypr/hyprland.lua"
     [[ "$scenario" != bare ]] || sed -i '/qs -c b/d' "$HOME/rigs/b/.config/hypr/hyprland.lua"
@@ -456,6 +555,10 @@ LUA
     fi
     if [[ "$scenario" == locked ]]; then
         locked_scenario "$monitors"
+        return
+    fi
+    if [[ "$scenario" == colours ]]; then
+        colours_scenario "$monitors"
         return
     fi
 
@@ -598,7 +701,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua kept-dead pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua kept-dead pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar colours plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done
