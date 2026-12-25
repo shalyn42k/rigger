@@ -167,10 +167,16 @@ function M.list(path)
     end
 
     local out, problems = {}, {}
-    local by_real, explicit = {}, {}
+    local by_real, explicit, dashed = {}, {}, {}
     local n = 0
 
     local function add(name, dir, from_scan)
+        -- `rigger switch -x` reads the name as an option. Judged after the whole
+        -- file is read: another line may give the folder a name that works.
+        if name:sub(1, 1) == "-" then
+            dashed[#dashed + 1] = { name = name, dir = dir }
+            return
+        end
         local rig = entry_for(name, dir)
         if not rig then
             if not from_scan then
@@ -231,6 +237,13 @@ function M.list(path)
     end
 
     f:close()
+    for _, d in ipairs(dashed) do
+        if M.find_hypr(d.dir) and not by_real[M.realpath(d.dir)] then
+            problems[#problems + 1] =
+                ('rig "%s": a name can\'t start with "-"; give it another on a line of its own: <name> = %s')
+                    :format(d.name, d.dir)
+        end
+    end
     for _, rig in ipairs(out) do rig.from_scan = nil end
     return out, problems
 end

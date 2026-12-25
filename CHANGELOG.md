@@ -12,6 +12,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A program started by a rig's key no longer fills memory with what it
   prints.** A shell that ran for hours wrote all of its error output into the
   runtime folder; now only the last line is kept.
+- **A rig whose name starts with `-` is refused**, because `rigger switch` took
+  it for an option. `rigger doctor` says so for a folder of that name; give it
+  another one with a `<name> = <path>` line in `rigs.conf`.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.

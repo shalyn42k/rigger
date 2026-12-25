@@ -222,10 +222,17 @@ rigs_entries() {
     [[ -f "$conf" ]] || return 0
 
     local -a e_name=() e_path=() e_hypr=() e_root=() e_scan=()
+    local -a d_name=() d_dir=()
     local -A seen=()
 
     _rigs_add() {
         local name="$1" dir="$2" from_scan="$3" hypr root real idx replace
+        # `rigger switch -x` reads the name as an option. Judged after the whole
+        # file is read: another line may give the folder a name that works.
+        if [[ "$name" == -* ]]; then
+            d_name+=("$name"); d_dir+=("$dir")
+            return 0
+        fi
         if ! hypr="$(rigs__find_hypr "$dir")"; then
             [[ "$from_scan" == 1 ]] \
                 || echo "problem: rig \"$name\": no hypr/hyprland.lua (or hyprland.lua at the top) found in $dir" >&2
@@ -285,6 +292,12 @@ rigs_entries() {
     done < "$conf"
 
     local i
+    for i in "${!d_name[@]}"; do
+        rigs__find_hypr "${d_dir[$i]}" >/dev/null || continue
+        real="$(readlink -f -- "${d_dir[$i]}")"
+        [[ -z "${seen[$real]:-}" ]] || continue
+        echo "problem: rig \"${d_name[$i]}\": a name can't start with \"-\"; give it another on a line of its own: <name> = ${d_dir[$i]}" >&2
+    done
     for i in "${!e_name[@]}"; do
         [[ -n "${e_name[$i]}" ]] || continue
         printf '%s\t%s\t%s\t%s\n' "${e_name[$i]}" "${e_path[$i]}" "${e_hypr[$i]}" "${e_root[$i]}"
