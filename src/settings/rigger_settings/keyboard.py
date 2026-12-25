@@ -275,6 +275,7 @@ class Move:
     rig: str | None
     kind: str
     what: str
+    does: tuple
 
 
 class Pick:
@@ -527,7 +528,8 @@ class KeyboardWindow(Adw.Window):
     # ── moving from the panel ─────────────────────────────────────────────
 
     def _start_move(self, offer, row, line):
-        self.moving = Move(row.keys, offer.rig, offer.kind, pick_title(offer, row, line))
+        self.moving = Move(row.keys, offer.rig, offer.kind, pick_title(offer, row, line),
+                           offer.does)
         self.rig_drop.set_sensitive(False)
         self.density.set_sensitive(False)
         self._paint()
@@ -536,7 +538,7 @@ class KeyboardWindow(Adw.Window):
     def _moving_offer(self):
         m = self.moving
         return model.find_offer(self.by_keys, self.win.rigs, m.keys, m.rig, m.kind,
-                                self.win.active)
+                                self.win.active, m.does)
 
     def _end_move(self):
         keys, self.moving = self.moving.keys, None

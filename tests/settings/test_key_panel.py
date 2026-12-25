@@ -49,6 +49,15 @@ class Lines(unittest.TestCase):
         rigs = [rig("a", [b(K, "x", owner="machine")]), rig("b", [b(K, "x", owner="b")])]
         self.assertEqual(len(m.rig_lines(m.build_rows(rigs)[0], ["a", "b"])), 2)
 
+    def test_functions_are_never_called_the_same(self):
+        # The dump says only "function": two of them may do different things.
+        rigs = [rig("a", [b(K, "function")]), rig("b", [b(K, "function", owner="b")])]
+        self.assertEqual([x.rigs for x in m.rig_lines(m.build_rows(rigs)[0], ["a", "b"])],
+                         [["a"], ["b"]])
+        shared = [rig(n, [b(K, "function", owner="shared", source="contract", action="menu")])
+                  for n in "ab"]
+        self.assertEqual(len(m.rig_lines(m.build_rows(shared)[0], ["a", "b"])), 1)
+
     def test_where(self):
         self.assertEqual(m.where_label(["a", "b"], ["a", "b"]), "in both rigs")
         self.assertEqual(m.where_label(["a", "b", "c"], ["a", "b", "c"]), "in every rig")
@@ -131,9 +140,31 @@ class AfterAnEdit(unittest.TestCase):
         _, (_, offers) = state([a, dropped], K, rig_filter="b")
         self.assertEqual(offers.offers[0].kind, "restore")
 
+    def test_find_offer_loses_a_bind_that_took_the_keys_place(self):
+        def offer(rigs, does, kind="move", name="a"):
+            return m.find_offer(m.index(m.build_rows(rigs)), rigs, K, name, kind, "a", does)
+
+        was = [rig("a", [b(K, "x")])]
+        does = state(was, K)[0][1].offers[0].does
+        self.assertIsNotNone(offer(was, does))
+        self.assertIsNone(offer([rig("a", [b(K, "y")])], does))
+        # Two functions read alike; where the bind came from tells them apart.
+        was = [rig("a", [b(K, "function")])]
+        does = state(was, K)[0][1].offers[0].does
+        self.assertIsNotNone(offer(was, does))
+        moved = [{"from": "SUPER + P", "to": K, "applied": True}]
+        self.assertIsNone(offer([rig("a", [b(K, "function")], moved)], does))
+        # A shared key: the other action must not be the one that changes.
+        def shared(action):
+            return [rig("a", [b(K, "z", owner="shared", source="contract", action=action)])]
+        does = state(shared("menu"), K)[0][1].offers[0].does
+        self.assertIsNotNone(offer(shared("menu"), does, "change_key", None))
+        self.assertIsNone(offer(shared("lock"), does, "change_key", None))
+
     def test_find_offer_loses_a_moved_key_and_a_renamed_rig(self):
         def find(rigs, name="a"):
-            return m.find_offer(m.index(m.build_rows(rigs)), rigs, K, name, "move", "a")
+            return m.find_offer(m.index(m.build_rows(rigs)), rigs, K, name, "move", "a",
+                                ("x", K))
 
         self.assertEqual(find([rig("a", [b(K, "x")])]).to_argv("SUPER + O"),
                          ["kbm", "remap", "a", K, "SUPER + O"])

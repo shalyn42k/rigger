@@ -102,7 +102,9 @@ class KeyPanel(Gtk.Box):
             text.append(_label("Not bound", "heading"))
         text.append(_label(model.where_label(line.rigs, names), "kp-small"))
         if line.bind:
-            text.append(_label(line.bind["dispatcher"], "dim-label", "kp-small", lines=2))
+            # Selectable, to copy a command out.
+            text.append(_label(line.bind["dispatcher"], "dim-label", "kp-small", lines=2,
+                               selectable=True))
 
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                        valign=Gtk.Align.CENTER)

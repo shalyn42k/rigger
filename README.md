@@ -112,7 +112,8 @@ looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-l
 - **Keyboard button (⌨).** The keyboard map: which keys are free and which are
   taken, for the modifiers you select. Click a key and the panel beside the
   keys says what each rig does with it (rigs that do the same share a line),
-  and moves, removes or puts back a bind there. After **Move**, press the new
+  and moves, removes or puts back a bind there, or changes the key of an action
+  every rig shares. After **Move**, press the new
   key on the map; **Cancel** or Escape keeps things as they were. The keys grow
   and shrink with the window; where that leaves them larger, as in a narrow or
   tall window, the panel goes below them.

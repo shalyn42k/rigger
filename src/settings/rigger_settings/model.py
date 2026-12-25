@@ -271,6 +271,8 @@ def rig_lines(row, names):
             # dispatcher from hypr-local or the contract is another line.
             owner = bind.get("owner")
             kind = (bind["dispatcher"], owner if owner in ("shared", "machine") else "rig")
+            if kind == ("function", "rig"):
+                kind += (name,)      # all the dump says of any Lua function
         lines.setdefault(kind, Line([], bind)).rigs.append(name)
     return list(lines.values())
 
@@ -302,6 +304,7 @@ class Offer:
     argv: list | None = None
     to_argv: Callable | None = None     # for a move: the new combo -> argv
     tip: str = ""
+    does: tuple = ()             # which bind this is, to know it again after a reload
 
 
 @dataclass
@@ -335,12 +338,14 @@ def line_offers(row, rigs, line, target):
             if owner == "shared" and row.action:
                 action = row.action
                 return LineOffers(
-                    [Offer("change_key", None, to_argv=lambda to: set_cmd(action, to))],
+                    [Offer("change_key", None, to_argv=lambda to: set_cmd(action, to),
+                           does=(action,))],
                     note=f"“{action}” is shared by every rig")
             return LineOffers([])
         rig = by_name[name]
         offers = [Offer("move", name, to_argv=lambda to: move_cmd(rig, row, to),
-                        tip=f"Move to another key in {name}"),
+                        tip=f"Move to another key in {name}",
+                        does=(line.bind["dispatcher"], _source(rig, row))),
                   Offer("remove", name, remove_cmd(rig, row),
                         tip=f"{row.keys} stops doing anything in {name}")]
         undo = undo_cmd(rig, row)
@@ -349,17 +354,18 @@ def line_offers(row, rigs, line, target):
     return LineOffers(offers, change_in=name if len(line.rigs) > 1 else "")
 
 
-def find_offer(by_keys, rigs, keys, rig, kind, target):
+def find_offer(by_keys, rigs, keys, rig, kind, target, does):
     """The same offer in the binds as they are now, or None if it is gone.
 
-    A move waits for a second click, and the binds can be reloaded meanwhile.
+    A move waits for a second click, and the binds can be reloaded meanwhile:
+    another bind on the same key is not the one that was being moved.
     """
     row = by_keys.get(keys)
     if row is None:
         return None
     for line in rig_lines(row, [r.name for r in rigs]):
         for offer in line_offers(row, rigs, line, rig or target).offers:
-            if (offer.kind, offer.rig) == (kind, rig):
+            if (offer.kind, offer.rig, offer.does) == (kind, rig, does):
                 return offer
     return None
 
