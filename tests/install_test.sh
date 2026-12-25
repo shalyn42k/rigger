@@ -105,6 +105,17 @@ out="$(run)"; code=$?
 out="$(run)"
 [[ "$out" == *"already up to date"* ]] && ok "a third run has nothing to do" || bad "uptodate: $out"
 
+# Far behind: `git log | head` under pipefail ended the installer half way, with
+# the code updated and nothing after it done.
+( cd "$TMP/src"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  tree="$(git rev-parse 'HEAD^{tree}')"; at="$(git rev-parse HEAD)"
+  for i in $(seq 400); do at="$(git commit-tree "$tree" -p "$at" -m "feat: number $i, with a subject long enough to fill the pipe a little sooner than a short one would")"; done
+  git reset -q --hard "$at" )
+out="$(run)"; code=$?
+[[ $code == 0 && "$out" == *"feat: number 400,"* && "$out" == *"Setting rigger up"* ]] \
+    && ok "an update over 400 commits runs to its end" || bad "far behind: $code $(tail -3 <<< "$out")"
+[[ "$out" == *"and 380 more"* && "$out" != *"number 380,"* ]] && ok "and lists the last twenty" || bad "list: $(grep -c number <<< "$out")"
+
 # ── local changes in the clone are never thrown away ────────────────────────
 echo "# mine" >> "$CLONE/README.md"
 git -C "$TMP/src" -c user.name=t -c user.email=t@t commit -qm "feat: later" --allow-empty

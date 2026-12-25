@@ -128,7 +128,10 @@ if [[ -d "$DIR/.git" ]]; then
                 ok "already up to date"
             else
                 ok "updated:"
-                git -C "$DIR" log --format="      %s" "$old..$new" | head -20
+                # Not `| head`: under pipefail that ends the whole script.
+                git -C "$DIR" log -n 20 --format="      %s" "$old..$new"
+                count="$(git -C "$DIR" rev-list --count "$old..$new")"
+                (( count <= 20 )) || info "  … and $(( count - 20 )) more"
             fi
         else
             warn "couldn't fast-forward (offline, or the branch diverged) — kept the current version"
