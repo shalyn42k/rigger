@@ -322,7 +322,7 @@ end
 -- reconciliation as everything else.
 raw_on("hyprland.start", function()
     __rigger.collect()
-    raw_exec(BIN .. "rigger login")
+    raw_exec(sh_quote(BIN .. "rigger") .. " login")
 end)
 
 __rigger.collecting = false

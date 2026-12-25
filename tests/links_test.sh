@@ -163,6 +163,43 @@ links_release_all && bad "release says all is well" || ok "release returns non-z
 [ ! -e "$cfg/foot" ] && [ ! -L "$cfg/foot" ] && ok "the other links are gone" || bad "foot remains"
 [ "$(cat "$cfg/kitty.pre-rig/a")" = old ] && ok "kitty.pre-rig is intact" || bad "kitty.pre-rig lost"
 
+# ── 9. a user's own link ───────────────────────────────────────────────────
+echo "9. a link the user made (stow)"
+reset
+mkdir -p "$HOME/dots/kitty"; echo stow > "$HOME/dots/kitty/a"
+ln -s "$HOME/dots/kitty" "$cfg/kitty"
+links_apply alpha
+[ "$(readlink "$cfg/kitty.pre-rig")" = "$HOME/dots/kitty" ] && ok "it is kept as kitty.pre-rig" || bad "the link is gone"
+points_into "$cfg/kitty" "$alpha" && ok "kitty links into the rig" || bad "kitty not linked into the rig"
+links_apply beta; links_apply alpha
+[ -z "$(find "$cfg" -name '*.pre-rig.pre-rig')" ] && [ "$(find "$cfg" -name '*.pre-rig' | wc -l)" -eq 1 ] \
+    && ok "rigger's own links are never kept aside" || bad "extra: $(find "$cfg" -name '*.pre-rig*')"
+links_release_all
+[ "$(readlink "$cfg/kitty")" = "$HOME/dots/kitty" ] && [ ! -L "$cfg/kitty.pre-rig" ] && ok "and it comes back" || bad "not back: $(readlink "$cfg/kitty")"
+
+# Cut off after rigger's link was made and before the manifest was written whole.
+reset
+ln -s "$HOME/dots/kitty" "$cfg/kitty"
+mkdir -p "$(rigger_state_dir)"; : > "$(links_manifest)"
+links__claim "$alpha/kitty" "$cfg/kitty"
+links_apply alpha
+[ "$(readlink "$cfg/kitty.pre-rig")" = "$HOME/dots/kitty" ] && ok "after a run cut off, the kept link is still the user's" || bad "kept: $(readlink "$cfg/kitty.pre-rig")"
+
+# With kitty.pre-rig taken, the switch still goes on and says where the link led.
+reset
+ln -s "$HOME/dots/kitty" "$cfg/kitty"; mkdir "$cfg/kitty.pre-rig"
+said="$(links_apply alpha 2>&1)" && ok "kitty.pre-rig taken: the switch goes on" || bad "it failed: $said"
+[[ "$said" == *"$HOME/dots/kitty"* ]] && ok "and says where the link led" || bad "said: $said"
+reset
+
+# ── 10. rigger's own folders inside a rig ──────────────────────────────────
+echo "10. a rig that holds rigger and hypr-shared"
+mkdir -p "$alpha/rigger" "$alpha/hypr-shared"
+[ "$(rigs_links alpha | tr '\n' ' ')" = "foot kitty " ] && ok "bash: neither goes to ~/.config" || bad "bash: $(rigs_links alpha | tr '\n' ' ')"
+got="$(LUA_PATH="$REPO/lib/?.lua;;" lua -e 'local r = require("rigs"); print(table.concat(r.links(r.find("alpha")), " "))')"
+[ "$got" = "foot kitty" ] && ok "lua: neither goes to ~/.config" || bad "lua: $got"
+rmdir "$alpha/rigger" "$alpha/hypr-shared"
+
 # ── the real home was never touched ────────────────────────────────────────
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"
 

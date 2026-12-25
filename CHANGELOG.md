@@ -39,13 +39,18 @@ The `curl` command in the README always takes the new script.
 ### Changed
 
 - **Switching is faster.** The programs rigger started for the old rig stop all
-  at once, and one that is slow to leave is killed after 4 seconds.
+  at once, and one that is slow to leave is asked again after a second and
+  killed after 4. That can include programs opened from the old rig's
+  launcher, when its shell runs them as its own.
 - The switcher waits for the new rig's wallpaper on every monitor, 8 seconds at
   most, so you don't see an empty desktop.
 - **Choosing the rig that is already on refreshes it.** Its config and theme are
-  read again, a program that died is started, and its shell keeps running.
+  read again, a program from its autostart that died is started, and its shell
+  keeps running. A shell the rig starts from its `session.sh` is not started
+  again: switch to another rig and back.
   A notification says how it went.
-- Two switches started together take turns; the last one asked for wins.
+- Two switches started together take turns, and the second one wins. A switch
+  that is stuck is waited for 20 seconds.
 - `~/.config/hypr` itself is refused as a rig: after `rigger install` that folder
   is rigger's. If your `rigs.conf` names it, rigger says which line to take out.
 - The keybind map shows the keys from `~/.config/hypr-local/hyprland.lua`.
@@ -60,7 +65,11 @@ The `curl` command in the README always takes the new script.
 - An update that brought more than twenty changes stopped half way.
 - A rig folder with a quote or `$(...)` in its name could run as a command.
 - `kbm list` failed or printed nothing.
-- Rigger's own keys didn't work with a space in the path to your home.
+- With a space in the path to your home, rigger's own keys didn't work and
+  login started nothing.
+- A link of your own in `~/.config` (from stow, say) was replaced by the rig's and
+  didn't come back on uninstall. It is now kept and given back, like a folder.
+- A rig that holds a folder named `rigger` took the place of rigger's settings.
 - `rigger doctor` kept showing an error that had been fixed.
 - A rig's wallpaper script that hung, hung the switcher with it.
 - A failed write to `rigs.conf` or `contract.conf` was reported as done.

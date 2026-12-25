@@ -71,4 +71,18 @@ load
 [[ "$(err)" == *local-oops* && "$(err)" != *old* ]] && ok "broken hypr-local: last-error holds its error" \
     || bad "broken hypr-local: last-error is: $(err)"
 
+# 5. a space in the path to the home folder: login is started all the same
+export HOME="$TMP/a home" XDG_CONFIG_HOME="$TMP/a home/.config"
+mkdir -p "$XDG_CONFIG_HOME/hypr-shared/bin"
+printf '#!/bin/sh\necho "started: $*"\n' > "$XDG_CONFIG_HOME/hypr-shared/bin/rigger"
+chmod +x "$XDG_CONFIG_HOME/hypr-shared/bin/rigger"
+cp "$REPO"/.config/hypr-shared/*.lua "$XDG_CONFIG_HOME/hypr-shared/"
+setup ""
+lua -e 'hl = require("hl_stub").new()
+        hl.on = function(event, f) if event == "hyprland.start" then START = f end end
+        hl.exec_cmd = function(cmd) if cmd:find("login", 1, true) then io.stderr:write(cmd) end end
+        dofile(arg[0]); START()' "$XDG_CONFIG_HOME/hypr-shared/entry.lua" >"$TMP/out" 2>"$TMP/cmd" < /dev/null || true
+[[ "$(sh -c "$(cat "$TMP/cmd")" 2>&1)" == "started: login" ]] && ok "a space in HOME: login is started" \
+    || bad "login command: $(cat "$TMP/cmd")"
+
 exit $failed

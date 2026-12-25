@@ -329,7 +329,8 @@ rigs_links() {
     while IFS= read -r name; do
         [[ "$name" == .* ]] && continue
         [[ "$name" == "hypr" ]] && continue
-        case "$name" in actions|patches|theme) continue ;; esac
+        # rigger and hypr-shared are rigger's own places in ~/.config.
+        case "$name" in actions|patches|theme|rigger|hypr-shared) continue ;; esac
         [[ -d "$root/$name" ]] || continue
         if [[ -f "$exclude" ]] && grep -qx -- "$name" "$exclude"; then continue; fi
         echo "$name"

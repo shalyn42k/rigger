@@ -125,7 +125,7 @@ links_preflight() {
 
     while IFS=$'\t' read -r target link; do
         [[ -n "$link" ]] || continue
-        [[ -L "$link" ]] && continue      # a symlink is ours to replace
+        [[ -L "$link" ]] && continue      # ours, or kept aside if there is room
         [[ -e "$link" ]] || continue      # free
         backup="$link.pre-rig"
         if [[ -e "$backup" || -L "$backup" ]]; then
@@ -146,7 +146,19 @@ links__claim() {
             return 1
         fi
         mv "$link" "$backup" || return 1
+    elif [[ -L "$link" ]] && ! grep -qxF -- "$link" "$(links_manifest)" 2>/dev/null; then
+        # A link rigger didn't make (stow makes them): kept like a folder. With the
+        # place taken the switch goes on, and the one thing lost is said.
+        if [[ -e "$backup" || -L "$backup" ]]; then
+            echo "links: $link was a link to $(readlink "$link"); replaced, because $backup is already taken" >&2
+        else
+            mv -T -- "$link" "$backup" || return 1
+        fi
     fi
+    # Listed before it is made: a run cut off here must not take rigger's own link
+    # for the user's next time.
+    mkdir -p "$(rigger_state_dir)"
+    grep -qxF -- "$link" "$(links_manifest)" 2>/dev/null || printf '%s\n' "$link" >> "$(links_manifest)" || return 1
     mkdir -p "$(dirname "$link")"
     # -T: a link is replaced, never made inside a folder that is in the way.
     ln -sfnT "$target" "$link"

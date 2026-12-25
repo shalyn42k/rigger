@@ -32,7 +32,9 @@ tools load the same file, so a bind is parsed one way everywhere.
   works through `~/.config/.hypr-rigger-*`, its own temporary names, and moves
   files it didn't make to `~/.config/hypr.leftover`.
 - `~/.config/<dir>` for each folder the active rig ships — symlinks, listed in
-  a manifest so the next switch removes exactly what the last one made.
+  a manifest so the next switch removes exactly what the last one made. A link
+  that was there and isn't in the manifest is the user's: it is kept as
+  `*.pre-rig`, like a folder.
 - `~/.config/hypr-shared` — a symlink to this repo's `.config/hypr-shared`,
   whose `bin` is itself a symlink to `bin/`. Binds, the entry point and the QML
   all call `~/.config/hypr-shared/bin/rigger`. Break either link and nothing

@@ -17,7 +17,8 @@ local M = {}
 
 -- Service directories of rigger itself: they sit next to the rig's config
 -- directories but must never be linked into ~/.config.
-local SERVICE_DIRS = { actions = true, patches = true, theme = true }
+local SERVICE_DIRS = { actions = true, patches = true, theme = true,
+                       rigger = true, ["hypr-shared"] = true }   -- rigger's own places in ~/.config
 
 -- Keys that mean something to rigger rather than naming a rig. `rigs` scans a
 -- folder; `active` and `dotfiles` are left over from the layout before rigger
