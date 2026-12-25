@@ -166,6 +166,7 @@ ShellRoot {
         }
         root.askCode = code;
         root.askNeeds = needs;
+        root.showPanel();
         root.asking = true;
     }
 
@@ -582,7 +583,7 @@ ShellRoot {
     // without an accent. `scanWait` is for a scan that never answers.
     property bool coloured: false
     function showPanel() {
-        if (root.coloured)
+        if (root.coloured || root.quitting)
             return;
         Tokens.hold();
         root.coloured = true;
@@ -604,8 +605,8 @@ ShellRoot {
 
     Connections {
         target: Rigs
+        function onAnsweredChanged() { if (!root.coloured) colourWait.start(); }
         function onListChanged() {
-            if (!root.coloured) colourWait.start();
             const i = Rigs.list.findIndex(r => r.active);
             if (i >= 0) root.currentIndex = i;
             if (root.switchTo !== "" && !root.switchToHandled && Rigs.list.length > 0) {
@@ -698,7 +699,7 @@ ShellRoot {
                     if (root.asking) {
                         if (root.askCode === 1)
                             root.startSwitch(root.target, true);
-                    } else if (root.phase === "picker" && Rigs.list.length) {
+                    } else if (root.phase === "picker" && root.coloured && Rigs.list.length) {
                         root.select(Rigs.list[root.currentIndex].name);
                     }
                 }

@@ -29,7 +29,7 @@ of the active rig come before its panel is drawn, and stay until it closes. An
 accent taken from a wallpaper is kept in `accents.json` in the state folder, with
 the path, inode, time and size of the picture (`rigger scan`, last column), and is
 there with the list of rigs. A picture not seen before is read first, 45-95 ms; past
-200 ms the panel opens grey and stays so. Every opening reads all rigs, so a switch
+200 ms the panel opens grey and stays so (3 s if `rigger scan` never answers). Every opening reads all rigs, so a switch
 finds the target's accent there.
 
 `contract.lua` and `remap.lua` are shared: the compositor and the command-line

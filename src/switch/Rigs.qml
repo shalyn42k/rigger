@@ -38,6 +38,7 @@ Singleton {
     }
 
     property var scanned: []   // [{name, engine, wallpaper, role, logo, current, palette, style, stamp}]
+    property bool answered: false   // the scan has ended, with rigs or without
     function parseScan(t) {
         // lines of the form: name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current<TAB>palette<TAB>style<TAB>stamp
         // (empty fields allowed)
@@ -47,6 +48,7 @@ Singleton {
                      palette: p[6] || "", style: p[7] || "", stamp: p[8] || "" };
         });
         root.refresh();
+        root.answered = true;
     }
 
     function refresh() {
