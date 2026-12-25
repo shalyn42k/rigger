@@ -252,6 +252,32 @@ nogit --no-deps
 export HOME="$kept_home" XDG_CONFIG_HOME="$kept_home/.config" \
        XDG_STATE_HOME="$kept_home/.local/state" XDG_DATA_HOME="$kept_home/.local/share"
 
+# ── ~/.local/bin not on PATH: how to add it, never done for the user ────────
+fresh home5
+rcs() { find "$HOME" -maxdepth 3 \( -name '.bashrc' -o -name '.zshrc' -o -name 'config.fish' \) | wc -l; }
+line='export PATH="$HOME/.local/bin:$PATH"'
+for shell in bash zsh fish; do
+    case $shell in
+        bash) want="add this line to ~/.bashrc:  $line" ;;
+        zsh)  want="add this line to ~/.zshrc:  $line" ;;
+        fish) want="run this once:  fish_add_path ~/.local/bin" ;;
+    esac
+    answers ""
+    export SHELL="/usr/bin/$shell"
+    out="$(run --no-deps)"
+    [[ "$out" == *"$want"* ]] && ok "$shell: the line for its PATH" || bad "$shell: $out"
+    [[ "$(tail -n 1 <<< "$out")" == *"$HOME/.local/bin/rigger install" ]] \
+        && ok "$shell, no rigs: the last line has the full path" || bad "$shell last line: $(tail -n 1 <<< "$out")"
+done
+[[ "$(rcs)" == 0 ]] && ok "no rc file is written" || bad "written: $(find "$HOME" -name '.*rc')"
+answers "$TMP/solo" ""
+out="$(run --no-deps)"
+[[ "$(tail -n 1 <<< "$out")" == *"$HOME/.local/bin/rigger"* ]] \
+    && ok "installed: the last line names the command by its path" || bad "last line: $(tail -n 3 <<< "$out")"
+out="$(export PATH="$HOME/.local/bin:$PATH"; run --no-deps)"
+[[ "$out" != *"on your PATH"* && "$(tail -n 1 <<< "$out")" != *".local/bin"* ]] \
+    && ok "on PATH: nothing about it" || bad "on PATH: $out"
+
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
 

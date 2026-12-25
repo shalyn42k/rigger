@@ -27,7 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | 
 The installer installs the missing packages (it asks first), adds the `rigger`
 command, and asks where your rigs are: one rig's folder, or a folder that holds
 several. Rigger finds each rig's Hyprland config by itself, up to three folders
-deep. Then log out and back in.
+deep. Then log out and back in. If `~/.local/bin` isn't on your `PATH`, the
+installer shows the line that adds it for your shell; it doesn't write it.
 
 **To update**, run the same command again. It shows what changed, and it
 won't touch the code if you edited it. [CHANGELOG.md](CHANGELOG.md) says what

@@ -199,11 +199,24 @@ else
     ln -sfn "$DIR/bin/rigger" "$link"
     ok "$link"
 fi
+RIGGER="$DIR/bin/rigger"
+# What to call the command in what is said below: by name only when that works.
+# The shell's files are the user's: the line is shown, never written.
+command_name=rigger
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) warn "$BIN_DIR isn't on your PATH — add it to run 'rigger' by name" ;;
+    *)  command_name="$link"
+        [[ -L "$link" ]] || command_name="$RIGGER"
+        warn "$BIN_DIR isn't on your PATH. To run 'rigger' by name:"
+        path_line='export PATH="$HOME/.local/bin:$PATH"'
+        shell="${SHELL:-}"
+        case "${shell##*/}" in
+            bash) info "add this line to ~/.bashrc:  $path_line" ;;
+            zsh)  info "add this line to ~/.zshrc:  $path_line" ;;
+            fish) info "run this once:  fish_add_path ~/.local/bin" ;;
+            *)    info "add this line to your shell's startup file:  $path_line" ;;
+        esac ;;
 esac
-RIGGER="$DIR/bin/rigger"
 
 # ── 5. your rigs (first run) ───────────────────────────────────────────────
 
@@ -270,7 +283,7 @@ fi
 step "Setting rigger up"
 if ! rigs_known; then
     "$RIGGER" install >/dev/null 2>&1 || true   # creates rigs.conf if it's missing
-    warn "no rigs yet — list them in $CONF and run: rigger install"
+    warn "no rigs yet — list them in $CONF and run: $command_name install"
     exit 0
 fi
 # Its closing "done. Log out…" is said below, once, in the installer's words.
@@ -283,6 +296,7 @@ else
 fi
 printf '    %sSUPER + SHIFT + D%s  switch rigs\n' "$B" "$N"
 printf '    %sSUPER + SHIFT + B%s  settings\n' "$B" "$N"
+[[ "$command_name" == rigger ]] || printf 'The rigger command, until it is on your PATH: %s\n' "$command_name"
 
 # git replaces entry.lua; Hyprland can read in between, say on the screen that it
 # can't open hyprland.lua, and stop watching the file, so the error stays. One

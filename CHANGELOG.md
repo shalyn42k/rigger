@@ -25,6 +25,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   chooses once you move the mouse; a click works as before.
 - **The installer installs git too**, asking first like for any other package.
   On a fresh Arch it stopped with "git is missing".
+- **The installer says how to add `~/.local/bin` to your `PATH`**, with the
+  line for your shell, and names the `rigger` command by its full path until
+  then.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.
