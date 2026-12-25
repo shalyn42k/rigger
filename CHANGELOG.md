@@ -5,6 +5,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+- The README says which rigs were tested, on what and what wasn't, how to choose a
+  rig's logo and wallpaper, and how to report a problem. Its screenshots are new.
+
 ## 0.7.0
 
 Works with rigs made by other people: end-4's dots-hyprland, ML4W and Tsugumori

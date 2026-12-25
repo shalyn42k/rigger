@@ -5,7 +5,7 @@
 Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one
 keypress, without logging out. See and change every rig's keybinds in one window.
 
-![Rigger's settings window with the keyboard map open](assets/preview.png)
+![The switcher over three rigs, in the colours of each: caelestia, end-4 and serpantinum](assets/preview.png)
 
 A **rig** is one complete desktop: someone's dotfiles, a ricing project, or your
 own setup. Rigger doesn't ship any rigs. You point it at folders you already
@@ -93,9 +93,8 @@ change its files. A rig whose config only exists after its own installer has run
 (HyDE is one) has to be installed that way first. Rigger switches the desktop of
 your session, not the login screen, system services or your shell's settings.
 
-end-4's dots-hyprland, ML4W and Tsugumori were tried this way in a virtual
-machine. Tsugumori locks the screen when it starts: unlock it before you switch
-away.
+[Tested on](#tested-on) lists the rigs that were tried this way. Tsugumori locks
+the screen when it starts: unlock it before you switch away.
 
 If a rig comes up empty, its config probably failed while loading. `SUPER +
 SHIFT + D` still opens the switcher, so you can go back, and `rigger doctor` says
@@ -128,7 +127,7 @@ stay as that rig set them.
 | `SUPER + SHIFT + D` | Open the switcher: pick a rig and press Enter |
 | `SUPER + SHIFT + B` | Open the settings window (press again to close it) |
 
-![The switcher](assets/screenshots/switcher.png)
+![The switcher over caelestia](assets/screenshots/switcher.png)
 
 **Switching** takes a few seconds, most of it the new shell starting: in a virtual
 machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A
@@ -136,7 +135,7 @@ heavy shell may draw its bar a little after the wallpaper. A still image of the 
 the new rig's wallpaper, which stays until the new shell has drawn its own. How it
 looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-looks).
 
-![The settings window](assets/screenshots/settings.png)
+![The settings window: a search through the keys of three rigs](assets/screenshots/settings.png)
 
 **The settings window** lists every key combo in every rig, in plain words:
 
@@ -153,9 +152,12 @@ looks is your choice: see [Choosing how a switch looks](#choosing-how-a-switch-l
   and shrink with the window; where that leaves them larger, as in a narrow or
   tall window, the panel goes below them.
 - **Folder button.** Add a rig by picking its folder, rename it, or switch to it.
-  Also here: the transition for every rig, and one per rig.
+  Also here: a rig's logo and wallpaper, the transition for every rig, and one
+  per rig.
 - **Health button.** Shows whether anything is wrong with your setup. It turns
   into a warning sign when something needs attention.
+
+![The keyboard map with the panel of one key](assets/screenshots/keyboard.png)
 
 Keys bound in `~/.config/hypr-local/hyprland.lua`, this machine's own settings,
 are listed too. They are changed in that file, not from the window.
@@ -211,6 +213,10 @@ time, the switcher waits for them for a moment; if they take too long, or the
 picture can't be read, it opens in grey. A colour that would be hard to read is
 made lighter or darker.
 
+| end-4 | serpantinum |
+| :---: | :---: |
+| ![The switcher over end-4, in purple](assets/screenshots/switcher-end-4.png) | ![The switcher over serpantinum, in green](assets/screenshots/switcher-serpantinum.png) |
+
 `palette` goes in `~/.config/rigger/rigs/<name>/`, or in the rig's folder
 (rigger's copy wins):
 
@@ -231,6 +237,29 @@ level or under `colours` or `colors`. It needs at least `primary` and `surface`
 that is missing is derived from those two. At most 256 KiB of the file is read.
 Taking colours from a wallpaper needs a Quickshell with `ColorQuantizer`;
 without it such a rig stays teal.
+
+## Logo and wallpaper
+
+The switcher shows a logo beside each rig's name, and the wallpaper of the rig
+you go to while it switches. Rigger looks for both in the rig:
+
+- **The logo** is an `.svg` or `.png` called `logo`, or named after the rig or its
+  folder, in the rig's folder or in its `assets`, `images`, `img`, `docs` or
+  `.github`. If there is none, a square `.svg` that is the only one in the rig's
+  assets will do. Without a logo you see the first letter of the name.
+- **The wallpaper** is what the rig's `theme/wallpaper` script prints, if it has
+  one, then the picture its config names, then one from its wallpaper folders.
+
+If it finds nothing, or the wrong picture, choose your own:
+
+```
+rigger rigs logo <rig> <file | ->        # svg or png
+rigger rigs wallpaper <rig> <file | ->   # png, jpg, jpeg or webp
+```
+
+The file is copied to `~/.config/rigger/rigs/<rig>/`, and the rig isn't touched;
+`-` forgets your choice. This changes what the switcher shows, not the wallpaper
+the rig itself sets.
 
 ## Telling rigger what a rig needs
 
@@ -257,6 +286,8 @@ For what a list can't say, add an executable file called `check` next to it.
 Rigger runs it with the rig's folder as its first argument and gives it five
 seconds. Each line it prints as `need <what> | <how> | <effect>` (or `!need ...`
 for a fatal one) is reported; other output is ignored.
+
+![rigger check names what is missing and how to get it](assets/screenshots/check.png)
 
 `rigger check <name>` prints what is missing. It exits 0 when nothing is,
 1 when there are only warnings, and 2 when something fatal is missing; add
@@ -298,7 +329,14 @@ rigger switch <name>    switch to a rig; the one that is on is refreshed
 rigger switch <name> --force   switch without checking what the rig asks for
 rigger menu [<rig>]    open the switcher; with <rig>, switch to it there
 rigger status           show the active rig
+rigger settings         open the settings window, or close it
 rigger rigs add <path>  add a rig
+rigger rigs list        list the rigs, as JSON
+rigger rigs rename <old> <new>   rename a rig
+rigger rigs exclude <rig> <dir>  don't link this folder of the rig into ~/.config
+rigger rigs include <rig> <dir>  link it again
+rigger rigs logo <rig> <file | ->        choose the logo the switcher shows
+rigger rigs wallpaper <rig> <file | ->   choose the wallpaper the switcher shows
 rigger transition <rig> the look a switch to that rig plays, and its usual duration
 rigger rigs transition <rig | --global> <name | ->   choose that look
 rigger doctor           check what's wrong, if anything
@@ -311,9 +349,48 @@ running, a program it needs is missing), rigger shows a notification with the
 action's last error line instead of doing nothing. `RIGDO_WATCH` sets that
 window in seconds; an action still running after it is left alone.
 
+## Tested on
+
+Rigger 0.7.0, December 2026.
+
+| Rig | Version | Where | What was checked | What wasn't |
+| :--- | :--- | :--- | :--- | :--- |
+| [caelestia](https://github.com/caelestia-dots/shell), adapted | 24 December 2026 | laptop | Daily use: switching both ways, colours, keys | The original dotfiles, unchanged |
+| [serpantinum](https://github.com/ilyamiro/serpantinum), adapted | 24 December 2026 | laptop | Daily use: switching both ways, colours, keys | The original dotfiles, unchanged |
+| [end-4's dots-hyprland](https://github.com/end-4/dots-hyprland) | `cbd6bd0` | virtual machine | Switching there and back, wallpaper, bar, notifications, its lock screen | Daily use |
+| [ML4W](https://github.com/mylinuxforwork/dotfiles) | `cf1b0f1` | virtual machine | Switching there and back, wallpaper, bar | Daily use, its lock screen |
+| [Tsugumori](https://github.com/Aleph1-9012/Tsugumori) | `a554ecd` | virtual machine | Switching there and back, bar, its lock screen: no switch while it is locked | Daily use; some icons were empty squares, probably a missing font |
+| [HyDE](https://github.com/HyDE-Project/HyDE) | `cc82455` | virtual machine | Doesn't come up without its own installer; rigger says why | HyDE after its installer |
+
+- **Laptop:** Arch Linux with the CachyOS kernel 7.4.0, Hyprland 0.57.2,
+  Quickshell 0.3.2, NVIDIA GeForce RTX 4070 (driver 620.85) and AMD Radeon
+  graphics, its own screen and a second monitor. That a locked screen isn't
+  switched was checked here too.
+- **Virtual machine:** the Arch Linux cloud image of 15 December 2026, kernel
+  7.3.8, Hyprland 0.57.2, Quickshell 0.3.2, virtual graphics (virtio), one screen.
+
+Not tested: distributions other than Arch, older versions of Hyprland and
+Quickshell, a machine with only AMD or Intel graphics, plugging a monitor in or
+out during a switch, and installing from the AUR (there is no package there yet).
+
+## Reporting a problem
+
+Open an [issue](https://github.com/shalyn42k/rigger/issues) and say what you did,
+what you expected and what happened. Add the output of `rigger doctor`, and which
+rig it is, with a link if it is public. If a switch went wrong, add
+`~/.local/state/rigger/last-switch` too: it says how long each step took.
+
+Read both before you post them. They hold no passwords or keys of their own, but
+they do show the paths of your rigs, with your user name in them, the names of
+rigs and of files in `~/.config/hypr`, and the last error of a config, word for
+word, which may quote a line of it.
+
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The wallpapers in the screenshots come with the rigs and stay under
+their licences: [caelestia](https://github.com/caelestia-dots/shell) and
+[end-4](https://github.com/end-4/dots-hyprland) GPL-3.0,
+[serpantinum](https://github.com/ilyamiro/serpantinum) AGPL-3.0.
 
 ---
 
