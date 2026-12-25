@@ -28,8 +28,10 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `~/.config/hypr` — rigger's. `hyprland.lua` there is a symlink to
   `entry.lua`; the other entries are symlinks into the active rig. Whatever was
   there before install is kept as `*.pre-rig` and comes back on uninstall (a
-  link that was there is written down in the state folder instead). Uninstall
-  works through `~/.config/.hypr-rigger-*`, its own temporary names, and moves
+  link that was there is written down in the state folder instead; rigger's
+  folder is built as `.hypr-rigger-new` before the link is removed, so a
+  missing `hypr` with that beside it is a run cut off, and the record stays).
+  Uninstall works through `~/.config/.hypr-rigger-*`, its own temporary names, and moves
   files it didn't make to `~/.config/hypr.leftover`.
 - `~/.config/<dir>` for each folder the active rig ships — symlinks, listed in
   a manifest so the next switch removes exactly what the last one made. A link

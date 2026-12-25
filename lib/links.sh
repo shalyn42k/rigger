@@ -269,6 +269,13 @@ links__release() {
     links__take_away "$1"
 }
 
+# rigger's folder, built beside its place, so that it arrives whole.
+links__build_hypr() {  # <folder> <entry point>
+    # An uninstall cut off leaves a link under this name.
+    [[ ! -L "$1" ]] || rm -f -- "$1" || return 1
+    mkdir -p "$1" && ln -sfnT -- "$2" "$1/hyprland.lua"
+}
+
 # Lay out one rig: rigger's entry point, the rig's hypr entry by entry, and the
 # directories it hands over. Whatever the previous rig had and this one doesn't is
 # released first, so nothing from it lingers.
@@ -277,8 +284,9 @@ links__release() {
 # links and the new ones before anything under ~/.config is touched, so a run cut
 # off anywhere still knows its own links, and a full disk changes nothing.
 links_apply() {
-    local rig="$1" cfg plan target link entry was rc=0 claimed
+    local rig="$1" cfg plan target link entry was new rc=0 claimed
     cfg="$(links__config_home)"
+    new="$cfg/.hypr-rigger-new"   # the folder that is about to take a link's place
 
     links_preflight "$rig" || return 1
     plan="$(links_plan "$rig")" || return 1
@@ -313,12 +321,21 @@ links_apply() {
         else
             rm -f -- "$(links__was).newer"
         fi
-        rm -f "$cfg/hypr"
+        # The folder is ready before the link goes: cut off in between, "hypr is
+        # missing and .hypr-rigger-new is there" says the record is still good.
+        links__build_hypr "$new" "$entry" || return 1
+        rm -f "$cfg/hypr" || return 1
+        mv -T -- "$new" "$cfg/hypr" || return 1
     elif [[ -d "$cfg/hypr" ]]; then
         if ! links__hypr_is_ours; then
             mv -T -- "$cfg/hypr" "$cfg/hypr.pre-rig" || return 1
             links__retire_was || return 1
         fi
+    elif [[ -d "$new" || -L "$new" ]]; then
+        # A run cut off with the link gone (this one's, or an uninstall's): the
+        # record stays.
+        links__build_hypr "$new" "$entry" || return 1
+        mv -T -- "$new" "$cfg/hypr" || return 1
     else
         links__retire_was || return 1
     fi
@@ -429,13 +446,14 @@ links__take_place_link() {  # <link text> <exchange|rename>
 # user's config), none (there was none before rigger) or kept (nothing to say).
 # Non-zero: it could not be done, and nothing else may be touched.
 links__restore_hypr() {
-    local cfg hypr pre had_pre=0 text="" old="" failed
+    local cfg hypr pre had_pre=0 text="" old="" noted="" failed
     cfg="$(links__config_home)"
     hypr="$cfg/hypr"
     pre="$cfg/hypr.pre-rig"
     [[ -e "$pre" || -L "$pre" ]] && had_pre=1
     links__link_is_latest && text="$(cat "$(links__was)")"
     [[ -s "$(links__was).old" ]] && old="$(cat "$(links__was).old")"
+    [[ -s "$(links__was)" ]] && noted="$(cat "$(links__was)")"
     failed="$(links__short "$hypr"): your config couldn't be put back there"
 
     # A link the last install took is what the user ran last: it wins over an
@@ -470,8 +488,11 @@ links__restore_hypr() {
         else
             links__take_place "$pre" rename || { LINKS_FAILED+=("$failed"); return 1; }
         fi
-    elif [[ -L "$hypr" && ( "$(readlink "$hypr")" == "$text" || "$(readlink "$hypr")" == "$old" ) ]]; then
-        :   # an earlier run put the link back already
+    elif [[ -L "$hypr" && ( "$(readlink "$hypr")" == "$text" || "$(readlink "$hypr")" == "$old" \
+            || "$(readlink "$hypr")" == "$noted" ) ]]; then
+        # An earlier run put the link back already, or a switch was cut off with
+        # the link noted down and not yet removed.
+        :
     elif (( had_pre )); then
         LINKS_FAILED+=("$(links__short "$hypr") holds a config that isn't rigger's, and the one from before rigger is in $(links__short "$pre"); neither was touched")
         return 1

@@ -313,6 +313,52 @@ listed | grep -qxF "$cfg/foot" && listed | grep -qxF "$cfg/kitty" && ok "and the
 [ ! -e "$(links_manifest).new" ] && ok "with no .new left" || bad "links.new is left"
 reset
 
+# ── 12. ~/.config/hypr was a link, and the switch over was cut off ──────────
+echo "12. a linked hypr, cut off after each step"
+mine="$HOME/dots/hypr"; mkdir -p "$mine"; echo mine > "$mine/hyprland.conf"
+new="$cfg/.hypr-rigger-new"
+linked() {  # [pre]: hypr as the user's link; with "pre", an older hypr.pre-rig too
+    reset; rm -rf "$new" "$cfg"/.hypr-rigger-old* "$was" "$was.old" "$was.newer"
+    [ "${1:-}" != pre ] || mkdir "$cfg/hypr.pre-rig"
+    ln -s "$mine" "$cfg/hypr"
+}
+# links_apply in a shell of its own that dies right after this call of <tool>.
+cut_after() {  # <tool> <last argument, as a pattern>
+    rm -rf "$TMP/cut"; mkdir -p "$TMP/cut"
+    printf '#!/bin/bash\n%s "$@"\n[[ "${@: -1}" == %s ]] && kill -9 $PPID\nexit 0\n' "$(command -v "$1")" "$2" > "$TMP/cut/$1"
+    chmod +x "$TMP/cut/$1"
+    local rc=0
+    ( export PATH="$TMP/cut:$PATH"; bash -c 'source "$1/lib/rigs.sh"; source "$1/lib/links.sh"; links_apply alpha' _ "$REPO" ) >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 137 ]
+}
+given_back() {  # <label>
+    links_release_all >/dev/null 2>&1 || bad "$1: release failed"
+    [ -L "$cfg/hypr" ] && [ "$(readlink "$cfg/hypr")" = "$mine" ] && [ "$(cat "$mine/hyprland.conf")" = mine ] \
+        && ok "$1: uninstall gives the link back" || bad "$1: hypr: $(ls -ld "$cfg/hypr" 2>&1)"
+    [ -z "$(find "$cfg" -maxdepth 1 -name '.hypr-rigger-*')" ] && ok "$1: no work folder is left" || bad "$1: left: $(ls -A "$cfg")"
+}
+for pre in "" pre; do
+    for step in "mv */hypr-was-symlink" "mkdir */.hypr-rigger-new" "ln */.hypr-rigger-new/hyprland.lua" \
+                "rm */.config/hypr" "mv */.config/hypr"; do
+        read -r tool at <<< "$step"
+        label="cut after $tool ${at##*/}${pre:+, a .pre-rig there}"
+        linked $pre
+        cut_after "$tool" "$at" && ok "$label: cut off" || bad "$label: the cut did not happen"
+        given_back "$label"
+        linked $pre
+        cut_after "$tool" "$at" || true
+        links_apply alpha
+        links__hypr_is_ours && [ ! -e "$new" ] && ok "$label: the next switch finishes it" || bad "$label: $(ls -A "$cfg")"
+        given_back "$label, then a switch"
+    done
+done
+# An uninstall cut off between its two renames leaves the link under that name.
+linked; links_apply alpha
+mv "$cfg/hypr" "$cfg/.hypr-rigger-old"; ln -s "$mine" "$new"
+links_apply alpha
+links__hypr_is_ours && ok "a link left as .hypr-rigger-new: the switch goes on" || bad "$(ls -A "$cfg")"
+given_back "a link left as .hypr-rigger-new"
+
 # ── the real home was never touched ────────────────────────────────────────
 [ "$(real_snapshot)" = "$BEFORE" ] && ok "the real ~/.config is unchanged" || bad "the real ~/.config changed"
 

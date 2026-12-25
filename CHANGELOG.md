@@ -28,6 +28,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **The installer says how to add `~/.local/bin` to your `PATH`**, with the
   line for your shell, and names the `rigger` command by its full path until
   then.
+- **A linked `~/.config/hypr` survives a cut-off switch or install.** Stopped
+  between removing the link and making rigger's folder, the next run forgot
+  where the link led, and uninstall could not give it back.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.
