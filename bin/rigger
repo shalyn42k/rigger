@@ -30,7 +30,8 @@
 #   rigger login | rigger daemons | rigger scan
 #
 # State, in $XDG_STATE_HOME/rigger (default ~/.local/state/rigger): active, links,
-# autostart, env, last-error, and last-switch — where the last switch's time went,
+# autostart, env, last-error, session (whose session.sh is running), switch.lock (one
+# switch at a time), and last-switch — where the last switch's time went,
 # one line per stage in milliseconds since it started (`<stage> ok|warn|fail|skip
 # <start> <end> <duration>`), plus the overlay's own lines. Each switch starts a new file; the nine before it
 # are kept as last-switch.1 (the previous one) to last-switch.9.
@@ -148,7 +149,7 @@ session_mark() {
 # line with it. The collection has to happen inside the compositor, because that's
 # where the rig's config was read.
 apply_daemons() {
-    local old="$1" new="$2" old_path="${3:-}" script t0 path ran_path="" ran_stop="" mark
+    local old="$1" new="$2" script t0 path ran_path="" ran_stop="" mark
     # A switch from a TTY or over ssh: the links have moved, and the next login
     # starts the new rig's daemons. Nothing failed — like the runtime chunks,
     # this stage simply has no session to act on.
@@ -163,9 +164,10 @@ apply_daemons() {
     mark="$(rigger_state_dir)/session"
     if [[ -f "$mark" ]]; then
         { read -r ran_path; read -r ran_stop; } < "$mark" || true
-    else   # the last switch was made by a rigger that kept no such file
-        ran_path="$old_path"
-        [[ -z "$old" ]] || ran_stop="$(rig_file "$old" session.sh || true)"
+        # `rigs rename` moves the script when it is kept on rigger's side.
+        if [[ -n "$old" && -n "$ran_stop" && ! -e "$ran_stop" ]]; then
+            ran_stop="$(rig_file "$old" session.sh || true)"
+        fi
     fi
 
     # The rig that is already running: daemons_sync left its shell alone and
@@ -318,17 +320,20 @@ active_name() {
 # and is gone before anything else is started.
 # With no lock to be had (no flock, a state folder that can't be written, a switch
 # stuck for 20 s) it goes ahead: a stuck switch must not take away the way out.
-switch_in_turn() {
-    local lock rc=0
+# A login waits its turn too: it starts the same programs.
+in_turn() {
+    local cmd="$1" lock rc=0
+    shift
     lock="$(rigger_state_dir)/switch.lock"
     if [[ "${RIGGER_SWITCH_LOCKED:-}" == 1 ]]; then
         unset RIGGER_SWITCH_LOCKED
     elif command -v flock >/dev/null && mkdir -p "$(rigger_state_dir)" 2>/dev/null && { : >> "$lock"; } 2>/dev/null; then
-        RIGGER_SWITCH_LOCKED=1 flock -o -w 20 -E 75 "$lock" "$BASH" "$RIGGER/bin/rigger" switch "$@" || rc=$?
-        (( rc == 75 )) || exit "$rc"
-        echo "rigger: another switch has been running for 20 s; not waiting for it" >&2
+        RIGGER_SWITCH_LOCKED=1 flock -o -w "${RIGGER_SWITCH_WAIT:-20}" -E 75 "$lock" "$BASH" "$RIGGER/bin/rigger" "$cmd" "$@" || rc=$?
+        # 64 to 78 are flock's own: it gave up waiting, or could not lock at all.
+        (( rc >= 64 && rc <= 78 )) || exit "$rc"
+        echo "rigger: could not wait for another switch to end; going ahead" >&2
     fi
-    cmd_switch "$@"
+    "cmd_$cmd" "$@"
 }
 
 # The rig a switch refreshes because it is already on, or empty. Called at every
@@ -420,6 +425,11 @@ cmd_switch() {
     sw_span preflight ok "$t0"
     echo "stage preflight ok"
 
+    # The last switch was made by a rigger that kept no session file: write down who
+    # is running now, before `active` changes. Its programs' scopes tell.
+    if [[ -n "$old" && ! -f "$(rigger_state_dir)/session" ]]; then
+        session_mark "$([[ -z "$(daemons_running)" ]] || echo "$old_path")" "$(rig_file "$old" session.sh || true)"
+    fi
     stage links links_and_state "$name"
     if (( SWITCH_FAILED )); then
         echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
@@ -434,7 +444,7 @@ cmd_switch() {
     stage rules      apply_chunk "$name" rules-runtime.lua
     stage reload     apply_reload
     stage theme      apply_theme "$name"
-    stage daemons    apply_daemons "$old" "$name" "$old_path"
+    stage daemons    apply_daemons "$old" "$name"
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
     sw_end "$name"
@@ -1173,7 +1183,7 @@ cmd_uninstall() {
 case "${1:-}" in
     install)   shift; cmd_install "$@" ;;
     uninstall) shift; cmd_uninstall "$@" ;;
-    switch)    shift; switch_in_turn "$@" ;;
+    switch)    shift; in_turn switch "$@" ;;
     menu)      shift; cmd_menu "$@" ;;
     settings)  cmd_settings ;;
     status)    cmd_status ;;
@@ -1181,7 +1191,7 @@ case "${1:-}" in
     check)     shift; cmd_check "$@" ;;
     transition) shift; cmd_transition "$@" ;;
     rigs)      shift; cmd_rigs "$@" ;;
-    login)     cmd_login ;;
+    login)     in_turn login ;;
     daemons)   cmd_daemons ;;
     scan)      cmd_scan ;;
     *)         usage ;;

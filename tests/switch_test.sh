@@ -270,9 +270,38 @@ wrun two
 [ "$(session)" = "two stop,two-b start," ] && ok "the same name in another folder is another rig" || bad "calls: $(session)"
 
 # The state an older rigger left: no session file, the rig is running.
+# "Is running" is told by its scopes, so systemctl lists one here.
+cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
+printf '#!/bin/sh\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
 rm -f "$XDG_STATE_HOME/rigger/session"
 wrun two
-[ "$(session)" = "" ] && ok "no session file yet: the active rig is taken as running" || bad "calls: $(session)"
+[ "$(session)" = "" ] && ok "no session file, its programs run: left alone" || bad "calls: $(session)"
+rm -f "$XDG_STATE_HOME/rigger/session"
+"$REPO/bin/rigger" switch one >/dev/null 2>&1      # cut off: the daemons stage is not reached
+wrun one
+[ "$(session)" = "two-b stop,one start," ] && ok "no session file and a switch cut off: asked again, it is finished" || bad "calls: $(session)"
+wrun two
+cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+rm -f "$XDG_STATE_HOME/rigger/session"
+wrun two
+[ "$(session)" = "two-b stop,two-b start," ] && ok "no session file, nothing runs: started" || bad "calls: $(session)"
+
+# session.sh on rigger's side moves with `rigs rename`; the old rig is still stopped.
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/two"
+printf '#!/bin/sh\necho "side $1" >> "%s/session.log"\n' "$TMP" > "$XDG_CONFIG_HOME/rigger/rigs/two/session.sh"
+chmod +x "$XDG_CONFIG_HOME/rigger/rigs/two/session.sh"
+wrun one; wrun two
+"$REPO/bin/rigger" rigs rename two moved >/dev/null 2>&1 || bad "rename failed"
+wrun one
+[ "$(session)" = "side stop,one start," ] && ok "a renamed rig is still stopped" || bad "calls: $(session)"
+"$REPO/bin/rigger" rigs rename moved two >/dev/null 2>&1; rm -r "$XDG_CONFIG_HOME/rigger/rigs/two"
+
+# Login starts the rig and leaves the same mark a switch does.
+wrun two; rm -f "$XDG_STATE_HOME/rigger/session"; : > "$TMP/session.log"
+WAYLAND_DISPLAY=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
+[ "$(session)" = "two-b start," ] && ok "login starts the rig" || bad "calls: $(session)"
+wrun two
+[ "$(session)" = "" ] && ok "and the rig counts as running after it" || bad "calls: $(session)"
 
 rm -f "$XDG_STATE_HOME/rigger/active" "$XDG_STATE_HOME/rigger/session"
 wrun two
@@ -294,6 +323,14 @@ took=$(( ($(date +%s%N) - t0) / 1000000 ))
 wait "$first" || true
 [ "$(session)" = "two-b stop,one start,one started,one stop,two-b start," ] && ok "the second waits for the first, then stops its rig" || bad "calls: $(session)"
 [ "$(head -1 "$state")" = two ] && [ "$RC" -eq 0 ] && ok "the one asked for last is on" || bad "exit $RC, state: $(cat "$state")"
+# A switch that is stuck does not take away the way out; nor does a login skip the queue.
+flock "$XDG_STATE_HOME/rigger/switch.lock" sleep 6 & holder=$!
+sleep 0.2; RIGGER_SWITCH_WAIT=1 wrun one
+[ "$(last)" = "active: one" ] && ok "a lock held too long: the switch goes ahead" || bad "last line: $(last)"
+: > "$TMP/session.log"; WAYLAND_DISPLAY=test RIGGER_SWITCH_WAIT=30 timeout 1 "$REPO/bin/rigger" login >/dev/null 2>&1 || true
+[ "$(session)" = "" ] && ok "a login waits for a switch" || bad "calls: $(session)"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
+wrun two
 [ "$took" -lt 4000 ] && ok "a daemon the first one started does not hold the lock" || bad "waited $took ms"
 
 # ── 4c. the timing file ────────────────────────────────────────────────────
