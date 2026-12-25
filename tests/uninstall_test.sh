@@ -401,6 +401,12 @@ un; code "the same, a second run" 0; back "the same, a second run" link
 inst; kill_at mv "$exch" after; un; plain; un; code "the same, cut off" 0
 back "the same, cut off" link; kept "a link, with an older hypr.pre-rig"
 
+# In older versions the record of a link outlived a later install that took a folder:
+# with no word on which is newer, the folder comes back, as it always did.
+start pre; echo "$HOME/gone/hypr" > "$W"; keep
+un; code "a stale record from an older rigger" 0; back "a stale record from an older rigger" pre
+done_fully "a stale record from an older rigger"; kept "a stale record from an older rigger"
+
 # ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"
 mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$REPO/rigs.conf.example" "$T/repo-a/"

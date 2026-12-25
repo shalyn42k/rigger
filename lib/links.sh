@@ -57,11 +57,24 @@ links__was() {
     echo "$(rigger_state_dir)/hypr-was-symlink"
 }
 
+# Is that link what the user ran last, rather than a hypr.pre-rig? With both
+# there, only when install noted that the folder was there first: versions before
+# that note kept the record even after a later install took a folder.
+links__link_is_latest() {
+    local was pre
+    was="$(links__was)"
+    pre="$(links__config_home)/hypr.pre-rig"
+    [[ -s "$was" ]] || return 1
+    [[ -e "$was.newer" ]] || [[ ! -e "$pre" && ! -L "$pre" ]]
+}
+
 # Set that record aside once it no longer speaks of the latest install.
 links__retire_was() {
     local was
     was="$(links__was)"
-    [[ ! -e "$was" ]] || mv -f -T -- "$was" "$was.old"
+    # The note goes last: cut off in between, the record must not lose it.
+    if [[ -e "$was" ]]; then mv -f -T -- "$was" "$was.old" || return 1; fi
+    rm -f -- "$was.newer"
 }
 
 # Every symlink this rig needs, as <target>TAB<link>. Printed before anything is
@@ -169,6 +182,11 @@ links_apply() {
     # nothing to put back, and the previous setup would be gone for good.
     if [[ -L "$cfg/hypr" ]]; then
         mkdir -p "$(rigger_state_dir)" && readlink "$cfg/hypr" > "$(links__was)" || return 1
+        if [[ -e "$cfg/hypr.pre-rig" || -L "$cfg/hypr.pre-rig" ]]; then
+            : > "$(links__was).newer" || return 1
+        else
+            rm -f -- "$(links__was).newer"
+        fi
         rm -f "$cfg/hypr"
     elif [[ -d "$cfg/hypr" ]]; then
         if ! links__hypr_is_ours; then
@@ -293,12 +311,12 @@ links__restore_hypr() {
     hypr="$cfg/hypr"
     pre="$cfg/hypr.pre-rig"
     [[ -e "$pre" || -L "$pre" ]] && had_pre=1
-    [[ -s "$(links__was)" ]] && text="$(cat "$(links__was)")"
+    links__link_is_latest && text="$(cat "$(links__was)")"
     [[ -s "$(links__was).old" ]] && old="$(cat "$(links__was).old")"
     failed="$(links__short "$hypr"): your config couldn't be put back there"
 
-    # The record of a link is only there when the last install took one, so the
-    # link is what the user ran last: it wins over an older hypr.pre-rig.
+    # A link the last install took is what the user ran last: it wins over an
+    # older hypr.pre-rig.
 
     if links__hypr_is_ours; then
         if [[ -n "$text" ]]; then

@@ -66,7 +66,8 @@ To uninstall, run `rigger uninstall`. It puts your own `~/.config/hypr` back
 as it was before rigger first, in one step, so a running session loads it at
 once, and then removes rigger's links. Files in `~/.config/hypr` that rigger
 didn't make are not deleted: they move to `~/.config/hypr.leftover` (`-2` and
-so on if that name is taken), and uninstall says so. If there was no
+so on if that name is taken), and uninstall says so. If `~/.config/hypr` was a
+link, the link comes back, and an older `hypr.pre-rig` stays where it was. If there was no
 `~/.config/hypr` before rigger, such files stay where they are. If something is
 in the way (a folder of yours where an old one has to return, or a new config
 in `~/.config/hypr` while the old one still waits in `hypr.pre-rig`), it says

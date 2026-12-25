@@ -134,7 +134,7 @@ rigs_own_message() {
 
     # Where the user's own config is now.
     if links__hypr_is_ours; then
-        if [[ -s "$was" ]]; then
+        if links__link_is_latest; then
             link="$(cat "$was")"
             [[ "$link" == /* ]] || link="$(links__config_home)/$link"
             link="$(readlink -m -- "$link")"
