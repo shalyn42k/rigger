@@ -68,7 +68,9 @@ The `curl` command in the README always takes the new script.
 - With a space in the path to your home, rigger's own keys didn't work and
   login started nothing.
 - A link that was in `~/.config` before rigger (from stow, say) was replaced by the rig's and
-  didn't come back on uninstall. It is now kept and given back, like a folder.
+  didn't come back on uninstall. It is now kept as
+  `<name>.pre-rig` and given back, like a folder. If that name is taken, the
+  link is replaced and the switch says where it led.
 - A rig that holds a folder named `rigger` took the place of rigger's settings.
 - `rigger doctor` kept showing an error that had been fixed.
 - A rig's wallpaper script that hung, hung the switcher with it.
