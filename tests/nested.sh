@@ -15,13 +15,15 @@
 # right, rigger's keys are there, the overlay goes by its limit, the way back
 # works. The `pointer` scenario holds something else: Enter in a picker opened
 # under a resting pointer takes the marked rig, a moved pointer chooses, a click
-# works without a move. `early` is only measured: how long before the last part of the new
+# works without a move. `locked` locks the session with a real lock client that
+# belongs to the rig on screen: the switch is refused, the lock lives and opens,
+# and the switch goes through afterwards. `early` is only measured: how long before the last part of the new
 # shell was on screen the overlay had gone (negative: it went after).
 #
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer)
+SCENARIOS=(plain slow-wall slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer locked)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -323,6 +325,57 @@ pointer_scenario() {
     printf '%s\n' "$must" >> /out/row
 }
 
+# ── the lock ──
+is_locked()   { hyprctl locked -j 2>/dev/null | grep -q '"locked": *true'; }
+is_unlocked() { hyprctl locked -j 2>/dev/null | grep -q '"locked": *false'; }
+
+# A lock screen as a program of the rig that is on: in one of rigger's units, so
+# a switch would stop it. It opens when asked over quickshell's IPC.
+locked_scenario() {
+    local monitors="$1" rigger="$HOME/.config/hypr-shared/bin/rigger" rc=0
+    mkdir -p /tmp/locker
+    cat > /tmp/locker/shell.qml <<'QML'
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import QtQuick
+
+ShellRoot {
+    WlSessionLock {
+        id: lock
+        locked: true
+        WlSessionLockSurface { color: "#101010" }
+    }
+    IpcHandler {
+        target: "lock"
+        function open(): void { lock.locked = false; }
+    }
+}
+QML
+    systemd-run --user --scope --unit=rigger-testlock -- qs -p /tmp/locker > /out/locker.log 2>&1 &
+    wait_for 10 is_locked || FAILS+=("the session did not lock")
+    hyprctl locked -j > /out/locked-answer 2>&1
+
+    "$rigger" switch b --force > /out/refused.log 2>&1 || rc=$?
+    [[ $rc == 1 ]] && grep -qx 'stage lock fail' /out/refused.log || FAILS+=("locked: not refused (exit $rc)")
+    [[ "$(head -1 "$HOME/.local/state/rigger/active")" == a ]] || FAILS+=("locked: active moved")
+    sleep 0.5
+    kill -0 "$(< /tmp/units/rigger-testlock)" 2>/dev/null || FAILS+=("locked: the lock screen was stopped")
+    is_locked || FAILS+=("locked: the session is no longer locked")
+
+    qs ipc -p /tmp/locker call lock open >> /out/locker.log 2>&1
+    wait_for 10 is_unlocked || FAILS+=("the lock did not open")
+    rc=0
+    "$rigger" switch b > /out/after.log 2>&1 || rc=$?
+    [[ $rc == 0 && "$(tail -n 1 /out/after.log)" == "active: b" ]] || FAILS+=("unlocked: the switch failed (exit $rc)")
+    wait_for 10 all_shown b wall bar content || FAILS+=("unlocked: the new shell did not come up")
+
+    local must=ok IFS=';'
+    (( ${#FAILS[@]} )) && must="FAIL ${FAILS[*]}"
+    printf '%s\t' locked "$monitors" "$(head -1 "$HOME/.local/state/rigger/active")" - - - - - - - - - > /out/row
+    printf '%s\n' "$must" >> /out/row
+}
+
 inside() {
     local scenario="$1" monitors="$2"
     # First of all: nothing of the caller's session may have got in. This part
@@ -346,7 +399,7 @@ inside() {
         dies)         knobs=(T_DIE_MS=300) ;;
         broken-lua)   broken=1; kinds=() ;;
         slow-all)     knobs=(T_WALL_MS=12000 T_BAR_MS=12000) ;;
-        pointer)      ;;
+        pointer|locked) ;;
     esac
 
     make_fakes
@@ -393,6 +446,10 @@ LUA
     FAILS=()
     if [[ "$scenario" == pointer ]]; then
         pointer_scenario "$monitors"
+        return
+    fi
+    if [[ "$scenario" == locked ]]; then
+        locked_scenario "$monitors"
         return
     fi
 
@@ -512,7 +569,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua pointer slow-wall slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua pointer locked slow-wall slow-bar slow-content no-bar plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done
