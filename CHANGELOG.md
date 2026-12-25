@@ -33,7 +33,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   where the link led, and uninstall could not give it back.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
-  The same goes for a link of yours that already points where the rig's would.
+  If `<name>.pre-rig` is already taken, the switch replaces the link and says
+  where it led. A link of yours that already points where the rig's would is
+  left as it is.
 - **Running uninstall again after it was cut off** no longer removes a link it
   had just given back to you.
 - **Uninstall takes `hypr-shared` last, and only rigger's own.** A link of that
@@ -41,9 +43,11 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A full disk stops a switch before anything changes** and names the folder
   that can't be written. The list of links and the active rig are never left
   half written.
-- **A full disk no longer leaves the wrong programs running.** A switch whose
-  list of programs can't be written stops and starts nothing, instead of going
-  by the previous rig's list.
+- **With no list of a rig's programs, the old rig's stay as they are.** A
+  switch whose list can't be written (a full disk) stops and starts nothing,
+  instead of going by the previous rig's list. The same in a session that isn't
+  rigger's yet, before you log in again after an install: there the daemons
+  stage of a switch fails.
 - **An update clears the "cannot open hyprland.lua" error** it could leave on
   the screen. If it is there now, run the update again.
 

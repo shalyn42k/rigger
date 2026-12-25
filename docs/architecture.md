@@ -84,7 +84,9 @@ written beside the old file and renamed over it (`state_put` in `lib/links.sh`,
 `write_lists` in `entry.lua`), with no fsync. On a full disk:
 
 - a switch or install stops before anything under `~/.config` changes and names
-  the state folder (`active.new` is written before the links are touched);
+  the state folder (`active.new` is written before the links are touched; only
+  the `hypr-shared` link is there already, because install makes it before the
+  record);
 - if only the last write of the manifest fails, the wider one stays;
 - `__rigger.collect` leaves both old lists and records `last-error`. A login
   then starts what the same rig asked for last time. A switch to another rig
@@ -167,7 +169,8 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   the compositor. A reload rebuilds the whole set from nothing.
 - **`rigdo` watches an action for two seconds.** It runs the action as a
   child with its stderr in a pipe to a `gawk` reader that keeps only the last
-  line, in a temp folder: a file would grow in memory for as long as a shell
+  line, in a temp folder (under `XDG_RUNTIME_DIR`, or in rigger's state folder
+  without it, never `/tmp`): a file would grow in memory for as long as a shell
   lives. An action that fails inside the window
   gets a notification with its last stderr line; one still running after it
   (a launcher, a screenshot) is left alone. `RIGDO_WATCH` changes the window.
@@ -266,6 +269,12 @@ signals and real scopes are not covered; players (`tests/players_test.sh`) run
 against a fake `busctl`, with no real bus, player or sound. Nothing automated covers the other Lua
 that runs inside Hyprland, the QML or the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
+
+`tests/nested.sh` runs real Hyprland, quickshell and the switcher in a sandbox
+of its own and switches to the shell in `tests/shell`, which misbehaves on
+request; it also checks what a resting and a moved pointer choose. CI doesn't
+run it, having no compositor, and it is not part of "Check": run it by hand
+after a change to the switcher or to a switch.
 
 ## Before calling it done
 

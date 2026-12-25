@@ -475,14 +475,18 @@ done
 # ── killed at every mv ──────────────────────────────────────────────────────
 for record in new older; do
     for when in before after; do
+        kills=0
         for at in $(seq 1 20); do
             stowed; [[ $record == new ]] || unmarked; keep
             kill_at mv "{ echo >> '$T/mvs'; (( \$(wc -l < '$T/mvs') == $at )); }" $when
             un; plain
             [[ $CODE == 137 ]] || break     # fewer mv calls than that
             label="killed $when mv $at ($record)"
+            kills=$((kills + 1))
             un; code "$label: the next run" 0; back "$label" pre; stow_back "$label"; kept "$label"
         done
+        # A loop that never kills would pass without a single case.
+        (( kills )) && ok "killed $when mv ($record): $kills cuts" || bad "killed $when mv ($record): no kill happened"
     done
 done
 
