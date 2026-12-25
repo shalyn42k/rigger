@@ -389,6 +389,18 @@ start link; kill_at mv "$exch" after; un; plain
 inst; keep; un; code "cut off, install, uninstall" 0; back "cut off, install, uninstall" link
 done_fully "cut off, install, uninstall"; kept "cut off, install, uninstall"
 
+# ~/.config/hypr was a link, and an older hypr.pre-rig happened to be there: the
+# link is what the user ran last.
+sandbox link; USERFP="$(fp "$HOME/dot files/hypr")"; mkdir "$P"; echo 'monitor=old' > "$P/hyprland.conf"
+inst; keep; un; code "a link, with an older hypr.pre-rig" 0
+back "a link, with an older hypr.pre-rig" link
+is "the older one stays where it was" test "$(cat "$P/hyprland.conf")" = monitor=old
+has "and is named" "$OUT" "an older config is in ~/.config/hypr.pre-rig"
+done_fully "a link, with an older hypr.pre-rig"
+un; code "the same, a second run" 0; back "the same, a second run" link
+inst; kill_at mv "$exch" after; un; plain; un; code "the same, cut off" 0
+back "the same, cut off" link; kept "a link, with an older hypr.pre-rig"
+
 # ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"
 mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$REPO/rigs.conf.example" "$T/repo-a/"

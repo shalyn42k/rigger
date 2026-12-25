@@ -288,28 +288,32 @@ links__take_place_link() {  # <link text> <exchange|rename>
 # user's config), none (there was none before rigger) or kept (nothing to say).
 # Non-zero: it could not be done, and nothing else may be touched.
 links__restore_hypr() {
-    local cfg hypr pre had_pre=0 text="" failed
+    local cfg hypr pre had_pre=0 text="" old="" failed
     cfg="$(links__config_home)"
     hypr="$cfg/hypr"
     pre="$cfg/hypr.pre-rig"
     [[ -e "$pre" || -L "$pre" ]] && had_pre=1
     [[ -s "$(links__was)" ]] && text="$(cat "$(links__was)")"
+    [[ -s "$(links__was).old" ]] && old="$(cat "$(links__was).old")"
     failed="$(links__short "$hypr"): your config couldn't be put back there"
 
+    # The record of a link is only there when the last install took one, so the
+    # link is what the user ran last: it wins over an older hypr.pre-rig.
+
     if links__hypr_is_ours; then
-        if (( had_pre )); then
-            links__take_place "$pre" exchange || { LINKS_FAILED+=("$failed"); return 1; }
-        elif [[ -n "$text" ]]; then
+        if [[ -n "$text" ]]; then
             links__take_place_link "$text" exchange || { LINKS_FAILED+=("$failed"); return 1; }
+        elif (( had_pre )); then
+            links__take_place "$pre" exchange || { LINKS_FAILED+=("$failed"); return 1; }
         else
             LINKS_HYPR=none
             return 0
         fi
     elif [[ ! -e "$hypr" && ! -L "$hypr" ]]; then
-        if (( had_pre )); then
-            mv -T -- "$pre" "$hypr" || { LINKS_FAILED+=("$failed"); return 1; }
-        elif [[ -n "$text" ]]; then
+        if [[ -n "$text" ]]; then
             ln -sT -- "$text" "$hypr" || { LINKS_FAILED+=("$failed"); return 1; }
+        elif (( had_pre )); then
+            mv -T -- "$pre" "$hypr" || { LINKS_FAILED+=("$failed"); return 1; }
         else
             LINKS_HYPR=none
             return 0
@@ -320,11 +324,13 @@ links__restore_hypr() {
         # A folder with no config in it, while the user's is elsewhere. Two
         # renames, not an exchange: cut off after an exchange, this folder would
         # sit in hypr.pre-rig and pass for the user's config.
-        if (( had_pre )); then
-            links__take_place "$pre" rename || { LINKS_FAILED+=("$failed"); return 1; }
-        else
+        if [[ -n "$text" ]]; then
             links__take_place_link "$text" rename || { LINKS_FAILED+=("$failed"); return 1; }
+        else
+            links__take_place "$pre" rename || { LINKS_FAILED+=("$failed"); return 1; }
         fi
+    elif [[ -L "$hypr" && ( "$(readlink "$hypr")" == "$text" || "$(readlink "$hypr")" == "$old" ) ]]; then
+        :   # an earlier run put the link back already
     elif (( had_pre )); then
         LINKS_FAILED+=("$(links__short "$hypr") holds a config that isn't rigger's, and the one from before rigger is in $(links__short "$pre"); neither was touched")
         return 1
@@ -338,9 +344,9 @@ links__restore_hypr() {
     fi
 
     LINKS_HYPR=back
-    # The record goes only once what it says is true, or the folder came back.
-    if (( had_pre )) || [[ -L "$hypr" && "$(readlink "$hypr")" == "$text" ]]; then
-        links__retire_was
+    links__retire_was   # what it says is true again
+    if [[ -L "$hypr" ]] && (( had_pre )) && [[ -e "$pre" || -L "$pre" ]]; then
+        LINKS_NOTES+=("an older config is in $(links__short "$pre"); it was left there")
     fi
     if [[ -L "$hypr" && ! -e "$hypr" ]]; then
         LINKS_NOTES+=("$(links__short "$hypr") is a link to $(links__short "$(readlink "$hypr")") again, but nothing is there now")

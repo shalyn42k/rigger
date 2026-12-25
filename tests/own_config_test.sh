@@ -183,6 +183,13 @@ out="$(rigger switch linked 2>&1)"
 [[ "$out" == *"take $HOME/rigs/linked out of it"* && "$out" != *"take out line"* ]] \
     && ok "a scan with other rigs: names the entry, keeps the line" || bad "scan entry: ${out:0:500}"
 
+# ~/.config as the folder of rigs, with another rig in it: neither the config nor
+# the other rig may be lost by following the advice.
+sandbox; config "$C/hypr"; good_rig "$C/other"; declare_line "rigs = ~/.config"
+out="$(rigger install 2>&1)"
+[[ "$out" == *'instead of line 1 of '*'write a line for each other rig'*'other = '"$C/other"* && "$out" != *"out of it"* ]] \
+    && ok "a config found by rigs = ~/.config: the other rigs get their own lines" || bad "scan of ~/.config: ${out:0:600}"
+
 # Following the message to the end gets out of it.
 sandbox; config "$C/hypr"; mkdir -p "$C/rigger"; echo 'mine = ~/.config/hypr' > "$CONF"
 rigger install >/dev/null 2>&1 && bad "a broken first line was accepted"

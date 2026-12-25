@@ -170,6 +170,12 @@ add "$C/hypr"; added "a linked config is adopted after install too" my
 check "as a link to the same folder" test "$(readlink "$STORE/my/hypr")" = "$HOME/dots/hypr"
 run switch my; check "and the user's bind loads" loaded
 
+# An older hypr.pre-rig lying around is not what the user ran.
+sandbox; config "$HOME/dots/hypr"; ln -s "$HOME/dots/hypr" "$C/hypr"; config "$C/hypr.pre-rig"
+good_rig "$HOME/rigs/other"; declare_line "other = $HOME/rigs/other"; run install
+add "$C/hypr"; added "the link wins over an older hypr.pre-rig" my
+check "it is the linked folder" test "$(readlink "$STORE/my/hypr")" = "$HOME/dots/hypr"
+
 # ── the name `my` is taken ──────────────────────────────────────────────────
 sandbox; config "$C/hypr"; good_rig "$HOME/rigs/my"; good_rig "$HOME/scan/my-2"
 declare_line "my = $HOME/rigs/my"; declare_line "rigs = $HOME/scan"

@@ -233,16 +233,18 @@ adopt_config() {
     was="$(rigger_state_dir)/hypr-was-symlink"
 
     # Where the user's own config is. Once rigger owns ~/.config/hypr, it is
-    # what install kept: hypr.pre-rig, or where the old link pointed.
+    # what install kept: where the old link pointed, or hypr.pre-rig. The record
+    # of the link is only there when the last install took one, so it wins over
+    # an older hypr.pre-rig.
     if links__hypr_is_ours; then
-        if [[ -L "$hypr.pre-rig" ]]; then
-            kind="link"; src="$(readlink -m -- "$hypr.pre-rig")"
-        elif [[ -d "$hypr.pre-rig" ]]; then
-            kind="copy"; src="$hypr.pre-rig"; alt="$hypr"
-        elif [[ -s "$was" ]]; then
+        if [[ -s "$was" ]]; then
             kind="link"; src="$(cat "$was")"
             [[ "$src" == /* ]] || src="$cfg/$src"
             src="$(readlink -m -- "$src")"
+        elif [[ -L "$hypr.pre-rig" ]]; then
+            kind="link"; src="$(readlink -m -- "$hypr.pre-rig")"
+        elif [[ -d "$hypr.pre-rig" ]]; then
+            kind="copy"; src="$hypr.pre-rig"; alt="$hypr"
         fi
     elif [[ -L "$hypr" ]]; then
         kind="link"; src="$(readlink -m -- "$hypr")"

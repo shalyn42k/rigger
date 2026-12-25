@@ -128,18 +128,18 @@ rigs__line_of() {  # <rig name> <rig path>
 # is the rig's name when a switch or an install was refused: another rig is then
 # suggested, if there is one. Needs lib/links.sh as well.
 rigs_own_message() {
-    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at shared
+    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at shared others=""
     hypr="$(links__config_home)/hypr"
     was="$(rigger_state_dir)/hypr-was-symlink"
 
     # Where the user's own config is now.
     if links__hypr_is_ours; then
-        if [[ -e "$hypr.pre-rig" ]]; then
-            source="$hypr.pre-rig"
-        elif [[ -s "$was" ]]; then
+        if [[ -s "$was" ]]; then
             link="$(cat "$was")"
             [[ "$link" == /* ]] || link="$(links__config_home)/$link"
             link="$(readlink -m -- "$link")"
+        elif [[ -e "$hypr.pre-rig" ]]; then
+            source="$hypr.pre-rig"
         fi
     elif [[ -L "$hypr" ]]; then
         link="$(readlink -m -- "$hypr")"
@@ -175,10 +175,14 @@ rigs_own_message() {
                 while IFS=$'\t' read -r name other ignored; do
                     [[ "$name" != "$rig" && "$(rigs__line_of "$name" "$other")" == "$where" ]] || continue
                     shared=1
-                    break
+                    others+="$(printf '    %s = %s' "$name" "$other")"$'\n'
                 done < <(rigs_entries 2>/dev/null)
             fi
-            if (( shared )); then
+            if (( shared )) && [[ "${path##*/}" == hypr && "${path%/*}" -ef "$(links__config_home)" ]]; then
+                # The folder of rigs is ~/.config: the config can't be taken out.
+                printf '  Then, instead of line %s of %s, "%s", write a line for each other rig, or this comes back:\n%s' \
+                    "${where%%:*}" "$(rigs_config)" "${where#*:}" "$others"
+            elif (( shared )); then
                 printf '  The folder in line %s of %s has other rigs too: take %q out of it, or this comes back.\n' \
                     "${where%%:*}" "$(rigs_config)" "$path"
             else
