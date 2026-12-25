@@ -114,11 +114,11 @@ daemons_notification_unit() {
     # The owner first, then its unit by the owner's own name: a question put to
     # org.freedesktop.Notifications itself would start the service. Half a second
     # each, a second for the question.
-    out="$(timeout 0.5 busctl --user --auto-start=no call org.freedesktop.DBus /org/freedesktop/DBus \
+    out="$(timeout -k 0.2 0.5 busctl --user --auto-start=no call org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus GetNameOwner s org.freedesktop.Notifications 2>/dev/null)" || return 0
     out="${out#*\"}"; owner="${out%\"*}"
     [[ "$owner" =~ ^:[0-9]+\.[0-9]+$ ]] || return 0
-    out="$(timeout 0.5 busctl --user --auto-start=no status "$owner" 2>/dev/null)" || return 0
+    out="$(timeout -k 0.2 0.5 busctl --user --auto-start=no status "$owner" 2>/dev/null)" || return 0
     unit="$(sed -n 's/^UserUnit=//p' <<< "$out")"
     case "$unit" in
         mako.service|swaync.service|dunst.service|dbus-*org.freedesktop.Notifications*.service)
@@ -208,7 +208,7 @@ daemons_sync() {
         local notifier
         notifier="$(daemons_notification_unit)"
         if [[ -n "$notifier" ]]; then
-            timeout 1 systemctl --user stop -- "$notifier" >/dev/null 2>&1 \
+            timeout -k 0.2 1 systemctl --user stop -- "$notifier" >/dev/null 2>&1 \
                 || echo "daemons: $notifier did not stop within a second"
         fi
     fi

@@ -286,6 +286,14 @@ out="$("$REPO/bin/rigger" doctor 2>&1)"
 printf 'print("noise")\nio.write("more noise")\nhl.exec_cmd("havebin")\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
 out="$(chk starts)"
 [[ "$out" != *"not installed"* ]] && ok "all there: no line, whatever the config prints" || bad "check: $out"
+# A child the config leaves behind must not hold the reading open. Its pid is
+# noted so that it can be ended here.
+printf 'os.execute([==[sleep 30 & echo $! > "%s"]==])\nhl.exec_cmd("gone-behind")\n' "$TMP/child" \
+    > "$TMP/rigs/starts/hypr/hyprland.lua"
+started="$(date +%s)"; out="$(chk starts)"; took=$(( $(date +%s) - started ))
+kill "$(cat "$TMP/child")" 2>/dev/null
+[[ $took -lt 5 && "$out" == *"starts, but not installed: gone-behind"* ]] \
+    && ok "a child left by the config does not hold check" || bad "after ${took}s: $out"
 printf 'this is not lua(\n' > "$TMP/rigs/starts/hypr/hyprland.lua"
 out="$(chk starts)"; rc=$?
 [[ $rc == 0 && "$out" != *"not installed"* ]] && ok "a config that does not load: check still answers" || bad "exit $rc: $out"

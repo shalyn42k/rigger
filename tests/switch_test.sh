@@ -450,7 +450,7 @@ wrun one
 grep -q "^notify-send rigger: one wasn't refreshed" "$TMP/calls.log" && ok "locked: a refused refresh is notified" || bad "calls: $(cat "$TMP/calls.log")"
 
 # Anything but a clear yes goes on as before.
-for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo '{\"locked\": true}'; exit 1" "exec sleep 5"; do
+for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo '{\"locked\": true}'; exit 1" "exec sleep 5" "trap '' TERM; exec sleep 8"; do
     printf '%s\n' "$answer" > "$TMP/lock"
     wrun one
     started="$(date +%s)"; wrun two
@@ -483,7 +483,7 @@ cat > "$FAKEBIN/busctl" <<FAKE
 #!/bin/sh
 echo "busctl \$*" >> "$TMP/calls.log"
 case "\$*" in *" list "*) exit 0 ;; esac
-[ ! -e "$TMP/bus-hangs" ] || exec sleep 5
+[ ! -e "$TMP/bus-hangs" ] || { trap '' TERM; exec sleep 8; }
 [ -e "$TMP/owner" ] || exit 1
 case "\$*" in
     *"GetNameOwner s org.freedesktop.Notifications") echo 's ":1.42"' ;;
@@ -491,7 +491,7 @@ case "\$*" in
     *) exit 1 ;;
 esac
 FAKE
-printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; *"stop -- "*) [ ! -e "%s/stop-hangs" ] || exec sleep 5 ;; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" "$TMP" > "$FAKEBIN/systemctl"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; *"stop -- "*) [ ! -e "%s/stop-hangs" ] || { trap "" TERM; exec sleep 8; } ;; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" "$TMP" > "$FAKEBIN/systemctl"
 printf 'new-shell\0' > "$TMP/wanted"
 stops() { grep -E '^systemctl --user (stop|kill)' "$TMP/calls.log" | grep -v "$RIGGER_UNIT_PREFIX" || true; }
 # A switch to the other rig of one and two, with <unit> owning the name.
@@ -524,7 +524,7 @@ printf 'mako.service' > "$TMP/owner"; : > "$TMP/calls.log"; wrun two
 for hang in bus-hangs stop-hangs; do
     : > "$TMP/$hang"
     started="$(date +%s)"; other mako.service; took=$(( $(date +%s) - started ))
-    # Two switches in whole seconds: under 8 means neither sat out the 5 s hang.
+    # Two switches in whole seconds: under 8 means neither sat out the hang.
     [ "$RC" -eq 0 ] && [ "$took" -lt 8 ] && ok "$hang: the switch goes on" || bad "$hang: exit $RC after ${took}s: $OUT"
     rm "$TMP/$hang"
 done

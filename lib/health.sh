@@ -178,16 +178,17 @@ health__run_check() {
     return 0
 }
 
-# The commands a rig starts, each ended by a NUL, after one more NUL: whatever
-# the config prints while it loads stays in front of that one. Reading a rig runs
-# it, so it gets no input and a limit.
+# The commands a rig starts, written to the file $2, each ended by a NUL, after
+# one more NUL: whatever the config prints while it loads stays in front of that
+# one. Reading a rig runs it, so it gets no input and a limit. Into a file, not a
+# pipe, as with `check`: a child the config leaves behind would keep a pipe open.
 health__autostart() {
-    env RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" timeout 10 lua -e '
+    env RIGGER_ROOT="$RIGGER" RIGGER_RIG="$1" timeout -k 1 10 lua -e '
         package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
         local _, _, _, _, _, starts = require("rigload").load(os.getenv("RIGGER_RIG"))
         io.write("\0")
         for _, cmd in ipairs(starts) do io.write((cmd:gsub("%z", "")), "\0") end
-    ' < /dev/null 2>/dev/null
+    ' < /dev/null > "$2" 2>/dev/null
 }
 
 # The program a command begins with, into H_PROGRAM, past the usual things put in
@@ -225,9 +226,11 @@ health__program() {
 # will be once the rig is on. Not part of health_scan: it must not make a switch
 # ask or the exit code change, since a command's first word is only a good guess.
 health_absent() {
-    local name="$1" hypr root cmd path out=""
+    local name="$1" hypr root cmd path list out=""
     local -A seen=()
     hypr="$(rigs_hypr "$name")" && root="$(rigs_root "$name")" || return 0
+    list="$(mktemp)"
+    health__autostart "$name" "$list" || true
     while IFS= read -r -d '' cmd; do
         health__program "$cmd"
         [[ -n "$H_PROGRAM" && -z "${seen[$H_PROGRAM]:-}" ]] || continue
@@ -244,7 +247,8 @@ health_absent() {
             type -P -- "$H_PROGRAM" >/dev/null 2>&1 && continue
         fi
         out+="${out:+, }$H_PROGRAM"
-    done < <(health__autostart "$name" | { IFS= read -r -d '' _ || true; cat; })
+    done < <({ IFS= read -r -d '' _ || true; cat; } < "$list")
+    rm -f "$list"
     printf '%s' "$out"
 }
 

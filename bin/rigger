@@ -108,7 +108,8 @@ have_session() {
 screen_locked() {
     have_session || return 1
     local out
-    out="$(timeout 1 hyprctl locked -j 2>/dev/null)" || return 1
+    # -k: the limit holds for one that ignores being asked to end, too.
+    out="$(timeout -k 0.2 1 hyprctl locked -j 2>/dev/null)" || return 1
     [[ "$out" =~ \"locked\"[[:space:]]*:[[:space:]]*true ]]
 }
 
