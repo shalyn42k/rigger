@@ -190,7 +190,7 @@ to get back to a rig whose check is wrong.
 ## Commands
 
 ```
-rigger switch <name>    switch to a rig
+rigger switch <name>    switch to a rig; the one that is on is refreshed
 rigger switch <name> --force   switch without checking what the rig asks for
 rigger menu [<rig>]    open the switcher, already pointed at <rig> if given
 rigger status           show the active rig

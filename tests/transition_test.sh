@@ -144,6 +144,9 @@ expect "an even count: the mean of the two in the middle" "$(ms alpha)" "2500"
 lastsw last-switch.4 beta 'overlay wallpaper DP-1 99999'
 lastsw last-switch.5 alpha 'overlay wallpaper DP-1 oops' 'active alpha later'
 expect "switches to another rig are ignored" "$(ms alpha)" "2500"
+printf 'switch alpha -> alpha 2026-12-20T22:10:10+0100\nactive alpha 100\n' > "$STATE/last-switch.7"
+expect "a refresh of the rig that was on is ignored" "$(ms alpha)" "2500"
+rm "$STATE/last-switch.7"
 expect "and the other rig has its own history" "$(ms beta)" "99999"
 
 printf 'garbage\n' > "$STATE/last-switch.6"

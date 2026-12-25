@@ -215,6 +215,87 @@ OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
 printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 5' && ok "a silent failure still gets its line" || bad "silent: $OUT"
 [ "$(last)" = "active: gamma" ] && ok "and the last line is still 'active: gamma'" || bad "silent last line: $(last)"
 
+# ── 4b2. the rig that is already on ────────────────────────────────────────
+# Its session.sh stop would kill the shell that daemons_sync has just left running.
+echo "4b2. switch to the same rig"
+for r in one two; do
+    mkdir -p "$TMP/rigs/$r/hypr"
+    : > "$TMP/rigs/$r/hypr/hyprland.lua"
+    printf '#!/bin/sh\necho "%s $1" >> "%s/session.log"\n' "$r" "$TMP" > "$TMP/rigs/$r/session.sh"
+    chmod +x "$TMP/rigs/$r/session.sh"
+    printf '%s = %s/rigs/%s\n' "$r" "$TMP" "$r" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
+done
+wrun() { : > "$TMP/session.log"; RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch "$1" 2>&1)" || RC=$?; }
+session() { tr '\n' ',' < "$TMP/session.log"; }
+wrun one
+[ "$(session)" = "one start," ] && ok "from a rig with no session.sh: start only" || bad "calls: $(session)"
+wrun two
+[ "$(session)" = "one stop,two start," ] && ok "another rig: the old one's stop, the new one's start" || bad "calls: $(session)"
+printf '%s\n' "$OUT" | grep -q 'already on' && bad "another rig is called already on" || ok "another rig is not called already on"
+wrun two
+[ "$(session)" = "" ] && ok "the same rig: session.sh is not called" || bad "calls: $(session)"
+[ "$RC" -eq 0 ] && ok "the same rig: exit 0" || bad "exit $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'two is already on; refreshed' && ok "and says so" || bad "no line: $OUT"
+[ "$(last)" = "active: two" ] && ok "the last line is 'active: two'" || bad "last line: $(last)"
+printf '%s\n' "$OUT" | grep -qx 'stage reload ok' && ok "the config is read again" || bad "no reload: $OUT"
+
+# `active` is written before the daemons stage: a switch cut off there names a
+# rig that never started, and asking again has to finish the job.
+mkdir -p "$XDG_STATE_HOME/rigger"
+OUT="$("$REPO/bin/rigger" switch one 2>&1)"      # no WAYLAND_DISPLAY: no daemons
+[ "$(head -1 "$state")" = one ] && ok "a switch with no session moves the links" || bad "state: $(cat "$state")"
+wrun one
+[ "$(session)" = "two stop,one start," ] && ok "asked again in a session: the switch is finished" || bad "calls: $(session)"
+
+# A start that failed is tried again, after a stop.
+printf '[ "$1" = stop ] || [ ! -e "$0.fail" ] || exit 4\n' >> "$TMP/rigs/two/session.sh"
+: > "$TMP/rigs/two/session.sh.fail"; : > "$TMP/calls.log"
+wrun two
+[ "$RC" -ne 0 ] && ok "a failing start fails the switch" || bad "exit 0: $OUT"
+grep -q '^notify-send' "$TMP/calls.log" && bad "an ordinary switch sent a notification" || ok "an ordinary switch sends no notification"
+wrun two
+[ "$(session)" = "two stop,two start," ] && ok "a failed start: asked again, it is started again" || bad "calls: $(session)"
+grep -q "^notify-send rigger: two wasn't refreshed" "$TMP/calls.log" && ok "a refresh that failed is notified" || bad "calls: $(cat "$TMP/calls.log")"
+printf '%s\n' "$OUT" | grep -q 'refreshed' && bad "a failed refresh claims success" || ok "and does not claim success"
+printf '!bin no-such-tool-for-rigger-test\n' > "$TMP/rigs/two/requires"; : > "$TMP/calls.log"
+wrun two
+[ "$RC" -ne 0 ] && grep -q "^notify-send rigger: two wasn't refreshed" "$TMP/calls.log" && ok "a refresh refused by the check is notified too" || bad "exit $RC, calls: $(cat "$TMP/calls.log")"
+rm "$TMP/rigs/two/requires" "$TMP/rigs/two/session.sh.fail"; wrun two; wrun two
+[ "$(session)" = "" ] && ok "started at last: left alone from then on" || bad "calls: $(session)"
+
+# The same name, now another folder: another rig.
+cp -r "$TMP/rigs/two" "$TMP/rigs/two-b"; sed -i 's/echo "two /echo "two-b /' "$TMP/rigs/two-b/session.sh"
+sed -i "s#^two = .*#two = $TMP/rigs/two-b#" "$XDG_CONFIG_HOME/rigger/rigs.conf"
+wrun two
+[ "$(session)" = "two stop,two-b start," ] && ok "the same name in another folder is another rig" || bad "calls: $(session)"
+
+# The state an older rigger left: no session file, the rig is running.
+rm -f "$XDG_STATE_HOME/rigger/session"
+wrun two
+[ "$(session)" = "" ] && ok "no session file yet: the active rig is taken as running" || bad "calls: $(session)"
+
+rm -f "$XDG_STATE_HOME/rigger/active" "$XDG_STATE_HOME/rigger/session"
+wrun two
+[ "$(session)" = "two-b start," ] && ok "no rig on yet: start only" || bad "calls: $(session)"
+
+# ── 4b3. two switches at once ──────────────────────────────────────────────
+# one's session.sh is slow and leaves a daemon behind; the second switch waits for
+# the first to end, and the daemon does not keep the lock.
+echo "4b3. two switches at once"
+wrun two
+printf '#!/bin/sh\necho "one $1" >> "%s/session.log"\n[ "$1" = stop ] && exit 0\nsleep 5 >/dev/null 2>&1 &\nsleep 1\necho "one started" >> "%s/session.log"\n' "$TMP" "$TMP" > "$TMP/rigs/one/session.sh"
+: > "$TMP/session.log"
+WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch one >/dev/null 2>&1 &
+first=$!
+for _ in $(seq 100); do grep -q 'one start' "$TMP/session.log" && break; sleep 0.05; done
+t0="$(date +%s%N)"
+RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch two 2>&1)" || RC=$?
+took=$(( ($(date +%s%N) - t0) / 1000000 ))
+wait "$first" || true
+[ "$(session)" = "two-b stop,one start,one started,one stop,two-b start," ] && ok "the second waits for the first, then stops its rig" || bad "calls: $(session)"
+[ "$(head -1 "$state")" = two ] && [ "$RC" -eq 0 ] && ok "the one asked for last is on" || bad "exit $RC, state: $(cat "$state")"
+[ "$took" -lt 4000 ] && ok "a daemon the first one started does not hold the lock" || bad "waited $took ms"
+
 # ── 4c. the timing file ────────────────────────────────────────────────────
 echo "4c. last-switch"
 ls_file="$XDG_STATE_HOME/rigger/last-switch"

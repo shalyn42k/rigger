@@ -40,7 +40,8 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `$XDG_STATE_HOME/rigger/` — `active` (the source of truth for the active
   rig), `links` (the manifest), `autostart` and `env` (what the rig asked to
   start), `last-error` (what went wrong at the last config load; a load that
-  goes well removes it), `last-switch` (where the last switch's time went: one
+  goes well removes it), `session` (whose
+  `session.sh` is running, and the script that stops it), `last-switch` (where the last switch's time went: one
   line per stage in milliseconds, plus the overlay's own lines; each switch
   starts a new file and the nine before it rotate to `last-switch.1` … `.9`). `contract-applied` lives in a second folder,
   `$XDG_STATE_HOME/rigswitch/`, a name left from before the rename.
@@ -101,6 +102,19 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   Rigger's folder is cleaned after that, away from where Hyprland looks. Only
   symlinks and empty folders are removed, and a run cut off anywhere can be
   repeated.
+- **The rig that is already on is refreshed, never stopped.** Its `session.sh`
+  is not called: `stop` would kill the shell that the daemons stage has just
+  left running, and nothing would start it again. "Already on" is asked of
+  `state/session`, not of `active`: `active` is written before the daemons
+  start, so after a switch that was cut off it names a rig that never came up,
+  and choosing that rig again finishes the job. A program missing from the
+  autostart is started; one whose scope still holds a child counts as running.
+  The switcher closes at once, with no transition, and a refresh that fails
+  sends a notification.
+- **One switch at a time.** A second `rigger switch` waits for the first
+  (`state/switch.lock`), so the one asked for last wins whole. `flock -o` holds
+  the lock, not the switch, or a daemon would inherit it. After 20 s it goes
+  ahead without the lock.
 - **Reload, not unbind.** Removing binds one by one by their handles crashed
   the compositor. A reload rebuilds the whole set from nothing.
 - **`rigdo` watches an action for two seconds.** It runs the action as a

@@ -136,11 +136,19 @@ apply_reload() {
     hyprctl reload >/dev/null
 }
 
+# Whose session.sh is running, in $XDG_STATE_HOME/rigger/session: the rig's folder
+# once its start succeeded (empty until then), and the script to stop it with.
+# `active` can't answer that: it is written before the daemons stage, so after a
+# switch that was cut off it names a rig that never started.
+session_mark() {
+    { printf '%s\n%s\n' "$1" "$2" > "$(rigger_state_dir)/session"; } 2>/dev/null || true
+}
+
 # Ask the entry point for the new rig's autostart, then bring the running set in
 # line with it. The collection has to happen inside the compositor, because that's
 # where the rig's config was read.
 apply_daemons() {
-    local old="$1" new="$2" script t0
+    local old="$1" new="$2" old_path="${3:-}" script t0 path ran_path="" ran_stop="" mark
     # A switch from a TTY or over ssh: the links have moved, and the next login
     # starts the new rig's daemons. Nothing failed — like the runtime chunks,
     # this stage simply has no session to act on.
@@ -151,17 +159,37 @@ apply_daemons() {
 
     daemons_sync || return 1
 
+    path="$(rigs_path "$new" || true)"
+    mark="$(rigger_state_dir)/session"
+    if [[ -f "$mark" ]]; then
+        { read -r ran_path; read -r ran_stop; } < "$mark" || true
+    else   # the last switch was made by a rigger that kept no such file
+        ran_path="$old_path"
+        [[ -z "$old" ]] || ran_stop="$(rig_file "$old" session.sh || true)"
+    fi
+
+    # The rig that is already running: daemons_sync left its shell alone and
+    # started what was missing. Its session.sh stop would kill that shell with
+    # nothing to start it again, and start alone could make a second copy of one.
+    if [[ -n "$path" && "$ran_path" == "$path" ]]; then
+        sw_now
+        sw_span session.stop skip "$SW_NOW"
+        sw_span session.start skip "$SW_NOW"
+        return 0
+    fi
+
     # A rig may still carry a session.sh for what its autostart doesn't cover
     # (seeding a shell's colors on a first run, for example).
     sw_now; t0=$SW_NOW
-    if [[ -n "$old" ]] && script="$(rig_file "$old" session.sh)" && [[ -x "$script" ]]; then
-        "$script" stop || true
+    if [[ -n "$ran_stop" && -x "$ran_stop" ]]; then
+        "$ran_stop" stop || true
         sw_span session.stop ok "$t0"
     else
         sw_span session.stop skip "$t0"
     fi
     sw_now; t0=$SW_NOW
     if script="$(rig_file "$new" session.sh)" && [[ -x "$script" ]]; then
+        session_mark "" "$script"
         # Its stderr is kept for the log line and still forwarded as before.
         local errf rc=0 last
         errf="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/rigger-session.XXXXXX")" || errf=/dev/null
@@ -178,7 +206,9 @@ apply_daemons() {
         [[ "$errf" == /dev/null ]] || rm -f "$errf"
         if (( rc == 0 )); then sw_span session.start ok "$t0"; else sw_span session.start fail "$t0"; fi
         (( rc == 0 )) || return 1
+        session_mark "$path" "$script"
     else
+        session_mark "$path" ""
         sw_span session.start skip "$t0"
     fi
     return 0
@@ -281,6 +311,34 @@ active_name() {
     [[ -f "$file" ]] && head -1 "$file"
 }
 
+# One switch at a time: a second one waits for the first, or the two leave the
+# links of one rig under the shell of the other. The switch runs as a child of
+# `flock -o`, which keeps the lock to itself: a daemon started by the switch would
+# inherit it and hold it for as long as it lives. The variable marks that child
+# and is gone before anything else is started.
+# With no lock to be had (no flock, a state folder that can't be written, a switch
+# stuck for 20 s) it goes ahead: a stuck switch must not take away the way out.
+switch_in_turn() {
+    local lock rc=0
+    lock="$(rigger_state_dir)/switch.lock"
+    if [[ "${RIGGER_SWITCH_LOCKED:-}" == 1 ]]; then
+        unset RIGGER_SWITCH_LOCKED
+    elif command -v flock >/dev/null && mkdir -p "$(rigger_state_dir)" 2>/dev/null && { : >> "$lock"; } 2>/dev/null; then
+        RIGGER_SWITCH_LOCKED=1 flock -o -w 20 -E 75 "$lock" "$BASH" "$RIGGER/bin/rigger" switch "$@" || rc=$?
+        (( rc == 75 )) || exit "$rc"
+        echo "rigger: another switch has been running for 20 s; not waiting for it" >&2
+    fi
+    cmd_switch "$@"
+}
+
+# The rig a switch refreshes because it is already on, or empty. Called at every
+# failing end of a switch. Not an EXIT trap: refresh_running_apps clears those.
+REFRESHING=""
+refresh_failed() {
+    [[ -n "$REFRESHING" ]] && command -v notify-send >/dev/null || return 0
+    notify-send "rigger: $REFRESHING wasn't refreshed" "rigger switch $REFRESHING in a terminal says why" || true
+}
+
 cmd_switch() {
     local name="" force=0 arg
     for arg in "$@"; do
@@ -296,8 +354,14 @@ cmd_switch() {
         exit 1
     }
 
-    local old t0
+    local old old_path="" t0
     old="$(active_name || true)"
+    [[ -z "$old" ]] || old_path="$(sed -n 2p "$(rigger_state_dir)/active")"
+    # The switcher closes at once when asked for the rig that is on, so a failure
+    # has to be said some other way.
+    if [[ "$old" == "$name" && "$old_path" == "$(rigs_path "$name")" ]]; then
+        REFRESHING="$name"
+    fi
     sw_begin "${old:-<none>}" "$name"
 
     # What the rig says it needs (rigger check), before anything else and before
@@ -322,6 +386,7 @@ cmd_switch() {
             echo "stage health fail"
             printf '%s\n' "${needlines[@]}"
             echo "rigger: nothing was changed" >&2
+            refresh_failed
             echo "active: ${old:-<none>}"   # same reason as the preflight exit below
             exit 1
         elif (( total )); then
@@ -348,6 +413,7 @@ cmd_switch() {
         # overlay's benefit: nothing moved, so the rig named here really is the one
         # this session is still on, which is what a person in a terminal wants to
         # read after "nothing was changed" too.
+        refresh_failed
         echo "active: ${old:-<none>}"
         exit 1
     fi
@@ -358,6 +424,7 @@ cmd_switch() {
     if (( SWITCH_FAILED )); then
         echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
         sw_end "${old:-<none>}"
+        refresh_failed
         echo "active: ${old:-<none>}"   # same reason as the preflight exit above
         exit 1
     fi
@@ -367,10 +434,12 @@ cmd_switch() {
     stage rules      apply_chunk "$name" rules-runtime.lua
     stage reload     apply_reload
     stage theme      apply_theme "$name"
-    stage daemons    apply_daemons "$old" "$name"
+    stage daemons    apply_daemons "$old" "$name" "$old_path"
     stage hooks      run_hook "$name" "$(rigs_path "$name")"
 
     sw_end "$name"
+    if [[ -n "$REFRESHING" ]] && (( ! SWITCH_FAILED )); then echo "$name is already on; refreshed"; fi
+    (( ! SWITCH_FAILED )) || refresh_failed
     echo "active: $name"
     return $SWITCH_FAILED
 }
@@ -390,13 +459,16 @@ cmd_login() {
     local name path
     name="$(active_name || true)"
     [[ -n "$name" ]] || { echo "rigger: no active rig" >&2; exit 1; }
+    path="$(rigs_path "$name" || true)"
     daemons_sync || true
     local script
     if script="$(rig_file "$name" session.sh)" && [[ -x "$script" ]]; then
-        "$script" start || true
+        session_mark "" "$script"
+        if "$script" start; then session_mark "$path" "$script"; fi
+    else
+        session_mark "$path" ""
     fi
     apply_theme "$name" || true
-    path="$(rigs_path "$name" || true)"
     run_hook "$name" "$path" || true
 }
 
@@ -1101,7 +1173,7 @@ cmd_uninstall() {
 case "${1:-}" in
     install)   shift; cmd_install "$@" ;;
     uninstall) shift; cmd_uninstall "$@" ;;
-    switch)    shift; cmd_switch "$@" ;;
+    switch)    shift; switch_in_turn "$@" ;;
     menu)      shift; cmd_menu "$@" ;;
     settings)  cmd_settings ;;
     status)    cmd_status ;;

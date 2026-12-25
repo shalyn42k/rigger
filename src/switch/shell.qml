@@ -128,7 +128,7 @@ ShellRoot {
     // health stage, so a broken check never blocks anything and never lets a
     // fatal need through either.
     function select(name) {
-        if (phase !== "picker" || asking || checking)
+        if (phase !== "picker" || asking || checking || quitting)
             return;
         root.target = name;
         checking = true;
@@ -173,10 +173,44 @@ ShellRoot {
         root.askNeeds = [];
     }
 
+    function launchSwitch(name, force) {
+        // The switch runs COMPLETELY separately from us (execDetached, not
+        // Process) — the overlay can die at any moment (Escape; pressing the bind
+        // again sends us a pkill FROM OUTSIDE, which no QML handler can catch; our
+        // own watchdog; or simply a crash), and the switch has to reach the end
+        // regardless: by the time the overlay could die, the links are already
+        // moved and the compositor reloaded, and a switch cut in half leaves a
+        // desktop assembled from two rigs.
+        // We read progress with a SEPARATE tail -F on a file — if we get killed,
+        // only the tail dies and the switch never notices.
+        const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
+        const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
+        root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
+        const rigger = Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger";
+        // "rm -f $1/rigswitch-*.log" — old logs from previous overlay runs (every
+        // select() takes a new unique path and nobody cleaned the old ones up).
+        // The pattern is tied to our prefix and to this exact runtimeDir ($1) — the
+        // glob can't touch anything that isn't ours.
+        // It goes BEFORE the ": > $2" below, so the freshly created file can't be
+        // caught by the removal — it doesn't exist yet at rm time.
+        // ": > $2" as the next step guarantees the file is created/empty before the
+        // switch writes into it (and before our tail -F even gets a chance to start).
+        // The values are positional ($1..$4), not pasted into the script: a rig name
+        // with a quote or $(...) in it must not be parsed by the shell.
+        Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name, force ? "--force" : ""]);
+    }
+
     function startSwitch(name, force) {
-        if (phase !== "picker")
+        if (phase !== "picker" || quitting)
             return;
         root.asking = false;
+        // The rig that is already on. The switch refreshes it and its shell stays,
+        // so there is no new desktop to sweep in and no new wallpaper to wait for.
+        if (Rigs.active !== "" && name === Rigs.active) {
+            root.launchSwitch(name, force);
+            root.fadeOutAndQuit();
+            return;
+        }
         const rig = Rigs.list.find(r => r.name === name);
         root.fromName = Rigs.active;
         root.target = name;
@@ -205,34 +239,11 @@ ShellRoot {
         root.wallReady = false;
         baseProc.running = true;
 
-        // The switch runs COMPLETELY separately from us (execDetached, not
-        // Process) — the overlay can die at any moment (Escape; pressing the bind
-        // again sends us a pkill FROM OUTSIDE, which no QML handler can catch; our
-        // own watchdog; or simply a crash), and the switch has to reach the end
-        // regardless: by the time the overlay could die, the links are already
-        // moved and the compositor reloaded, and a switch cut in half leaves a
-        // desktop assembled from two rigs.
-        // We read progress with a SEPARATE tail -F on a file — if we get killed,
-        // only the tail dies and the switch never notices.
-        const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
-        const stamp = Date.now() + "-" + Math.floor(Math.random() * 1000000);
-        root.logPath = runtimeDir + "/rigswitch-" + name + "-" + stamp + ".log";
-        const rigger = Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger";
-        // "rm -f $1/rigswitch-*.log" — old logs from previous overlay runs (every
-        // select() takes a new unique path and nobody cleaned the old ones up).
-        // The pattern is tied to our prefix and to this exact runtimeDir ($1) — the
-        // glob can't touch anything that isn't ours.
-        // It goes BEFORE the ": > $2" below, so the freshly created file can't be
-        // caught by the removal — it doesn't exist yet at rm time.
-        // ": > $2" as the next step guarantees the file is created/empty before the
-        // switch writes into it (and before our tail -F even gets a chance to start).
-        // The values are positional ($1..$4), not pasted into the script: a rig name
-        // with a quote or $(...) in it must not be parsed by the shell.
-        Quickshell.execDetached(["sh", "-c", root.switchLaunchScript, "sh", runtimeDir, root.logPath, rigger, name, force ? "--force" : ""]);
+        root.launchSwitch(name, force);
 
         // Which look to play. A separate short-lived process with the rig name as an
         // argument (never through a shell); the switch above does not wait for it.
-        transitionProc.command = [rigger, "transition", name];
+        transitionProc.command = [Quickshell.env("HOME") + "/.config/hypr-shared/bin/rigger", "transition", name];
         transitionProc.running = true;
 
         // -F (not -f): if our tail does start before the shell above manages to

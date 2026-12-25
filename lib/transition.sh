@@ -43,6 +43,7 @@ transition_show() {
 
 # The median of the milliseconds the new wallpaper took to be on screen, over the
 # last ten switches (last-switch and last-switch.1 to .9) that ended on this rig.
+# One that also began on it was a refresh, much shorter, and is not counted.
 # Per switch: the last `overlay wallpaper <output> <ms>` line, or if the overlay
 # never saw one, the `active <rig> <ms>` line. 0 when there is nothing to go on.
 transition_expected_ms() {
@@ -56,7 +57,7 @@ transition_expected_ms() {
     for f in "${files[@]}"; do
         [[ -f "$f" ]] || continue
         v="$(awk -v rig="$rig" '
-            NR == 1 { ok = ($1 == "switch" && $3 == "->" && $4 == rig); if (!ok) exit; next }
+            NR == 1 { ok = ($1 == "switch" && $3 == "->" && $4 == rig && $2 != rig); if (!ok) exit; next }
             $1 == "overlay" && $2 == "wallpaper" && $4 ~ /^[0-9]+$/ { wall = $4 }
             $1 == "active" && $2 == rig && $3 ~ /^[0-9]+$/ { act = $3 }
             END { if (ok) { if (wall != "") print wall; else if (act != "") print act } }
