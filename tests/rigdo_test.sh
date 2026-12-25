@@ -126,6 +126,9 @@ wait
 nothing_left && [ ! -s "$TMP/chatter.err" ] && ok "a chatty action: no folder is left, 40 of 40" \
     || bad "left: $(ls "$XDG_RUNTIME_DIR" | wc -l) folders; $(head -1 "$TMP/chatter.err")"
 rm -rf "${XDG_RUNTIME_DIR:?}"/rigdo.*
+# rigdo has left them running, and forty busy loops would slow what is timed next.
+pkill -f "$rig/actions/chatter"
+for _ in $(seq 100); do pgrep -f "$rig/actions/chatter" >/dev/null || break; sleep 0.05; done
 
 # A grandchild that holds stderr: the pipe never ends, the line is still shown.
 action held "echo 'the parent failed' >&2; sleep 5 >/dev/null & echo \$! > '$TMP/held.pid'; exit 3"
