@@ -12,6 +12,12 @@
 # Why per command rather than per rig. Two rigs often share daemons (the clipboard
 # watcher, the keyring, the polkit agent). Keyed by the command, a shared one is
 # simply left running across a switch instead of being restarted for nothing.
+#
+# How they stop. All unwanted scopes go in one `systemctl stop`, so the switch
+# waits for the slowest of them and not for the sum. One that is still there
+# after a second gets one more SIGTERM, what a second Ctrl-C means to most
+# programs: a night light that fades the colour back took 4 s after one SIGTERM
+# and 0.2 s after two. No order between the old rig's programs is promised.
 
 # The prefix every unit rigger creates carries. Overridable for one reason: a test
 # that exercises real systemd must not be able to name — and therefore stop — a
@@ -27,10 +33,15 @@ daemons_unit() {
     echo "${RIGGER_UNIT_PREFIX}${hash}"
 }
 
+# The rigger scopes in the given states (comma separated).
+daemons_units() {
+    systemctl --user list-units --type=scope --state="$1" --plain --no-legend "${RIGGER_UNIT_PREFIX}*" 2>/dev/null \
+        | awk 'NF { sub(/\.scope$/, "", $1); print $1 }'
+}
+
 # The rigger scopes that are up right now.
 daemons_running() {
-    systemctl --user list-units --type=scope --state=active --plain --no-legend "${RIGGER_UNIT_PREFIX}*" 2>/dev/null \
-        | awk 'NF { sub(/\.scope$/, "", $1); print $1 }'
+    daemons_units active
 }
 
 # Start one command in its own scope.
@@ -57,6 +68,39 @@ daemons_start() {
     disown 2>/dev/null || true
 }
 
+# Stop these units, all at once, and wait until they are gone. Returns non-zero
+# when the stop failed.
+#
+# The second SIGTERM goes only to units from this list, and only after they had
+# a whole second undisturbed. A scope being stopped is `deactivating`, not
+# `active`. A unit that left in the meantime makes `kill` fail, which is not a
+# failure of the stop. What ignores both signals is killed by TimeoutStopSec.
+daemons_stop() {
+    (( $# )) || return 0
+    local -a units=("${@/%/.scope}") still=()
+    local -A asked=()
+    local unit pid i rc=0
+
+    for unit in "$@"; do asked["$unit"]=1; done
+
+    systemctl --user stop "${units[@]}" >/dev/null 2>&1 &
+    pid=$!
+    for (( i = 0; i < 20; i++ )); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.05
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        while read -r unit; do
+            [[ -n "$unit" && -n "${asked[$unit]:-}" ]] && still+=("$unit.scope")
+        done < <(daemons_units active,deactivating)
+        if (( ${#still[@]} )); then
+            systemctl --user kill --signal=TERM "${still[@]}" >/dev/null 2>&1 || true
+        fi
+    fi
+    wait "$pid" || rc=1
+    return $rc
+}
+
 # Bring the running set in line with what the active rig asked for.
 #
 #   running \ wanted  → stopped
@@ -68,7 +112,7 @@ daemons_start() {
 # what a switch wants: the new rig's cursor and GTK settings get applied.
 daemons_sync() {
     local file cmd unit rc=0
-    local -a wanted=()
+    local -a wanted=() unwanted=()
     local -A want_units=() is_running=()
 
     # Daemons are started into a session. Without one there's nothing to start them
@@ -114,11 +158,9 @@ daemons_sync() {
     done < <(daemons_running)
 
     for unit in "${!is_running[@]}"; do
-        [[ -n "${want_units[$unit]:-}" ]] && continue
-        # Bounded by TimeoutStopSec, set in daemons_start: a slow daemon is
-        # killed after a few seconds instead of holding the switch up.
-        systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
+        [[ -n "${want_units[$unit]:-}" ]] || unwanted+=("$unit")
     done
+    daemons_stop "${unwanted[@]}" || rc=1
     st=ok; (( rc == rc0 )) || st=fail
     sw_span daemons.stop "$st" "$t0"
 
@@ -138,10 +180,10 @@ daemons_sync() {
 # Stop everything rigger started. Used by uninstall — a switch never needs it,
 # because sync already stops exactly what the new rig doesn't want.
 daemons_stop_all() {
-    local unit rc=0
+    local unit
+    local -a units=()
     while read -r unit; do
-        [[ -n "$unit" ]] || continue
-        systemctl --user stop "$unit.scope" >/dev/null 2>&1 || rc=1
+        [[ -n "$unit" ]] && units+=("$unit")
     done < <(daemons_running)
-    return $rc
+    daemons_stop "${units[@]}"
 }

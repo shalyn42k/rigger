@@ -123,6 +123,14 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   `TimeoutStopSec=4`, so a daemon that is slow to exit after SIGTERM is killed
   by systemd after 4 s. The old rig is still completely gone before the new one
   starts; a switch just never waits longer than that.
+- **The old rig stops all at once, and is asked twice.** One `systemctl stop`
+  names every scope the new rig does not want. Those still there after 1 s get
+  one more SIGTERM (`systemctl kill`), what a second Ctrl-C means to most
+  programs; a night light fading the colour back took 4 s after one and 0.2 s
+  after two. The second signal goes only to units from the stop list, so a
+  shared daemon never gets it. The bound stays 4 s: programs opened from a
+  rig's launcher may live in the shell's scope. No order between the old rig's
+  programs is promised.
 - **Config files are written through a temp file**: write, parse the result,
   rename. A registry edit that would not parse is refused.
 - **The running config is copied, not registered.** A rig whose path goes
@@ -178,8 +186,10 @@ the installer, adopting a config, uninstall and the settings models. `entry.lua`
 load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
 real Hyprland). `lib/links.sh` and uninstall have sandbox tests
 (`tests/links_test.sh`, `tests/uninstall_test.sh`), with no live session.
-Nothing automated covers the other Lua that runs inside Hyprland, `cmd_switch` and its stages, stopping and keeping
-daemons, `rigdo`, the QML and the GTK window itself. For those
+`cmd_switch` and its stages (`tests/switch_test.sh`) and stopping and keeping
+daemons (`tests/daemons_stop_test.sh`) run against a fake systemd, so real
+signals and real scopes are not covered. Nothing automated covers the other Lua
+that runs inside Hyprland, the QML or the GTK window itself. For those
 the only check is a real session and `docs/manual-testing.md`.
 
 ## Before calling it done
