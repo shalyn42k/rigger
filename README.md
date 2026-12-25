@@ -79,8 +79,12 @@ rigger check theirs                 # what it needs or starts and you don't have
 rigger switch theirs
 ```
 
-What a rig must have: a `hyprland.lua` in its folder, at most three folders
-deep, and its programs, fonts and libraries on your system. Install those the
+This needs a finished install. If you gave the installer no rig, add one, run
+`rigger install`, and log out and back in first.
+
+What a rig must have: a `hyprland.lua`, either right in its folder or in a `hypr`
+folder at most three levels down (hidden folders other than `.config` are not
+searched), and its programs, fonts and libraries on your system. Install those the
 way its own README says; `rigger check` helps to find what is missing, but can't
 know everything.
 
@@ -268,12 +272,11 @@ rig with something missing: Enter switches anyway (only when nothing fatal is
 missing), Esc stays. `rigger switch <name> --force` skips the check, for example
 to get back to a rig whose check is wrong.
 
-For a rig that declares nothing, `rigger check <name>` and `rigger doctor` also
-read the commands it starts by itself and print `starts, but not installed: …`
-for the programs you don't have. It is a guess from the first word of each
-command, so it never stops a switch or changes an exit code. Reading the
-commands runs the rig's config, as adding it does; what the rig does at the start
-of a session is only listed, not done.
+`rigger check <name>` and `rigger doctor` also read the commands a rig starts by
+itself and print `starts, but not installed: …` for the programs you don't have.
+It is a guess from the first word of each command, so it never stops a switch or
+changes an exit code. Reading the commands runs the rig's config, as adding it
+does; what the rig does at the start of a session is only listed, not done.
 
 A locked screen is not switched, with `--force` or without: the lock screen is
 a program of the rig that is on, and stopping it would leave you locked out.
