@@ -13,13 +13,15 @@
 #
 # Exit 1 if something that must hold did not: the switch ends, `active` is
 # right, rigger's keys are there, the overlay goes by its limit, the way back
-# works. `early` is only measured: how long before the last part of the new
+# works. The `pointer` scenario holds something else: Enter in a picker opened
+# under a resting pointer takes the marked rig, a moved pointer chooses, a click
+# works without a move. `early` is only measured: how long before the last part of the new
 # shell was on screen the overlay had gone (negative: it went after).
 #
 # Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
-SCENARIOS=(plain slow-wall slow-bar slow-content no-bar no-wall dies broken-lua slow-all)
+SCENARIOS=(plain slow-wall slow-bar slow-content no-bar no-wall dies broken-lua slow-all pointer)
 # The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
 
@@ -194,6 +196,128 @@ must_after() {
     fi
 }
 
+# ── the pointer ──
+# The sandbox has no mouse, so the seat has no pointer until one is made: a
+# virtual pointer (zwlr_virtual_pointer_v1), kept for as long as the fifo is
+# open. It takes lines: `move <x> <y>` in layout coordinates, and `click`. The
+# compositor's own cursor.move tells a surface already under the pointer
+# nothing, so the moves go through here, like a mouse's.
+virtual_pointer() {
+    mkfifo /tmp/pointer
+    python3 -I -c '
+import os, socket, struct, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+def send(obj, op, body=b""):
+    s.sendall(struct.pack("<II", obj, (8 + len(body)) << 16 | op) + body)
+def string(t):
+    b = t.encode() + b"\0"
+    return struct.pack("<I", len(b)) + b + b"\0" * (-len(b) % 4)
+send(1, 1, struct.pack("<I", 2))        # get_registry
+send(1, 0, struct.pack("<I", 3))        # sync
+buf, found = b"", None
+while True:
+    buf += s.recv(65536)
+    done = False
+    while len(buf) >= 8 and len(buf) >= struct.unpack_from("<I", buf, 4)[0] >> 16:
+        obj, word = struct.unpack_from("<II", buf)
+        body, buf = buf[8:word >> 16], buf[word >> 16:]
+        if obj == 2 and word & 0xffff == 0:
+            name, size = struct.unpack_from("<II", body)
+            if body[8:8 + size - 1] == b"zwlr_virtual_pointer_manager_v1":
+                found = name
+        done = done or obj == 3
+    if done:
+        break
+send(2, 0, struct.pack("<I", found) + string("zwlr_virtual_pointer_manager_v1") + struct.pack("<II", 1, 4))
+send(4, 0, struct.pack("<II", 0, 5))    # create_virtual_pointer
+now = lambda: int(time.monotonic() * 1000) & 0xffffffff
+width, height = int(sys.argv[2]), int(sys.argv[3])
+for line in open(sys.argv[1]):
+    what = line.split()
+    if what[0] == "move":
+        send(5, 1, struct.pack("<IIIII", now(), int(what[1]), int(what[2]), width, height))
+        send(5, 4)                      # frame
+        continue
+    for state in (1, 0):
+        send(5, 2, struct.pack("<III", now(), 0x110, state))
+        send(5, 4)
+        time.sleep(0.05)
+' /tmp/pointer "$1" "$2" > /out/pointer.log 2>&1 &
+    exec 7> /tmp/pointer
+    sleep 0.5
+}
+# The compositor's own pointer and keyboard: what a hand would do.
+point() { echo "move $1 $2" >&7; sleep 0.3; }
+click() { echo click >&7; }
+key() {
+    local state
+    for state in down up; do
+        hyprctl dispatch "hl.dsp.send_key_state({ mods = '', key = '$1', state = '$state' })" >> /out/input.log 2>&1
+    done
+}
+overlay_open() { [[ "$(overlay_up)" != 0 ]]; }
+
+# Open the picker, do <action...>, and say in CHOSEN which rig was switched to.
+CHOSEN=""
+pick() {
+    local prefix="$1" menu log; shift
+    : > /tmp/layers
+    rm -f "$XDG_RUNTIME_DIR"/rigswitch-*.log
+    timeout 45 "$HOME/.config/hypr-shared/bin/rigger" menu > "/out/$prefix-menu.log" 2>&1 &
+    menu=$!
+    wait_for 15 overlay_open
+    sleep 1.5      # the cards slide in
+    "$@"
+    sleep 0.3
+    grim "/out/$prefix-picker.png"
+    CHOSEN=""
+    if [[ "$LAST" == click ]]; then click; else key Return; fi
+    wait_for 30 overlay_went || FAILS+=("$prefix: the overlay did not go")
+    for log in "$XDG_RUNTIME_DIR"/rigswitch-*.log; do
+        [[ -f "$log" ]] || continue
+        CHOSEN="${log##*/rigswitch-}"; CHOSEN="${CHOSEN%%-*}"
+        wait_for 15 grep -q '^active: ' "$log" || FAILS+=("$prefix: the switch did not end")
+    done
+    wait "$menu" 2>/dev/null
+}
+
+# The picker opens under a pointer that rests on the other rig's card. The two
+# cards are in the middle of the first screen, a above b.
+pointer_scenario() {
+    local monitors="$1" LAST=enter x y
+    # The middle of the first screen, in the units the pointer moves in.
+    read -r x y < <(hyprctl monitors | awk -v m="${MONITORS[0]}" '
+        /^Monitor / { on = $2 == m; next }
+        on && $2 == "at" { split($1, size, /[x@]/); split($3, at, "x") }
+        on && $1 == "scale:" { printf "%d %d\n", at[1] + size[1] / $2 / 2, at[2] + size[2] / $2 / 2; exit }')
+    local on_a=$(( y - 19 )) on_b=$(( y + 48 ))
+    # shellcheck disable=SC2046  # two numbers: the size of all screens together
+    virtual_pointer $(hyprctl monitors | awk '
+        $2 == "at" { split($1, size, /[x@]/); split($3, at, "x"); w = size[1]; h = size[2]; ax = at[1]; ay = at[2] }
+        $1 == "scale:" { if (ax + w / $2 > mw) mw = ax + w / $2; if (ay + h / $2 > mh) mh = ay + h / $2 }
+        END { printf "%d %d", mw, mh }')
+    point "$x" "$on_b"
+    pick still true
+    [[ "$CHOSEN" == a ]] || FAILS+=("a pointer at rest: Enter went to ${CHOSEN:-nothing}, not to the marked a")
+
+    wait_for 10 all_shown a wall bar content
+    pick moved point $(( x + 20 )) $(( on_b + 6 ))
+    [[ "$CHOSEN" == b ]] || FAILS+=("a moved pointer: Enter went to ${CHOSEN:-nothing}, not to b")
+
+    # Back on a, the pointer resting on the other card: a click needs no move.
+    wait_for 10 all_shown b wall bar content
+    point "$x" "$on_a"
+    LAST=click
+    pick click true
+    [[ "$CHOSEN" == a ]] || FAILS+=("a click at rest went to ${CHOSEN:-nothing}, not to a")
+
+    local must=ok IFS=';'
+    (( ${#FAILS[@]} )) && must="FAIL ${FAILS[*]}"
+    printf '%s\t' pointer "$monitors" "$(head -1 "$HOME/.local/state/rigger/active")" - - - - - - - - - > /out/row
+    printf '%s\n' "$must" >> /out/row
+}
+
 inside() {
     local scenario="$1" monitors="$2"
     # First of all: nothing of the caller's session may have got in. This part
@@ -217,6 +341,7 @@ inside() {
         dies)         knobs=(T_DIE_MS=300) ;;
         broken-lua)   broken=1; kinds=() ;;
         slow-all)     knobs=(T_WALL_MS=12000 T_BAR_MS=12000) ;;
+        pointer)      ;;
     esac
 
     make_fakes
@@ -259,6 +384,12 @@ LUA
     wait_for 10 list_monitors || { echo "no $monitors monitors: ${MONITORS[*]}" >&2; exit 2; }
     wait_for 20 all_shown a wall bar content || { echo "the first shell did not come up" >&2; exit 2; }
     sleep 0.5
+
+    FAILS=()
+    if [[ "$scenario" == pointer ]]; then
+        pointer_scenario "$monitors"
+        return
+    fi
 
     # ── there ──
     run_switch b there
@@ -361,7 +492,7 @@ one() {
 start="$(now_ms)"
 # The slow ones first, so that the last ones running are short.
 order=()
-for scenario in slow-all no-wall dies broken-lua slow-wall slow-bar slow-content no-bar plain; do
+for scenario in slow-all no-wall dies broken-lua pointer slow-wall slow-bar slow-content no-bar plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
     for n in "${counts[@]}"; do order+=("$scenario $n"); done
 done

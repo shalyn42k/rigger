@@ -20,6 +20,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - **A rig you moved to another folder under the same name** gets a transition
   in the switcher, like any other rig. The switcher closed at once, as for the
   rig that is on.
+- **A mouse pointer at rest no longer chooses a rig.** The switcher opened
+  under it, and Enter went to that card instead of the marked one. Hovering
+  chooses once you move the mouse; a click works as before.
 - **A link you put where rigger's was is yours.** A switch keeps it as
   `<name>.pre-rig`, and uninstall leaves it. It used to be deleted or replaced.
   The same goes for a link of yours that already points where the rig's would.

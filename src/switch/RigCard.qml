@@ -9,7 +9,7 @@ Rectangle {
     id: row
     required property var rig
     property bool current: false
-    signal hovered()
+    signal hovered(point at)   // the pointer's place in the window
     signal activated()
 
     // The logo comes from the rig itself (<rig>/logo.svg) — rigger scan builds the
@@ -93,7 +93,8 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        onEntered: row.hovered()
+        onEntered: row.hovered(mapToItem(null, mouseX, mouseY))
+        onPositionChanged: mouse => row.hovered(mapToItem(null, mouse.x, mouse.y))
         onClicked: row.activated()
     }
 }

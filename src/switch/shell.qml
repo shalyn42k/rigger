@@ -167,8 +167,29 @@ ShellRoot {
         root.asking = true;
     }
 
+    // The picker opens under a pointer that may rest anywhere, so a card under it
+    // gets a hover nobody meant, and Enter would go there and not to the marked
+    // rig. Hover chooses only once the pointer has left the place it was first
+    // seen at. In window coordinates: the cards slide in under a resting one.
+    property var pointerRest: null
+    property bool pointerMoved: false
+
+    function hoverCard(index, at) {
+        if (!root.pointerMoved) {
+            if (root.pointerRest === null)
+                root.pointerRest = at;
+            if (Math.abs(at.x - root.pointerRest.x) < 1 && Math.abs(at.y - root.pointerRest.y) < 1)
+                return;
+            root.pointerMoved = true;
+        }
+        root.currentIndex = index;
+    }
+
     function cancelAsk() {
         root.asking = false;
+        // The picker is shown again, maybe under a pointer at rest.
+        root.pointerRest = null;
+        root.pointerMoved = false;
         root.askNeeds = [];
     }
 
@@ -658,7 +679,7 @@ ShellRoot {
                                 required property var modelData
                                 rig: modelData
                                 current: index === root.currentIndex
-                                onHovered: root.currentIndex = index
+                                onHovered: at => root.hoverCard(index, at)
                                 onActivated: { root.currentIndex = index; root.select(rig.name); }
 
                                 // staggered entrance: from below + fade, delayed by index
