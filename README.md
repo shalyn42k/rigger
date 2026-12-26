@@ -26,6 +26,8 @@ You need Arch Linux and Hyprland with the lua config.
   read it either.
 - Both files in one rig: rigger uses the lua one.
 
+To install rigger, run:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | bash
 ```
