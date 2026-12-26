@@ -4,8 +4,6 @@
 # The switcher uses it to tell when the new rig's shell has finished arriving: the
 # set stops changing. Our own overlay is excluded, or the answer would depend on
 # the question.
-#
-# Spec: docs/design/2026-09-17-switcher-transition-design.md
 set -uo pipefail
 
 command -v hyprctl >/dev/null || exit 0

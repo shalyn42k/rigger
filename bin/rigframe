@@ -6,8 +6,6 @@
 #
 # Never fails the caller and never prints on success: a missing screenshot costs
 # the transition its frame and must cost the switch nothing at all.
-#
-# Spec: docs/design/2026-09-17-switcher-transition-design.md
 set -uo pipefail
 
 # Only the private runtime directory: a shared /tmp/rigger could be made by
@@ -20,8 +18,8 @@ mkdir -p "$dir" 2>/dev/null || exit 0
 # grim, no frame" is literally true. Nothing else removes them, and the switcher
 # loads whatever is at the path: without this, a machine with no grim — or an
 # output whose capture failed — sweeps away a photograph of an EARLIER session's
-# desktop and presents it as the current one. The spec's "that output gets no
-# frame" is worth more than a stale frame that looks convincing.
+# desktop and presents it as the current one. No frame for that output
+# is worth more than a stale frame that looks convincing.
 rm -f "$dir"/frame-*.png 2>/dev/null
 
 command -v grim >/dev/null || exit 0

@@ -491,7 +491,7 @@ ShellRoot {
                     root.layersStable = 0;
                 root.layersSeen = now;
                 // Two consecutive equal samples 250 ms apart is the ~500 ms of
-                // quiet the spec asks for.
+                // quiet that say the layers have settled.
                 root.maybeFade();
             }
         }
@@ -513,9 +513,9 @@ ShellRoot {
     // The ceiling. A rig whose shell raises no layers at all must not leave the
     // overlay waiting forever.
     //
-    // The spec measures it from the `daemons` stage; this starts it at `active:`,
-    // which is the line after every stage has reported. Later by a fraction of a
-    // second, and it needs no second clock. 8 s: a shell can take that long to
+    // It starts at `active:`, the line after every stage has reported, and not at
+    // the `daemons` stage: later by a fraction of a second, and it needs no second
+    // clock. 8 s: a shell can take that long to
     // draw its wallpaper, and a rig that draws none ends here.
     Timer { id: settleCeiling; interval: 8000; onTriggered: root.fadeOutAndQuit("ceiling") }
 
@@ -677,8 +677,7 @@ ShellRoot {
                 // Thinner only when there IS a photograph being swept away, though:
                 // with no frame the reveal draws nothing, so the scrim stays at its
                 // full strength and the transition is today's translucent look over
-                // the live desktop, which is what the spec promises for a machine
-                // without grim.
+                // the live desktop, which is what a machine without grim gets.
                 color: Qt.rgba(0.03, 0.06, 0.06,
                                root.phase === "transition" && reveal.covered ? 0
                                : root.phase === "transition" && root.anyFailed ? 0.55

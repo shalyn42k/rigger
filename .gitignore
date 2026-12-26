@@ -4,8 +4,7 @@ __pycache__
 .venv
 .mypy_cache
 
-# Notes for working on rigger (design, specs, tech debt, test checklists, the
-# rigs' bind map) are kept locally, not published: users get the README.
-docs/*
-# The one note that is published: how the code is put together.
-!docs/architecture.md
+# Working notes (design, plans, test checklists) and the rules for the tools that
+# help to write rigger stay on the machine where it is developed.
+/notes/
+/CLAUDE.md

@@ -8,7 +8,7 @@
 #
 # Every rig's binds call `rigdo <action>`; the rig is picked at the MOMENT of the
 # key press, not by whatever the session started with. That's why one contract
-# combo (KEYBINDS.md §2) means the right thing in each rig and doesn't need
+# combo means the right thing in each rig and doesn't need
 # rebinding on a switch — only the result changes.
 set -u
 

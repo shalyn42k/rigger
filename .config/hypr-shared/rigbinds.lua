@@ -1,7 +1,5 @@
 -- rigbinds.lua — the bind ownership registry.
 --
--- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
---
 -- Why: hl.bind only ADDS (measured on a live session: loading a set again gave
 -- 99 -> 187 binds), and binds created at config load have no handles — there's
 -- nothing to remove them with. The registry wraps hl.bind and attributes every
@@ -27,7 +25,7 @@ if __rig then return end
 local registry = {}
 local current = nil   -- the owner new binds are attributed to
 
--- The owner of the cross-rig contract (KEYBINDS.md §2 + volume/brightness).
+-- The owner of the cross-rig contract, volume and brightness included.
 -- Loaded once at session start and survives any switch.
 local SHARED = "shared"
 

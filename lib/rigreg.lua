@@ -14,8 +14,6 @@
 --   * Rigs stay untouched. What rigger knows about a rig that the rig does not
 --     carry itself lives in ~/.config/rigger/rigs/<name>/, and a rename moves
 --     that directory. Nothing inside the rig's own folder is ever written.
---
--- Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
 local rigs = require("rigs")
 
 local M = {}

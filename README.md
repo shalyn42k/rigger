@@ -97,20 +97,20 @@ Rigger 0.7.0 with Hyprland 0.57.2 on Arch, December 2026.
 - **Doesn't come up without its own installer:**
   [HyDE](https://github.com/HyDE-Project/HyDE). After the installer it wasn't tested.
 - **Not tested:** other distributions, older Hyprland, and machines with only
-  AMD or Intel graphics. [Details](guide/tested-on.md)
+  AMD or Intel graphics. [Details](docs/tested-on.md)
 
 ## More
 
-[Rigs in detail](guide/rigs.md) ·
-[Transitions, colours, logos](guide/looks.md) ·
-[Telling rigger what a rig needs](guide/requires.md) ·
-[Keys, settings window, commands](guide/commands.md) ·
-[Uninstalling](guide/uninstall.md) ·
+[Rigs in detail](docs/rigs.md) ·
+[Transitions, colours, logos](docs/looks.md) ·
+[Telling rigger what a rig needs](docs/requires.md) ·
+[Keys, settings window, commands](docs/commands.md) ·
+[Uninstalling](docs/uninstall.md) ·
 [Changelog](CHANGELOG.md)
 
 Something broke? Open an [issue](https://github.com/shalyn42k/rigger/issues) with
 the output of `rigger doctor`. Read it first: it shows your user name and paths, and
-may quote a line of your config. [What else helps](guide/commands.md#reporting-a-problem)
+may quote a line of your config. [What else helps](docs/commands.md#reporting-a-problem)
 
 ## License
 

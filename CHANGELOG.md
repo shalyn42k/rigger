@@ -5,6 +5,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+- The pages with the details moved from `guide/` to [docs](docs/).
+
 ## 0.7.1
 
 An old `hyprland.conf` gets a clear answer, and the README is short. To update, run

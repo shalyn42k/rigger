@@ -1,9 +1,8 @@
 # Architecture
 
 How rigger is put together, for whoever changes it next. What it does for a
-user is in `README.md`; the working rules are in `CLAUDE.md`. Every claim here
-was checked against the code; where a design note in `docs/design/` disagrees,
-the code is right and the note is old.
+user is in `README.md` and the other pages of `docs/`. Every claim here was
+checked against the code.
 
 Checked against the code at 0.7.1.
 
@@ -303,7 +302,7 @@ a rig (its name, paths, commands) is untrusted input.
 
 A mistake here costs the user their desktop, their login or their `~/.config`.
 Before editing one of these: say what can break and how it will be checked,
-then go through the matching part of `docs/manual-testing.md` by hand.
+then try that part by hand in a real session.
 
 | File | What breaks |
 | :--- | :--- |
@@ -328,21 +327,29 @@ daemons (`tests/daemons_stop_test.sh`) run against a fake systemd, so real
 signals and real scopes are not covered; players (`tests/players_test.sh`) run
 against a fake `busctl`, with no real bus, player or sound. Nothing automated covers the other Lua
 that runs inside Hyprland, the QML or the GTK window itself. For those
-the only check is a real session and `docs/manual-testing.md`.
+the only check is a real session, by hand.
 
 `tests/nested.sh` runs real Hyprland, quickshell and the switcher in a sandbox
 of its own and switches to the shell in `tests/shell`, which misbehaves on
 request; it also checks what a resting and a moved pointer choose, that a locked screen is
 not switched, and, frame by frame, that the picker keeps its colours. CI doesn't
-run it, having no compositor, and it is not part of "Check": run it by hand
+run it, having no compositor, and it is not in the list below: run it by hand
 after a change to the switcher or to a switch.
 
 ## Before calling it done
 
-- Every command in the "Check" section of `CLAUDE.md` is green, and the QML
-  lint printed no "skip".
+- All of these are green, and the two QML checks printed no "skip" line, which
+  would mean that they did not run:
+
+  ```bash
+  for t in tests/*_test.sh; do bash "$t" || echo "FAILED: $t"; done
+  bash tests/qml_lint.sh          # needs qmllint and quickshell
+  bash tests/qml_load.sh          # needs qs
+  git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error
+  ```
+
 - Changed logic has a test, or the handover says plainly that it has none and
-  which lines of `docs/manual-testing.md` cover it.
+  what to try by hand instead.
 - A file from the red zone was touched: its risks were written down first, and
   the owner knows what to try by hand.
 - Nothing from a rig reaches a shell or Lua unquoted. Nothing assumes one

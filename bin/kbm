@@ -16,8 +16,6 @@
 # into rigs: a vendored shell keeps its default binds in a submodule, and
 # updating the rig checks it out again, so an edit there would only last until
 # the next rig update.
-#
-# Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
 set -euo pipefail
 
 # Find the repo root by walking up to the marker instead of hard-coding a path:

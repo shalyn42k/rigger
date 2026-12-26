@@ -1,7 +1,5 @@
--- contract-binds.lua — the cross-rig contract (KEYBINDS.md §2.1): one combo in
+-- contract-binds.lua — the cross-rig contract: one combo in
 -- every rig, and `rigdo` routes it to the ACTIVE rig's shell.
---
--- Spec: docs/design/2026-09-02-rig-switch-binds-ownership-design.md
 --
 -- The owner is "shared": this set survives any switch. That's not an
 -- optimization but a safety requirement: SUPER+SHIFT+D, the switcher itself, is
@@ -10,8 +8,7 @@
 --
 -- These binds don't need switching and there's no reason to: `rigdo` reads
 -- profiles/active at the moment of the key press, so the same combo naturally
--- means different things in different rigs. That's the insight of the 2026-07-17
--- spec, and it still holds.
+-- means different things in different rigs.
 --
 -- ORDER: this module is applied LAST, after the rig's set. The reason: hl.unbind
 -- addresses by combo string without looking at the owner, so if the rig's set

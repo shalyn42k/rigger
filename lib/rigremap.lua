@@ -6,8 +6,6 @@
 --
 -- It writes ONLY to ~/.config/rigger/rigs/<rig>/binds. Nothing here touches a rig:
 -- that's the whole reason the remap exists.
---
--- Spec: docs/design/2026-09-12-surfaces-rework-design.md
 local rigload = require("rigload")
 local rigs    = require("rigs")
 local combo   = require("combo")

@@ -836,8 +836,6 @@ cmd_status() {
 # JSON, and a second walk is how a surface and a terminal start disagreeing
 # about whether something is wrong. The renderers below are the only things that
 # know about layout; this function is the only thing that knows about facts.
-#
-# Spec: docs/design/2026-09-17-settings-rigs-and-health-design.md
 doctor__gather() {
     local json="${1:-0}" name path hypr problems link stray need absent
 

@@ -21,8 +21,6 @@
 -- This lives next to contract.lua rather than in lib/ for the same reason that
 -- one does: BOTH the compositor at config load AND the CLI read it, and two
 -- copies of the parser would drift apart.
---
--- Spec: docs/design/2026-09-12-surfaces-rework-design.md
 
 -- Our own directory: inside the compositor package.path points at the rig, not at
 -- us, and contract.lua is the neighbour we need.

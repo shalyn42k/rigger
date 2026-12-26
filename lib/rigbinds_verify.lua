@@ -1,6 +1,6 @@
 -- Comparing the set derived from code with a live `hyprctl binds -j`.
 --
--- The accuracy anchor for the whole extractor. KEYBINDS.md records that the code
+-- The accuracy anchor for the whole extractor. The code
 -- derivation matched a live caelestia measurement exactly, 92 of 92 — but that was
 -- done once and by hand. Here the check is repeatable: a change that makes the
 -- extractor stop seeing part of a set is caught by a test, not by the keyboard.

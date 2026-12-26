@@ -7,9 +7,7 @@
 # Why not `hyprctl binds`: it only shows the rig you're sitting in. An inactive
 # rig's set isn't loaded anywhere, and the only way to read it is to run its entry
 # point with `hl` swapped out. The method was checked against a live caelestia
-# measurement: 92 of 92 (KEYBINDS.md).
-#
-# Spec: docs/design/2026-09-04-cross-rig-binds-reference-design.md
+# measurement: 92 of 92.
 set -euo pipefail
 
 # Find the repo root by walking up to the marker instead of hard-coding a path:
