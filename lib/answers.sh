@@ -107,6 +107,9 @@ say_undeclared() {  # <name>
     done
     if [[ -n "$readme" ]]; then
         printf '  its author may say it in %s\n' "$(shell_path "$readme")"
+        # ~/.config is links while rigger is on, and a copy goes through them.
+        echo "  install the packages it names, but don't let its installer copy configs while rigger is on:"
+        echo "  it would write over rigger's own files"
     else
         echo "  and there is no README in its folder"
     fi

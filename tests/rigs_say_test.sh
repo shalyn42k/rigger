@@ -172,6 +172,7 @@ has "no README: says so" "$OUT" "no README"
 : > "$RIGS/alpha/readme.md"
 r check alpha
 has "with a README: where it is" "$OUT" "~/'my rigs/alpha/readme.md'"
+has "and that its installer is dangerous" "$OUT" "don't let its installer copy configs while rigger is on"
 echo 'cmd:sh' > "$RIGS/gamma/requires"
 
 echo "commands to copy work in fish and bash"

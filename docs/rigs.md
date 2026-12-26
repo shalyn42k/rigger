@@ -75,6 +75,27 @@ change its files. A rig whose config only exists after its own installer has run
 (HyDE is one) has to be installed that way first. Rigger switches the desktop of
 your session, not the login screen, system services or your shell's settings.
 
+### A rig's own installer
+
+Most installers copy their configs into `~/.config`. While rigger is on, the folders
+there are links, and a copy goes through a link into the file behind it. The installer
+of end-4, for one, writes its `hyprland.lua` over the file rigger starts from, and the
+switcher goes with it. What it copies into other folders lands in the
+rig that is on.
+
+So run only the part that installs packages, if the installer has one
+(`./setup install-deps` for end-4). If you need all of it, run `rigger uninstall`
+first, then the installer, then `rigger install`. The installer then changes your own
+`~/.config`, as it would without rigger, so keep a copy of what you care about.
+
+If it has happened, this brings rigger's files back, for an install made with the
+command from the README:
+
+```
+git -C ~/.local/share/rigger checkout -- .config/hypr-shared
+hyprctl reload
+```
+
 [Tested on](tested-on.md) lists the rigs that were tried this way. Tsugumori locks
 the screen when it starts: unlock it before you switch away.
 

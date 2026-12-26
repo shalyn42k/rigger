@@ -15,6 +15,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   output; the words go to standard error.
 - `rigger check` no longer sounds as if all were well when a rig doesn't say what it
   needs: it says it can't tell, and where the rig's README is.
+- The README and `rigger check` warn about a rig's own installer: while rigger is on,
+  it can write over rigger's files. The page about rigs says what to run instead and
+  how to put them back.
 - If you have shared keys (`contract.conf`), adding a rig that has no actions for them
   says that they will do nothing there.
 - Your own actions for a rig that isn't yours, in `~/.config/rigger/rigs/<rig>/actions/`,

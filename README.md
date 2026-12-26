@@ -78,7 +78,10 @@ rigger check end-4
 ```
 
 Rigger doesn't install a rig's packages, and most rigs don't list them in a way it can
-read. So follow the rig's own README too, then press `SUPER + SHIFT + D`.
+read. Its own README names them. Install the packages, but **don't let its installer copy
+configs while rigger is on**: it would write over rigger's files
+([why, and what to run instead](docs/rigs.md#a-rigs-own-installer)). For end-4 the
+packages alone are `./setup install-deps`. Then press `SUPER + SHIFT + D`.
 
 If you gave the installer no rig, run `rigger install` first, then log out and back in.
 
