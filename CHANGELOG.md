@@ -19,6 +19,10 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   says that they will do nothing there.
 - Your own actions for a rig that isn't yours, in `~/.config/rigger/rigs/<rig>/actions/`,
   work now. `rigger doctor` counted them before, but the keys didn't find them.
+- `rigger uninstall` warns before it changes anything when your own config needs
+  rigger's files to load, and asks. Without a terminal it stops; `--force` goes on. An
+  unknown option is refused now instead of being ignored.
+- `rigger uninstall` says where rigger itself is and how to delete it.
 - Installing over an earlier install says which copy of rigger ran and which one
   runs from now on.
 - The README has separate steps for your own config and for somebody else's rig, and

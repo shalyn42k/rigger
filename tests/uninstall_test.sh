@@ -490,6 +490,97 @@ for record in new older; do
     done
 done
 
+# ── the user's own config needs rigger's files ──────────────────────────────
+# ~/.config/hypr was a link into a rig whose hyprland.lua runs a file of
+# hypr-shared: without it Hyprland stops there, with no keys and no shell.
+leans() { printf '%s\n' '-- hypr-shared in a comment' 'dofile(os.getenv("HOME") .. "/.config/hypr-shared/rigbinds.lua")' >> "$1/hyprland.lua"; }
+whole() { (cd "$T" && find . -printf '%p %y %l %s\n' | LC_ALL=C sort); }
+refused() {  # <label>
+    code "$1" 1; has "$1: names the file and the line" "$ERR" "hyprland.lua:2"
+    has "$1: says nothing was changed" "$ERR" "nothing was changed"
+    [[ "$(whole)" == "$WHOLE" ]] && ok "$1: and nothing was" || bad "$1: something changed"
+}
+for kind in link pre; do
+    sandbox $kind
+    [[ $kind == link ]] && leans "$HOME/dot files/hypr" || leans "$H"
+    inst; WHOLE="$(whole)"
+    un < /dev/null; refused "leans ($kind), no terminal"
+    has "leans ($kind): how to go on" "$ERR" "rigger uninstall --force"
+    printf 'n\n' | script -qec "$(printf '%q uninstall' "$RIGGER")" /dev/null > "$TMP/tty"
+    [[ "$(cat "$TMP/tty")" == *"[y/N]"*"nothing was changed"* && "$(whole)" == "$WHOLE" ]] && ok "leans ($kind): no in a terminal" || bad "no: $(cat "$TMP/tty")"
+    script -qec "$(printf '%q uninstall' "$RIGGER")" /dev/null > "$TMP/tty" < /dev/null
+    [[ "$(cat "$TMP/tty")" == *"nothing was changed"* && "$(whole)" == "$WHOLE" ]] && ok "leans ($kind): the end of input is a no" || bad "eof: $(cat "$TMP/tty")"
+    "$RIGGER" uninstall --force > "$TMP/out" 2> "$TMP/err" < /dev/null; CODE=$?; ERR="$(cat "$TMP/err")"; OUT="$(cat "$TMP/out")"
+    code "leans ($kind), --force" 0; has "leans ($kind), --force: still says it" "$ERR" "hyprland.lua:2"
+    is "leans ($kind), --force: hypr-shared is gone" gone "$C/hypr-shared"
+    un < /dev/null; code "leans ($kind): a second run has nothing to ask" 0
+done
+sandbox link; leans "$HOME/dot files/hypr"; inst
+printf 'y\n' | script -qec "$(printf '%q uninstall' "$RIGGER")" /dev/null > "$TMP/tty"
+is "leans: yes in a terminal goes on" test -L "$H" -a ! -e "$C/hypr-shared"
+# A relative link, as stow makes them.
+sandbox none; userconf "$HOME/dot files/hypr"; leans "$HOME/dot files/hypr"; ln -s "../dot files/hypr" "$H"; inst; WHOLE="$(whole)"
+un < /dev/null; refused "leans (a relative link)"
+# hypr was given back by a run that was cut off: the next one must finish.
+sandbox link; leans "$HOME/dot files/hypr"; inst
+rm -r "${H:?}"; ln -s "$HOME/dot files/hypr" "$H"
+un < /dev/null; code "leans, but hypr is back already" 0; has "it is still said" "$ERR" "hyprland.lua:2"
+# hypr is an empty folder now: what comes back is hypr.pre-rig.
+sandbox pre; leans "$H"; inst; rm -r "${H:?}"; mkdir "$H"; WHOLE="$(whole)"
+un < /dev/null; refused "leans (hypr.pre-rig, hypr is empty)"
+# Nothing to warn about: a comment, pcall, a command on a key; a hypr-shared that stays.
+sandbox pre
+printf '%s\n' '  -- hypr-shared' 'pcall(dofile, "/x/.config/hypr-shared/groupbar.lua")' 'local r = "/x/.config/hypr-shared/bin/rigdo "' > "$H/hyprland.lua"
+inst; un < /dev/null; code "a comment, pcall and a command don't stop it" 0
+hasnt "and nothing is said" "$ERR" "needs files"
+sandbox pre; leans "$H"; inst; rm "$C/hypr-shared"; mkdir "$C/hypr-shared"
+un < /dev/null; code "a hypr-shared that isn't rigger's stays: no question" 0
+# An older rigger's own folder in hypr.pre-rig is not the user's config.
+sandbox link; inst; mkdir "$P"; ln -s "$REPO/.config/hypr-shared/entry.lua" "$P/hyprland.lua"; ln -s "$REPO/.config/hypr-shared" "$P/shared"
+un < /dev/null; code "rigger's own hypr.pre-rig doesn't count" 0
+sandbox pre; inst; WHOLE="$(whole)"
+"$RIGGER" uninstall --froce > /dev/null 2>&1; CODE=$?; code "an unknown word" 1
+[[ "$(whole)" == "$WHOLE" ]] && ok "and nothing was changed" || bad "--froce changed something"
+
+# links_returning and links__restore_hypr have the same branches: what the first
+# says is what the second leaves, in every state above and in these.
+agree() {  # <label>
+    local said now
+    said="$(source "$REPO/lib/rigs.sh"; source "$REPO/lib/links.sh"; links_returning)"
+    said="$( [[ -n "$said" ]] && cd "$said" 2>/dev/null && pwd -P && ls -A)"
+    [[ "$said" != "$P"* ]] || said="$H${said#"$P"}"
+    "$RIGGER" uninstall --force > /dev/null 2>&1
+    now="$( [[ -e "$H" ]] && cd "$H" && pwd -P && ls -A)"
+    [[ "$said" == "$now" ]] && ok "returning: $1" || bad "returning: $1: said '$said', got '$now'"
+}
+start pre;  agree "a folder"
+start link; agree "a link"
+start none; agree "none before rigger"
+start link; mkdir "$P"; echo x > "$P/hyprland.conf"; agree "a link, and an older hypr.pre-rig"
+start link; mkdir "$P"; echo x > "$P/hyprland.conf"; : > "$W.newer"; agree "a link that is newer than hypr.pre-rig"
+start pre;  rm -r "${H:?}"; agree "a folder, hypr is missing"
+start link; rm -r "${H:?}"; mkdir "$H"; agree "a link, hypr is empty"
+start link; rm -r "${H:?}"; userconf "$H"; agree "a config of the user's is there already"
+
+# ── the program itself ──────────────────────────────────────────────────────
+sandbox pre
+prog="$XDG_DATA_HOME/rigger"; mkdir -p "$XDG_DATA_HOME" "$HOME/.local/bin"
+git clone -q "$REPO" "$prog" 2>/dev/null
+cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$prog/"
+git -C "$prog" -c user.name=t -c user.email=t@t commit -qam now --allow-empty
+git -C "$prog" add -A; git -C "$prog" -c user.name=t -c user.email=t@t commit -qm now --allow-empty
+git -C "$prog" update-ref "refs/remotes/origin/$(git -C "$prog" branch --show-current)" HEAD
+ln -s "$prog/bin/rigger" "$HOME/.local/bin/rigger"
+RIGGER="$prog/bin/rigger"
+inst; un
+has "the program: where it is and how to delete it" "$OUT" "rm -rf ~/.local/share/rigger"
+has "and the command" "$OUT" "rm ~/.local/bin/rigger"
+is "uninstall itself deletes neither" test -x "$prog/bin/rigger" -a -L "$HOME/.local/bin/rigger"
+echo "# mine" >> "$prog/README.md"; inst; un
+hasnt "a clone with changes of yours: no command to delete it" "$OUT" "rm -rf"
+has "only where it is" "$OUT" "rigger itself: ~/.local/share/rigger"
+RIGGER="$REPO/bin/rigger"
+
 # ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"
 mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$REPO/rigs.conf.example" "$T/repo-a/"

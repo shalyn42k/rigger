@@ -2,7 +2,8 @@
 # rigger — switch between whole desktops.
 #
 #   rigger install              install / finish installing
-#   rigger uninstall            take back everything rigger created
+#   rigger uninstall [--force]  take back everything rigger created; asks first when
+#                               your own config needs rigger's files to load
 #   rigger switch <name> [--force]
 #                               switch to a rig; --force skips the check of what
 #                               the rig asks for (see rigger check). A locked
@@ -61,7 +62,7 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 1
 }
 
@@ -1354,9 +1355,91 @@ cmd_install() {
     echo "  another rig: rigger rigs add <folder>"
 }
 
+# The lines of a config that need rigger's own files while it loads, "<file>:<n>"
+# each. Not a comment, not a line that has pcall (it survives a missing file), and
+# not a command in hypr-shared/bin (that key goes quiet, the config still loads).
+# Reads the text only, so a path put together from pieces is not seen.
+needs_rigger() {  # <hypr dir>
+    local file
+    while IFS= read -r -d '' file; do
+        awk '
+            /^[[:space:]]*--/ || /pcall/ { next }
+            { gsub(/hypr-shared\/bin/, "") }
+            /hypr-shared/ { print FNR }
+        ' "$file" 2>/dev/null | while IFS= read -r line; do printf '%s:%s\n' "$file" "$line"; done
+    done < <(grep -RlIZ --include='*.lua' hypr-shared "$1/" 2>/dev/null)
+    return 0
+}
+
+# Will ~/.config/hypr load once rigger's files are gone? Said before anything is
+# changed, with a way on: an answer in a terminal, --force without one. A check
+# that fails for any reason of its own never stands in the way.
+uninstall_may_go_on() {  # <force: 0 or 1>
+    local shared="$CONFIG_HOME/hypr-shared" dir back=0 answer="" line n=0
+    local -a lines=()
+    # Only when hypr-shared really goes, and nothing of the user's takes its place.
+    [[ -L "$shared" ]] && [[ ! -e "$shared" || "$shared" -ef "$RIGGER/.config/hypr-shared" ]] || return 0
+    [[ ! -e "$shared.pre-rig" && ! -L "$shared.pre-rig" ]] || return 0
+    dir="$(links_returning)" || back=1
+    [[ -n "$dir" ]] || return 0
+    mapfile -t lines < <(needs_rigger "$dir")
+    (( ${#lines[@]} )) || return 0
+
+    {
+        echo "rigger: your own config needs files that uninstall takes away:"
+        for line in "${lines[@]}"; do
+            (( ++n <= 5 )) || { echo "    and $(( ${#lines[@]} - 5 )) more"; break; }
+            line="$(links__short "$line")"
+            printf '    %s\n' "${line//[[:cntrl:]]/?}"
+        done
+        echo "  Without them your config stops at the first such line the next time Hyprland"
+        echo "  reads it, at login at the latest: no keys and no shell after that line."
+        echo "  Take these lines out first, or put them in pcall, as in: pcall(dofile, path)"
+    } >&2
+    # The config is back already: an earlier run was cut off, let this one finish.
+    (( ! $1 && ! back )) || return 0
+    if [[ -t 0 ]]; then
+        printf '  Uninstall anyway? [y/N] ' >&2
+        read -r answer || { answer=""; echo >&2; }
+        [[ "$answer" != [yY]* ]] || return 0
+        echo "nothing was changed" >&2
+    else
+        echo "nothing was changed; to uninstall anyway: rigger uninstall --force" >&2
+    fi
+    return 1
+}
+
+# Where rigger itself is and how to be rid of it: uninstall doesn't delete the
+# program that is running. A command is given only when nothing of the user's can
+# go with it: rigger's usual place, and no work of their own in the clone.
+say_program() {
+    local usual="${XDG_DATA_HOME:-$HOME/.local/share}/rigger" link="$HOME/.local/bin/rigger" own=1
+    if [[ "$RIGGER" == /usr/* ]]; then
+        echo "  rigger itself, a package: remove it with pacman"
+        return 0
+    fi
+    if [[ "$RIGGER" -ef "$usual" ]] && command -v git >/dev/null \
+        && own="$(git -C "$RIGGER" status --porcelain 2>/dev/null && git -C "$RIGGER" stash list 2>/dev/null \
+                  && git -C "$RIGGER" log --branches --not --remotes --oneline -n 1 2>/dev/null)" && [[ -z "$own" ]]; then
+        echo "  rigger itself; to delete it: rm -rf $(shell_path "$RIGGER")"
+    else
+        echo "  rigger itself: $(shell_path "$RIGGER")"
+    fi
+    if [[ -L "$link" && "$link" -ef "$RIGGER/bin/rigger" ]]; then
+        echo "  the rigger command; to delete it: rm $(shell_path "$link")"
+    fi
+}
+
 cmd_uninstall() {
-    local line
+    local line force=0
     local shared="$CONFIG_HOME/hypr-shared"
+    case "${1:-}" in
+        "")      ;;
+        --force) force=1 ;;
+        *)       usage ;;
+    esac
+    (( $# <= 1 )) || usage
+    uninstall_may_go_on "$force" || exit 1
     if ! links_release_all; then
         {
             echo "rigger: uninstall isn't finished."
@@ -1400,6 +1483,7 @@ cmd_uninstall() {
     echo "  the daemons the last rig started keep running until you log out; nothing starts them again"
     echo "  the GTK theme and colours stay as the last rig set them"
     adopt_report
+    say_program
 }
 
 case "${1:-}" in

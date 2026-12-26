@@ -219,6 +219,11 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   `~/.config/rigger/rigs/<rig>/actions/<name>`, then `<rig>/actions/<name>`, file by
   file, so a rig nobody may edit can still get one. A file of the user's that can't be
   run is reported; falling back to the rig's would hide it.
+- **Uninstall reads the config it is about to give back.** A rig that loads
+  `hypr-shared` can't load without rigger. `links_returning` says which config will be
+  back and has the same branches as `links__restore_hypr`: change both. The check reads
+  text and guesses, so it only asks; `--force` always goes on, and so does a run that
+  finds the config back already.
 - **`rigdo` watches an action for two seconds.** It runs the action as a
   child with its stderr in a pipe to a `gawk` reader that keeps only the last
   line, in a temp folder (under `XDG_RUNTIME_DIR`, or in rigger's state folder

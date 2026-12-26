@@ -68,7 +68,7 @@ rigger transition <rig> the look a switch to that rig plays, and its usual durat
 rigger rigs transition <rig | --global> <name | ->   choose that look
 rigger doctor           check what's wrong, if anything
 rigger check <name>     list what a rig asks for and this machine lacks
-rigger uninstall        undo everything
+rigger uninstall        undo everything; --force doesn't ask
 ```
 
 `rigger rigs add` and `remove` say in words what they did. For a script, the rig's

@@ -516,6 +516,34 @@ links__restore_hypr() {
     return 0
 }
 
+# Which config links__restore_hypr would leave in ~/.config/hypr: its folder on
+# stdout, nothing when there is none. Only reads, and has the same branches in the
+# same order; change one, change the other. Exit 1: it is there already, from an
+# earlier run or because it never left.
+links_returning() {
+    local cfg hypr pre had_pre=0 text=""
+    cfg="$(links__config_home)"
+    hypr="$cfg/hypr"
+    pre="$cfg/hypr.pre-rig"
+    # links__tidy takes a hypr.pre-rig that is rigger's own folder away first.
+    if [[ -e "$pre" || -L "$pre" ]] && ! links__hypr_is_ours "$pre"; then had_pre=1; fi
+    if [[ -s "$(links__was)" ]] && { [[ -e "$(links__was).newer" ]] || (( ! had_pre )); }; then
+        text="$(cat "$(links__was)")"
+        [[ "$text" == /* ]] || text="$cfg/$text"
+    fi
+    if links__hypr_is_ours || [[ ! -e "$hypr" && ! -L "$hypr" ]] \
+        || [[ -d "$hypr" && ! -L "$hypr" && ( $had_pre == 1 || -n "$text" ) \
+            && ! -e "$hypr/hyprland.lua" && ! -L "$hypr/hyprland.lua" \
+            && ! -e "$hypr/hyprland.conf" && ! -L "$hypr/hyprland.conf" ]]; then
+        if [[ -n "$text" ]]; then printf '%s\n' "$text"
+        elif (( had_pre )); then printf '%s\n' "$pre"
+        fi
+        return 0
+    fi
+    printf '%s\n' "$hypr"
+    return 1
+}
+
 # Step 2: take rigger's things out of a folder that was (or is) rigger's: the
 # links it made into the rig, then the entry point. A link is rigger's only while
 # it still says what rigger wrote; anything else stays.
