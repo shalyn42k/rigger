@@ -16,11 +16,20 @@ in `~/.config/hypr` while the old one still waits in `hypr.pre-rig`), it says
 what is not done and exits with an error; put that right and run it again. A
 run that was cut off is finished the same way.
 
-Uninstall takes rigger's own files away too, and a config that loads one of them
-(`~/.config/hypr-shared/...`) stops at that line the next time Hyprland reads it: no keys, no shell. If
-the config that comes back has such lines, uninstall names them before it changes
-anything and asks. Take the lines out, or put them in `pcall`. `rigger uninstall
---force` goes on without asking, which is also the only way without a terminal.
+Uninstall takes rigger's own files away too. A config that loads one of them
+(`~/.config/hypr-shared/...`) stops at that line the next time Hyprland reads it, at
+login at the latest: none of your keys after it, no shell. If the config that comes back
+has such lines, uninstall names them before it changes anything and asks. Take the
+lines out, or put them in `pcall`. `rigger uninstall --force` goes on without asking,
+which is also the only way without a terminal.
+
+If you are there already, this brings rigger's files back while its program is still on
+the disk:
+
+```
+ln -sfn ~/.local/share/rigger/.config/hypr-shared ~/.config/hypr-shared
+hyprctl reload
+```
 
 Rigger itself stays: uninstall ends with where the program and the `rigger` command
 are and, for a clone in the usual place with no changes of yours, how to delete them.

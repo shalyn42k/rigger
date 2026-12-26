@@ -221,7 +221,7 @@ adopt__say() {  # <name> <entry folder>
         printf 'copied your config to %s\n' "$(adopt__short "$2/hypr")" >&2
         printf '  from now on edit it there; ~/.config/hypr itself was not changed\n' >&2
     fi
-    say_added "$1"
+    say_added "$1" own
 }
 
 # `rigs add <path>` for a path that goes through ~/.config/hypr. The argument is

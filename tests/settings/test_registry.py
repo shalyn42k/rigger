@@ -12,8 +12,8 @@ class Dirs(unittest.TestCase):
 
 class Added(unittest.TestCase):
     def test_an_ordinary_add(self):
-        self.assertEqual(r.added('added the rig "work": ~/work\n  see what it needs\n'),
-                         ("Rig added", 'added the rig "work": ~/work\nsee what it needs'))
+        self.assertEqual(r.added('added the rig "work": ~/work\n  a step\n    more of it\n  another\n'),
+                         ("Rig added", 'added the rig "work": ~/work\n\na step\nmore of it\n\nanother'))
         self.assertEqual(r.added(""), ("Rig added", ""))
 
     def test_the_running_config_taken_as_a_copy(self):
@@ -21,7 +21,7 @@ class Added(unittest.TestCase):
                 "  from now on edit it there; ~/.config/hypr itself was not changed\n")
         self.assertEqual(r.added(said),
                          ("Your config is a rig now",
-                          "copied your config to ~/x/my/hypr\nfrom now on edit it there; "
+                          "copied your config to ~/x/my/hypr\n\nfrom now on edit it there; "
                           "~/.config/hypr itself was not changed"))
 
     def test_already_added(self):

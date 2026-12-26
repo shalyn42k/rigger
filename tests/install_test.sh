@@ -190,6 +190,8 @@ out="$(run --no-deps)"; code=$?
 [[ "$out" == *"copied your config to ~/.local/share/rigger-rigs/my/hypr"*"edit it there"*'added the rig "my"'* ]] \
     && ok "it says where the copy is, and that it is a rig now" || bad "own message: $out"
 [[ "$out" == *'already the rig "my"'* ]] && ok "~/.config answers with the same rig" || bad "twice: $out"
+[[ "$out" != *"when your rigs are added"* && "$out" != *"rigger check my"* && "$out" == *"rigger check solo"* ]] \
+    && ok "no advice to do what the installer does next, or to check one's own config" || bad "advice: $out"
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "neither becomes a rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
 [[ "$out" == *'added the rig "solo"'* ]] && ok "the good rig after them is added" || bad "own solo: $out"

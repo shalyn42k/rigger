@@ -30,7 +30,13 @@ def added(said):
         heading = "Already on the list"
     else:
         heading = "Rig added"
-    return heading, "\n".join(lines)
+    # Every step a paragraph of its own; what is indented deeper belongs to the
+    # step above it. In one block the dialog is a wall of centred text.
+    text = ""
+    for line in said.splitlines():
+        if line.strip():
+            text += ("\n" if line.startswith("    ") else "\n\n") + line.strip()
+    return heading, text.strip()
 
 
 def rename_cmd(old, new):

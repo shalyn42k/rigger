@@ -7,16 +7,20 @@
 
 answers__name() { [[ -t 1 ]] || printf '%s\n' "$1"; }
 
-# A rig that was just put on the list.
-say_added() {  # <name>
-    local name="$1" word path
+# A rig that was just put on the list. For the user's own config there is nothing
+# to look up: it runs here already. install.sh sets RIGGER_INSTALLING: it does the
+# next steps itself, so they are left out.
+say_added() {  # <name> [own]
+    local name="$1" own="${2:-}" word path
     word="$(shell_word "$name")"
     path="$(rigs_path "$name")" || path=""
     answers__name "$name"
     {
         printf 'added the rig "%s": %s\n' "$name" "$(shell_path "$path")"
-        echo "  see what it needs first, rigger installs no packages: rigger check $word"
-        if links__hypr_is_ours; then
+        [[ -n "$own" ]] || echo "  see what it needs first, rigger installs no packages: rigger check $word"
+        if [[ -n "${RIGGER_INSTALLING:-}" ]]; then
+            :
+        elif links__hypr_is_ours; then
             echo "  switch to it: rigger switch $word, or SUPER + SHIFT + D"
         else
             echo "  rigger isn't switched on yet; when your rigs are added: rigger install"

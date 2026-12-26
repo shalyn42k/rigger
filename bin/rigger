@@ -1393,7 +1393,7 @@ uninstall_may_go_on() {  # <force: 0 or 1>
             printf '    %s\n' "${line//[[:cntrl:]]/?}"
         done
         echo "  Without them your config stops at the first such line the next time Hyprland"
-        echo "  reads it, at login at the latest: no keys and no shell after that line."
+        echo "  reads it, at login at the latest: none of your keys after that line, no shell."
         echo "  Take these lines out first, or put them in pcall, as in: pcall(dofile, path)"
     } >&2
     # The config is back already: an earlier run was cut off, let this one finish.

@@ -251,7 +251,7 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
         # rigger (a clone that couldn't be updated) gives only the name.
         code=0
         said="$(mktemp)"
-        out="$("$RIGGER" rigs add "$path" 2>"$said")" || code=$?
+        out="$(RIGGER_INSTALLING=1 "$RIGGER" rigs add "$path" 2>"$said")" || code=$?
         msg="$(cat "$said")"
         rm -f -- "${said:?}"
         if (( code == 0 )); then
