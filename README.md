@@ -17,9 +17,14 @@ trust.
 
 ## Install
 
-You need Arch Linux and Hyprland with the lua config. Hyprland 0.57 and later no
-longer read `hyprland.conf`, so a rig still written in that format has to be
-ported to lua first.
+You need Arch Linux and Hyprland with the lua config.
+
+**Which rigs work**
+
+- `hyprland.lua`: yes.
+- `hyprland.conf` only: no. Port it to lua first; Hyprland 0.57 and later don't
+  read it either.
+- Both files in one rig: rigger uses the lua one.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | bash

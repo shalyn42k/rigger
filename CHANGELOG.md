@@ -9,7 +9,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   rig's logo and wallpaper, and how to report a problem. Its screenshots are new.
 - Adding a rig written in the old `hyprland.conf` format says so, and that it has to
   be ported to lua first, because Hyprland 0.57 and later no longer read that format.
-  Before, the answer was that the folder is not a rig. The README says the same.
+  Before, the answer was that the folder is not a rig. The README lists which
+  rigs work.
 - `rigger rigs add '~/my-rig'`, with the `~` in quotes, finds the folder.
 
 ## 0.7.0
