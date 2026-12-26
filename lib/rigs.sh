@@ -113,10 +113,19 @@ rigs_known() {  # <hypr dir>
 }
 
 # A word for a command that is shown to be copied. Quoted only when it has to be,
-# and in single quotes, which bash and fish read the same way ('it'\''s').
+# and in a way bash and fish read the same: in single quotes, with every quote and
+# backslash outside them ('it'\''s'). Inside, fish takes \' for a quote and goes on,
+# so a name from a rig could end the word and add a command. Control characters are
+# shown as "?": a name must not talk to the terminal.
 shell_word() {
-    if [[ "$1" =~ ^[A-Za-z0-9_./:@%+,-]+$ ]]; then printf '%s' "$1"
-    else printf "'%s'" "${1//\'/\'\\\'\'}"; fi
+    local word="${1//[[:cntrl:]]/?}" out="" c i
+    if [[ "$word" =~ ^[A-Za-z0-9_./:@%+,-]+$ ]]; then printf '%s' "$word"; return; fi
+    for (( i = 0; i < ${#word}; i++ )); do
+        c="${word:i:1}"
+        [[ "$c" != [\'\\] ]] || c="'\\$c'"
+        out+="$c"
+    done
+    printf "'%s'" "$out"
 }
 
 # The same for a path, with the home folder as ~ (which can't be inside quotes).

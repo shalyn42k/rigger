@@ -185,4 +185,22 @@ for sh in bash fish; do
     [[ "$got" == "check|it's a rig|" ]] && ok "$sh reads the name as one word" || bad "$sh: $got from $line"
 done
 
+echo "a name from a rig can't get out of its quotes"
+# Inside single quotes fish reads \' and \\, bash doesn't: a backslash has to stay
+# outside them. The expected text is checked too, for a machine without fish.
+is_word() {  # <value> <expected>
+    local got sh
+    got="$(source "$REPO/lib/rigs.sh"; shell_word "$1")"
+    [[ "$got" == "$2" ]] && ok "$1 is shown as $got" || bad "$1 is shown as $got, not $2"
+    for sh in bash fish; do
+        command -v "$sh" >/dev/null || { echo "  skip $sh isn't installed"; continue; }
+        [[ "$("$sh" -c "printf '%s|' $got" 2>&1)" == "$1|" ]] && ok "$sh reads it as one word" || bad "$sh doesn't read it as one word: $got"
+    done
+}
+is_word "it's" "'it'\\''s'"
+is_word 'end\' "'end'\\\\''"
+is_word "x\\'; echo HACKED #" "'x'\\\\''\\''; echo HACKED #'"
+got="$(source "$REPO/lib/rigs.sh"; shell_word $'a\e[2Jb\nc')"
+[[ "$got" == "'a?[2Jb?c'" ]] && ok "control characters don't reach the terminal" || bad "control characters: $(printf %q "$got")"
+
 exit $failed
