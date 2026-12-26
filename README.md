@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt=""></p>
 <h1 align="center">rigger</h1>
 
-<!-- Checked against the code at 0.7.0. -->
+<!-- Checked against the code at 0.7.1. -->
 
 <p align="center"><b>Switch your whole Hyprland desktop with one key.</b><br>Don't pick one. Keep them all.</p>
 

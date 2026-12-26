@@ -5,17 +5,21 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
-- The README and its [guide/](guide/) say which rigs were tested, on what and what
-  wasn't, how to choose a rig's logo and wallpaper, and how to report a problem. The
-  pictures are new, with a recording of a real switch.
+## 0.7.1
+
+An old `hyprland.conf` gets a clear answer, and the README is short. To update, run
+the install command from the README again.
+
 - Adding a rig written in the old `hyprland.conf` format says so, and that it has to
   be ported to lua first, because Hyprland 0.57 and later no longer read that format.
   Before, the answer was that the folder is not a rig. The README lists which
   rigs work.
 - `rigger rigs add '~/my-rig'`, with the `~` in quotes, finds the folder.
+- The README is short: what rigger is, how to install it, how to add a rig. The
+  details are in the [guide](guide/): keys and commands, transitions and colours, how to
+  choose a rig's logo and wallpaper, how to uninstall, which rigs were tested and on
+  what. The pictures are new, with a recording of a real switch.
 - Rigger has a mark: at the top of the README, and small beside the name in the switcher.
-- The README is short: what rigger is, how to install it, how to add a rig. The details
-  moved to the guide.
 
 ## 0.7.0
 
