@@ -277,6 +277,8 @@ sandbox; mkdir -p "$C/hypr"; : > "$C/hypr/hyprland.conf"
 add "$C/hypr"
 [[ $CODE == 3 && "$ERR" == *"no hyprland.lua in it"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \
     && ok "a folder without hyprland.lua is refused" || bad "no lua: $CODE $ERR"
+[[ "$ERR" == *"old hyprland.conf format"*"0.57"*"lua"* && "$(wc -l <<<"$ERR")" == 1 ]] \
+    && ok "and is told to port hyprland.conf to lua" || bad "old format: $ERR"
 
 
 # A rig kept deeper inside doesn't turn the answer into "is inside".

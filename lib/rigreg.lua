@@ -207,6 +207,13 @@ function M.add(path, conf, name)
     -- Whether a folder is a rig is rigs.lua's answer, not a second one written
     -- here: the registry, the CLI and the surface have to agree about it.
     if not rigs.find_hypr(path) then
+        for _, sub in ipairs({ "", "/hypr", "/.config/hypr" }) do
+            local old = io.open(path:gsub("^~", os.getenv("HOME") or "~") .. sub .. "/hyprland.conf", "r")
+            if old then
+                old:close()
+                error(("%s is written in the old hyprland.conf format, which Hyprland 0.57 and later no longer read: port it to lua (hyprland.lua) first"):format(path), 0)
+            end
+        end
         error(("%s is not a rig: no hypr/hyprland.lua in it (three levels down), and no hyprland.lua at its top"):format(path), 0)
     end
 

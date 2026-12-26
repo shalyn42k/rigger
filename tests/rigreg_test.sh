@@ -39,6 +39,14 @@ if r add "$TMP/notarig" >/dev/null 2>&1; then
 else
     ok "a folder that is not a rig is refused"
 fi
+# Dotfiles that never moved to lua: say what is wrong with them, not "not a rig".
+for at in . hypr .config/hypr; do
+    old="$TMP/old-${at//\//-}"; mkdir -p "$old/$at"; : > "$old/$at/hyprland.conf"
+    out="$(r add "$old")" && bad "$at/hyprland.conf alone must be refused"
+    [[ "$out" == *"old hyprland.conf format"*"0.57"*"lua"* && "$(wc -l <<<"$out")" == 1 ]] \
+        && ok "$at/hyprland.conf alone: told to port it to lua" || bad "$at/hyprland.conf: $out"
+done
+grep -q old- "$CONF" && bad "a rig in the old format got a line" || ok "a rig in the old format gets no line"
 grep -q notarig "$CONF" && bad "a refused add still wrote" || ok "a refused add wrote nothing"
 
 if r add "$TMP/rigs/alpha" >/dev/null 2>&1; then

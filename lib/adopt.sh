@@ -253,7 +253,11 @@ adopt_config() {
         rigs_own_message "$asked"
         exit 3
     fi
-    [[ -f "$src/hyprland.lua" ]] || adopt__refuse "$src" "no hyprland.lua in it"
+    if [[ ! -f "$src/hyprland.lua" ]]; then
+        [[ ! -f "$src/hyprland.conf" ]] || adopt__refuse "$src" \
+            "no hyprland.lua in it, only the old hyprland.conf format, which Hyprland 0.57 and later no longer read: port it to lua first"
+        adopt__refuse "$src" "no hyprland.lua in it"
+    fi
     if rigs_is_entry "$src"; then
         rigs_own_message "$asked"
         exit 3
