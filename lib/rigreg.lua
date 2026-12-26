@@ -192,6 +192,19 @@ local function basename(path)
     return trimmed:match("([^/]+)$") or trimmed
 end
 
+-- Is there a hyprland.conf where rigs.find_hypr looks for a hyprland.lua: at the
+-- top, or in a hypr folder at most three levels down? Only picks the words of a
+-- refusal; what is a rig stays rigs.lua's answer.
+local function has_old_config(path)
+    local top = io.open(path .. "/hyprland.conf", "r")
+    if top then top:close() return true end
+    local pipe = io.popen("find -L " .. quote(path) .. [[ -mindepth 1 -maxdepth 4 \( -name '.*' ! -name .config -o -name node_modules \) -prune -o -type f -path '*/hypr/hyprland.conf' -print -quit 2>/dev/null]])
+    if not pipe then return false end
+    local found = pipe:read("l")
+    pipe:close()
+    return found ~= nil
+end
+
 -- Declare a rig. Returns the name it was given: <name> if one is passed, the
 -- folder's own otherwise.
 function M.add(path, conf, name)
@@ -207,12 +220,8 @@ function M.add(path, conf, name)
     -- Whether a folder is a rig is rigs.lua's answer, not a second one written
     -- here: the registry, the CLI and the surface have to agree about it.
     if not rigs.find_hypr(path) then
-        for _, sub in ipairs({ "", "/hypr", "/.config/hypr" }) do
-            local old = io.open(path:gsub("^~", os.getenv("HOME") or "~") .. sub .. "/hyprland.conf", "r")
-            if old then
-                old:close()
-                error(("%s is written in the old hyprland.conf format, which Hyprland 0.57 and later no longer read: port it to lua (hyprland.lua) first"):format(path), 0)
-            end
+        if has_old_config(path) then
+            error(("%s is written in the old hyprland.conf format, which Hyprland 0.57 and later no longer read: port it to lua (hyprland.lua) first"):format(path), 0)
         end
         error(("%s is not a rig: no hypr/hyprland.lua in it (three levels down), and no hyprland.lua at its top"):format(path), 0)
     end

@@ -755,7 +755,9 @@ cmd_rigs() {
                 rigs_own_message "$path"
                 exit 3
             fi
-            rigs__lua "$2" "" "$RIGS_GUARD"'
+            # A "~" the shell left as it was means the home folder here too.
+            [[ "$2" == "~" || "$2" == "~/"* ]] || path="$2"
+            rigs__lua "$path" "" "$RIGS_GUARD"'
                 local rigreg = require("rigreg")
                 local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"))
                 if not ok then refuse(name) end

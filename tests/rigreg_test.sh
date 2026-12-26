@@ -40,13 +40,26 @@ else
     ok "a folder that is not a rig is refused"
 fi
 # Dotfiles that never moved to lua: say what is wrong with them, not "not a rig".
-for at in . hypr .config/hypr; do
+for at in . hypr .config/hypr dots/.config/hypr; do
     old="$TMP/old-${at//\//-}"; mkdir -p "$old/$at"; : > "$old/$at/hyprland.conf"
     out="$(r add "$old")" && bad "$at/hyprland.conf alone must be refused"
     [[ "$out" == *"old hyprland.conf format"*"0.57"*"lua"* && "$(wc -l <<<"$out")" == 1 ]] \
         && ok "$at/hyprland.conf alone: told to port it to lua" || bad "$at/hyprland.conf: $out"
 done
+mkdir -p "$TMP/tooldeep/a/b/c/hypr"; : > "$TMP/tooldeep/a/b/c/hypr/hyprland.conf"
+out="$(r add "$TMP/tooldeep")"
+[[ "$out" == *"is not a rig"* ]] && ok "deeper than a rig is looked for, it is not a rig" || bad "too deep: $out"
 grep -q old- "$CONF" && bad "a rig in the old format got a line" || ok "a rig in the old format gets no line"
+# Both files, or a lua one deeper than the old one: it is a lua rig like any other.
+mkrig both; : > "$TMP/rigs/both/hypr/hyprland.conf"
+mkdir -p "$TMP/rigs/deeper/dots/hypr"; : > "$TMP/rigs/deeper/hyprland.conf"; : > "$TMP/rigs/deeper/dots/hypr/hyprland.lua"
+for n in both deeper; do
+    out="$(r add "$TMP/rigs/$n")" && [[ "$out" == "$n" ]] && ok "$n: added, nothing said about the old format" || bad "$n: $out"
+done
+# A ~ that the shell left as it was
+mkdir -p "$HOME/quoted"; cp -r "$TMP/rigs/both/hypr" "$HOME/quoted/"
+out="$(r add '~/quoted')" && [[ "$out" == quoted ]] && ok "a quoted ~ is the home folder" || bad "quoted ~: $out"
+for n in both deeper quoted; do sed -i "/^${n}[ =]/d" "$CONF"; done
 grep -q notarig "$CONF" && bad "a refused add still wrote" || ok "a refused add wrote nothing"
 
 if r add "$TMP/rigs/alpha" >/dev/null 2>&1; then

@@ -280,6 +280,11 @@ add "$C/hypr"
 [[ "$ERR" == *"old hyprland.conf format"*"0.57"*"lua"* && "$(wc -l <<<"$ERR")" == 1 ]] \
     && ok "and is told to port hyprland.conf to lua" || bad "old format: $ERR"
 
+sandbox; config "$C/hypr"; : > "$C/hypr/hyprland.conf"
+add "$C/hypr"
+[[ $CODE == 0 && "$ERR" != *"old hyprland.conf format"* && -e "$CONF" ]] \
+    && ok "with a hyprland.lua beside it, it is copied as usual" || bad "both files: $CODE $ERR"
+
 
 # A rig kept deeper inside doesn't turn the answer into "is inside".
 sandbox; mkdir -p "$C/hypr/themes/hypr"; : > "$C/hypr/hyprland.conf"; : > "$C/hypr/themes/hypr/hyprland.lua"
