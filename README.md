@@ -9,6 +9,7 @@
 
 A **rig** is one complete desktop: someone's dotfiles, a ricing project, or your
 own setup. Rigger switches between the ones you have, without logging out.
+It doesn't ship any rigs.
 
 - **Everything changes together:** config, keybinds, theme and shell.
 - **No blank screen in between.** A picture of the old desktop gives way to the new
@@ -46,7 +47,8 @@ command again.
 - Both files in one rig: rigger uses the lua one.
 
 > [!WARNING]
-> Adding a rig runs its code, even before you switch to it. Add only dotfiles
+> Adding a rig runs its code, even before you switch to it: a lua config is a
+> program, and rigger runs it to read its keys. Add only dotfiles
 > you trust.
 
 ## Add your rigs
