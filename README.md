@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt=""></p>
 <h1 align="center">rigger</h1>
 
-<!-- Checked against the code at 0.7.1. -->
+<!-- Checked against the code at 0.7.2. -->
 
 <p align="center"><b>Switch your whole Hyprland desktop with one key.</b><br>Don't pick one. Keep them all.</p>
 
@@ -78,7 +78,7 @@ rigger check end-4
 ```
 
 Rigger doesn't install a rig's packages, and most rigs don't list them in a way it can
-read. Its own README names them. Install the packages, but **don't let its installer copy
+read. The rig's own README names them. Install the packages, but **don't let its installer copy
 configs while rigger is on**: it would write over rigger's files
 ([why, and what to run instead](docs/rigs.md#a-rigs-own-installer)). For end-4 the
 packages alone are `./setup install-deps`. Then press `SUPER + SHIFT + D`.

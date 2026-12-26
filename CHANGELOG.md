@@ -5,6 +5,11 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+## 0.7.2
+
+Rigs can be taken off the list, and the commands say what they did and what to do
+next. To update, run the install command from the README again.
+
 - `rigger rigs remove <rig>` takes a rig off the list. Its folder and your settings
   for it stay, and it says where they are.
 - A config that is on the list already is not added again under another name: rigger

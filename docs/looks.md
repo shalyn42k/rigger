@@ -1,6 +1,6 @@
 # Transitions, colours, logos
 
-<!-- Checked against the code at 0.7.1. -->
+<!-- Checked against the code at 0.7.2. -->
 
 [Back to the README](../README.md)
 
