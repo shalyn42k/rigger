@@ -81,3 +81,32 @@ the screen when it starts: unlock it before you switch away.
 If a rig comes up empty, its config probably failed while loading. `SUPER +
 SHIFT + D` still opens the switcher, so you can go back, and `rigger doctor` says
 what the error was.
+
+## Your own keys in every rig
+
+There are two ways, and they behave differently.
+
+**`~/.config/hypr-local/hyprland.lua`** is this machine's own config: the keyboard
+layout, monitors, keys that do the same thing everywhere. It is loaded after the rig,
+so its settings win. A key the rig uses too has to be unbound first
+(`hl.unbind("SUPER + T")`), or both actions run. An error in this file doesn't take
+the rig or rigger's own keys away; `rigger doctor` shows it.
+
+**`~/.config/rigger/contract.conf`** is for keys that mean the same thing in every rig
+but are done by each in its own way, such as "open the launcher":
+
+```
+launcher = SHIFT + TAB
+lock     = SUPER + F1 | locked
+```
+
+Each rig needs a script for each of these names, or the key does nothing there but
+show a notification. **The key is taken from the rig all the same**, and from
+`hypr-local` too. Rigger looks for the script in this order:
+
+1. `~/.config/rigger/rigs/<rig>/actions/launcher`, yours, for a rig you don't own;
+2. `actions/launcher` in the rig's folder.
+
+It has to be executable (`chmod +x`). `rigger rigs add` and `rigger doctor` say when a
+rig has no `actions` folder in either place. Without a `contract.conf` there are no
+such keys, and nothing to do.

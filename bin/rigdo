@@ -53,7 +53,17 @@ rig="$(rigger_active || true)"
 dir="$(rigs_path "$rig")" || { hint "rig \"$rig\" is not declared in rigs.conf"; exit 1; }
 
 # If there's an executable, that's the rig's action. If there isn't, the rig doesn't have it.
-cmd="$dir/actions/$action"
+#
+# The user's own action for this rig comes first, from rigger's side: that is how
+# a rig one doesn't own gets actions (the same order as rig_file in bin/rigger).
+# One that is there and can't run is said, not skipped: it was put there to be used.
+cmd="${XDG_CONFIG_HOME:-$HOME/.config}/rigger/rigs/$rig/actions/$action"
+if [[ ! -e "$cmd" && ! -L "$cmd" ]]; then
+    cmd="$dir/actions/$action"
+elif [[ ! -f "$cmd" || ! -x "$cmd" ]]; then
+    hint "your \"$action\" for $rig can't be run: chmod +x $(shell_path "$cmd")"
+    exit 1
+fi
 if [[ -x "$cmd" ]]; then
     # The action runs as a child so that a failure that comes quickly can be
     # reported: with `exec` nobody looked at the exit code and a dead shell meant

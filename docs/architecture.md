@@ -215,6 +215,10 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   ahead without the lock.
 - **Reload, not unbind.** Removing binds one by one by their handles crashed
   the compositor. A reload rebuilds the whole set from nothing.
+- **An action is looked for on rigger's side first.** `rigdo` takes
+  `~/.config/rigger/rigs/<rig>/actions/<name>`, then `<rig>/actions/<name>`, file by
+  file, so a rig nobody may edit can still get one. A file of the user's that can't be
+  run is reported; falling back to the rig's would hide it.
 - **`rigdo` watches an action for two seconds.** It runs the action as a
   child with its stderr in a pipe to a `gawk` reader that keeps only the last
   line, in a temp folder (under `XDG_RUNTIME_DIR`, or in rigger's state folder

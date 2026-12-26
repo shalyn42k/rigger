@@ -53,4 +53,13 @@ check "no temp file is left behind" '[[ ! -e "$user.kbm-new" ]]'
 out="$("$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || true
 check "without LUA_INIT set works again" '[[ "$out" == *done* ]]'
 
+# Which rig has which action: the user's own for a rig counts, as in rigdo.
+mkdir -p "$TMP/bare/hypr" "$XDG_CONFIG_HOME/rigger/rigs/bare/actions"; : > "$TMP/bare/hypr/hyprland.lua"
+printf 'bare = %s\n' "$TMP/bare" > "$XDG_CONFIG_HOME/rigger/rigs.conf"
+printf 'launcher = SHIFT + TAB\nlock = SUPER + F1\n' > "$user"
+: > "$XDG_CONFIG_HOME/rigger/rigs/bare/actions/launcher"
+out="$("$REPO/bin/kbm" contract 2>&1)" || true
+check "an action on rigger's side is a yes" 'grep -q "^launcher .*yes" <<< "$out"'
+check "a missing one is not" 'grep "^lock " <<< "$out" | grep -qv yes'
+
 exit $fail

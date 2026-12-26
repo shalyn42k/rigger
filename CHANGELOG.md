@@ -17,9 +17,12 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   needs: it says it can't tell, and where the rig's README is.
 - If you have shared keys (`contract.conf`), adding a rig that has no actions for them
   says that they will do nothing there.
+- Your own actions for a rig that isn't yours, in `~/.config/rigger/rigs/<rig>/actions/`,
+  work now. `rigger doctor` counted them before, but the keys didn't find them.
 - Installing over an earlier install says which copy of rigger ran and which one
   runs from now on.
-- The README has separate steps for your own config and for somebody else's rig.
+- The README has separate steps for your own config and for somebody else's rig, and
+  how to keep your own keys and keyboard layout in every rig.
 - The pages with the details moved from `guide/` to [docs](docs/).
 
 ## 0.7.1

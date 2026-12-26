@@ -204,4 +204,28 @@ run alone
 [ "$RC" -eq 5 ] && [ -f "$TMP/alone.out" ] && ok "no folder to be had: the action still runs" || bad "exit $RC: $(cat "$TMP/notes.log")"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_RUNTIME_DIR="$saved"
 
+echo "11. the user's own action for a rig, on rigger's side"
+own="$XDG_CONFIG_HOME/rigger/rigs/alpha/actions"; mkdir -p "$own"
+mine() { printf '#!/bin/sh\n%s\n' "$2" > "$own/$1"; chmod +x "$own/$1"; }
+said="$TMP/said"
+mine only "echo mine > '$said'"
+run only; [ "$(cat "$said")" = mine ] && ok "the rig has none: the user's runs" || bad "only: $(cat "$TMP/notes.log")"
+action both "echo rig > '$said'"; mine both "echo mine > '$said'"
+run both; [ "$(cat "$said")" = mine ] && ok "both have one: the user's wins" || bad "both: $(cat "$said")"
+action theirs "echo rig > '$said'"
+run theirs; [ "$(cat "$said")" = rig ] && ok "the rest still come from the rig" || bad "theirs: $(cat "$said")"
+rm "$said"; chmod -x "$own/both"
+run both
+[ "$RC" -eq 1 ] && [ ! -e "$said" ] && grep -q "chmod +x ~/.config/rigger/rigs/alpha/actions/both" "$TMP/notes.log" \
+    && ok "not executable: said, and the rig's is not run instead" || bad "-x: $RC $(cat "$TMP/notes.log")"
+ln -sf nowhere "$own/both"
+run both; [ "$RC" -eq 1 ] && [ ! -e "$said" ] && ok "a dead link: the same" || bad "dead link: $RC"
+rm -r "$own"
+saved_config="$XDG_CONFIG_HOME"
+export XDG_CONFIG_HOME="$TMP/other config"
+mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/alpha/actions"; cp "$saved_config/rigger/rigs.conf" "$XDG_CONFIG_HOME/rigger/"
+own="$XDG_CONFIG_HOME/rigger/rigs/alpha/actions"; mine moved "echo mine > '$said'"
+run moved; [ "$(cat "$said" 2>/dev/null)" = mine ] && ok "another XDG_CONFIG_HOME, with a space" || bad "XDG: $(cat "$TMP/notes.log")"
+export XDG_CONFIG_HOME="$saved_config"
+
 [ "$failed" -eq 0 ] && echo "rigdo: all ok" || { echo "rigdo: FAILED"; exit 1; }

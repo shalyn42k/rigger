@@ -56,6 +56,9 @@ cmd_contract() {
 
         -- "Which rigs support it" is counted from the rig action files, not from a
         -- list in someone'"'"'s head: whatever is missing, the rig can'"'"'t do.
+        -- The user'"'"'s own action for a rig, on rigger'"'"'s side, counts too: rigdo
+        -- runs that one first.
+        local own = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/rigger/rigs/"
         local names, have = {}, {}
         for _, rig in ipairs(rigs.list()) do
             names[#names + 1] = rig.name
@@ -71,7 +74,8 @@ cmd_contract() {
         for _, e in ipairs(contract.read(os.getenv("KBM_CONTRACT"))) do
             local marks = {}
             for _, name in ipairs(names) do
-                local f = io.open(have[name] .. "/actions/" .. e.action, "r")
+                local f = io.open(own .. name .. "/actions/" .. e.action, "r")
+                    or io.open(have[name] .. "/actions/" .. e.action, "r")
                 if f then f:close() marks[#marks + 1] = "yes" else marks[#marks + 1] = "—" end
             end
             print(pad(e.action, 11) .. " " .. pad(e.keys, 20) .. " " .. table.concat(marks, "  "))

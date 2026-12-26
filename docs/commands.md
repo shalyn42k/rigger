@@ -75,7 +75,7 @@ rigger uninstall        undo everything
 name alone goes to standard output when that isn't a terminal; the words go to
 standard error.
 
-When a contract key's action fails within two seconds (its shell isn't
+When the action of one of [your shared keys](rigs.md#your-own-keys-in-every-rig) fails within two seconds (its shell isn't
 running, a program it needs is missing), rigger shows a notification with the
 action's last error line instead of doing nothing. `RIGDO_WATCH` sets that
 window in seconds; an action still running after it is left alone.

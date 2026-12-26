@@ -84,6 +84,22 @@ If you gave the installer no rig, run `rigger install` first, then log out and b
 
 To take a rig off the list: `rigger rigs remove end-4`. Its folder stays.
 
+## Your own keys and layout in every rig
+
+Put them in `~/.config/hypr-local/hyprland.lua`. Rigger loads this file after
+whichever rig is on:
+
+```lua
+-- two keyboard layouts, Alt + Shift switches between them
+hl.config({ input = { kb_layout = "us,ua", kb_options = "grp:alt_shift_toggle" } })
+
+-- a key of your own; unbind first, or the rig's action for it runs too
+hl.unbind("SUPER + T")
+hl.bind("SUPER + T", hl.dsp.exec_cmd("kitty"))
+```
+
+Save it and run `hyprctl reload`. [More about your own keys](docs/rigs.md#your-own-keys-in-every-rig)
+
 ## Use
 
 | Key or command | What it does |
