@@ -213,15 +213,15 @@ adopt__register() {  # <entry folder> <rig name>
     ' 2>&1)" || adopt__fail "${out#rigger: }"
 }
 
-# The name on stdout, what happened and where to edit on stderr.
+# Where to edit from now on, then what any added rig is told.
 adopt__say() {  # <name> <entry folder>
-    echo "$1"
     if [[ -L "$2/hypr" ]]; then
         printf 'linked to %s; keep editing it there\n' "$(adopt__short "$(readlink -- "$2/hypr")")" >&2
     else
         printf 'copied your config to %s\n' "$(adopt__short "$2/hypr")" >&2
         printf '  from now on edit it there; ~/.config/hypr itself was not changed\n' >&2
     fi
+    say_added "$1"
 }
 
 # `rigs add <path>` for a path that goes through ~/.config/hypr. The argument is
@@ -264,6 +264,13 @@ adopt_config() {
     fi
     [[ "$src" != *$'\n'* ]] || adopt__fail "its path has a newline in it"
 
+    # That config is a rig already: ~/.config/hypr was a link into its folder.
+    local known
+    if known="$(rigs_known "$src")"; then
+        say_known "$known"
+        return 0
+    fi
+
     local store lock left
     store="$(adopt_store)"
     # A store inside the source would be a write into it.
@@ -296,8 +303,7 @@ adopt_config() {
         [[ "$from" == "$src" || ( -n "$alt" && "$from" == "$alt" ) ]] || continue
         if [[ "$had" == "$fp" && -f "$entry/hypr/hyprland.lua" ]]; then
             if name="$(adopt__registered "$entry")"; then
-                echo "$name"
-                echo "already added as $name" >&2
+                say_known "$name"
                 return 0
             fi
             found="$entry"

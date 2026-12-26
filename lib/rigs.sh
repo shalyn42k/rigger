@@ -98,6 +98,33 @@ rigs_is_riggers_own() {
     rigs_is_entry "$1" || rigs_through_hypr "$1"
 }
 
+# The rig whose config is already <hypr dir>, by the folder it really is, however
+# it is reached. A rig that can't work (it is rigger's own folder) doesn't count.
+rigs_known() {  # <hypr dir>
+    local real name path hypr root
+    real="$(readlink -f -- "$1")" || return 1
+    while IFS=$'\t' read -r name path hypr root; do
+        [[ "$(readlink -f -- "$hypr")" == "$real" ]] || continue
+        rigs_is_riggers_own "$hypr" && continue
+        printf '%s\n' "$name"
+        return 0
+    done < <(rigs_entries 2>/dev/null)
+    return 1
+}
+
+# A word for a command that is shown to be copied. Quoted only when it has to be,
+# and in single quotes, which bash and fish read the same way ('it'\''s').
+shell_word() {
+    if [[ "$1" =~ ^[A-Za-z0-9_./:@%+,-]+$ ]]; then printf '%s' "$1"
+    else printf "'%s'" "${1//\'/\'\\\'\'}"; fi
+}
+
+# The same for a path, with the home folder as ~ (which can't be inside quotes).
+shell_path() {
+    if [[ "$1" == "$HOME"/* ]]; then printf '~/%s' "$(shell_word "${1#"$HOME"/}")"
+    else shell_word "$1"; fi
+}
+
 # The line of rigs.conf a rig comes from, as <number>:<line>: its own line, or the
 # `rigs =` line of the folder it was found in.
 rigs__line_of() {  # <rig name> <rig path>
@@ -128,7 +155,8 @@ rigs__line_of() {  # <rig name> <rig path>
 # is the rig's name when a switch or an install was refused: another rig is then
 # suggested, if there is one. Needs lib/links.sh as well.
 rigs_own_message() {
-    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at shared others=""
+    local path="$1" rig="${2:-}" hypr source="" link="" was name other ignored where at shared others="" word
+    word="$(shell_word "$path")"
     hypr="$(links__config_home)/hypr"
     was="$(rigger_state_dir)/hypr-was-symlink"
 
@@ -150,23 +178,23 @@ rigs_own_message() {
     {
         at="$(rigs__find_hypr "$path")" || at="$path"
         if rigs_through_hypr "$at" && [[ ! "$at" -ef "$hypr" ]]; then
-            printf 'rigger: %q is inside ~/.config/hypr, and rigger takes that folder over.\n' "$path"
+            printf 'rigger: %s is inside ~/.config/hypr, and rigger takes that folder over.\n' "$word"
             echo "  Move that rig somewhere else and add it from there."
             source="" link=""
         elif ! rigs_through_hypr "$at" && rigs_is_entry "$at"; then
-            printf "rigger: %q is a copy of rigger's own folder, not a config of yours.\n" "$path"
+            printf "rigger: %s is a copy of rigger's own folder, not a config of yours.\n" "$word"
         elif [[ -z "$source$link" ]]; then
-            printf "rigger: %q is rigger's own folder, not a config of yours.\n" "$path"
+            printf "rigger: %s is rigger's own folder, not a config of yours.\n" "$word"
         else
-            printf 'rigger: %q is the config Hyprland runs now, and rigger takes that folder over.\n' "$path"
+            printf 'rigger: %s is the config Hyprland runs now, and rigger takes that folder over.\n' "$word"
         fi
         # lib/adopt.sh does the copying, from wherever the config is now.
         if [[ -n "$link" ]]; then
             echo "  Your config is a link; let rigger add the folder it points to:"
-            printf '    rigger rigs add %q\n' "$hypr"
+            printf '    rigger rigs add %s\n' "$(shell_word "$hypr")"
         elif [[ -n "$source" ]]; then
             echo "  Let rigger take a copy of your config instead:"
-            printf '    rigger rigs add %q\n' "$hypr"
+            printf '    rigger rigs add %s\n' "$(shell_word "$hypr")"
         fi
         if [[ -n "$rig" ]] && where="$(rigs__line_of "$rig" "$path")"; then
             # A `rigs =` line that gives other rigs too has to stay.
@@ -183,8 +211,8 @@ rigs_own_message() {
                 printf '  Then, instead of line %s of %s, "%s", write a line for each other rig, or this comes back:\n%s' \
                     "${where%%:*}" "$(rigs_config)" "${where#*:}" "$others"
             elif (( shared )); then
-                printf '  The folder in line %s of %s has other rigs too: take %q out of it, or this comes back.\n' \
-                    "${where%%:*}" "$(rigs_config)" "$path"
+                printf '  The folder in line %s of %s has other rigs too: take %s out of it, or this comes back.\n' \
+                    "${where%%:*}" "$(rigs_config)" "$word"
             else
                 printf '  Then take out line %s of %s, or this comes back: "%s"\n' \
                     "${where%%:*}" "$(rigs_config)" "${where#*:}"
@@ -194,7 +222,7 @@ rigs_own_message() {
             while IFS=$'\t' read -r name ignored other ignored; do
                 [[ "$name" == "$rig" ]] && continue
                 rigs_is_riggers_own "$other" && continue
-                printf '  or switch to another rig: rigger switch %q\n' "$name"
+                printf '  or switch to another rig: rigger switch %s\n' "$(shell_word "$name")"
                 break
             done < <(rigs_entries 2>/dev/null)
         fi

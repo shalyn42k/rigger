@@ -10,20 +10,23 @@ class Dirs(unittest.TestCase):
         self.assertEqual(r.dirs({"links": [], "exclude": []}), [])
 
 
-class Adopted(unittest.TestCase):
-    def test_an_ordinary_add_is_only_a_name(self):
-        self.assertIsNone(r.adopted("work"))
-        self.assertIsNone(r.adopted(""))
+class Added(unittest.TestCase):
+    def test_an_ordinary_add(self):
+        self.assertEqual(r.added('added the rig "work": ~/work\n  see what it needs\n'),
+                         ("Rig added", 'added the rig "work": ~/work\nsee what it needs'))
+        self.assertEqual(r.added(""), ("Rig added", ""))
 
     def test_the_running_config_taken_as_a_copy(self):
         said = ("copied your config to ~/x/my/hypr\n"
                 "  from now on edit it there; ~/.config/hypr itself was not changed\n")
-        self.assertEqual(r.adopted(said),
-                         "copied your config to ~/x/my/hypr\nfrom now on edit it there; "
-                         "~/.config/hypr itself was not changed")
+        self.assertEqual(r.added(said),
+                         ("Your config is a rig now",
+                          "copied your config to ~/x/my/hypr\nfrom now on edit it there; "
+                          "~/.config/hypr itself was not changed"))
 
     def test_already_added(self):
-        self.assertEqual(r.adopted("already added as my"), "already added as my")
+        said = 'this is already the rig "my"; nothing was added'
+        self.assertEqual(r.added(said), ("Already on the list", said))
 
 
 class Commands(unittest.TestCase):

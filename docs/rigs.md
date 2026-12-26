@@ -28,16 +28,21 @@ Work = ~/src/work-dotfiles          # or a single rig, under a name you choose (
 
 A `#` after a space in `rigs.conf` starts a comment.
 
+A config that is on the list already is not added twice, whichever folder or link
+you reach it by: rigger names the rig it is. `rigger doctor` names a config that got
+on the list twice by hand.
+
+`rigger rigs remove <rig>` takes a rig off the list. It deletes nothing: it names the
+rig's folder, and the settings rigger keeps for that rig, which count again if you
+add it back. The rig that is on can't be removed; switch to another first. Neither
+can a rig that a `rigs =` line brings in: move its folder out, or write a line for
+each rig you keep.
+
 ## Your own config and a second one
 
 The config you run now, `~/.config/hypr`, can't stay where it is as a rig:
 rigger takes that folder over. So when you add it, rigger takes a copy and adds
-that. Add your config first, then the other one:
-
-```
-rigger rigs add ~/.config/hypr      # your own config, as the rig "my"
-rigger rigs add ~/rigs/other        # a second one
-```
+that. Add your config first, then the other rigs.
 
 `~/.config/hypr` itself is only read. **From then on, edit your config in
 `~/.local/share/rigger-rigs/my/hypr`**: that copy is what the rig runs. If
@@ -56,17 +61,8 @@ link points to the same folder.
 
 ## Somebody else's rig
 
-Clone it, add its folder, look at what it lacks, switch:
-
-```
-git clone --recurse-submodules <its repository> ~/rigs/theirs
-rigger rigs add ~/rigs/theirs
-rigger check theirs                 # what it needs or starts and you don't have
-rigger switch theirs
-```
-
-This needs a finished install. If you gave the installer no rig, add one, run
-`rigger install`, and log out and back in first.
+The commands are in the [README](../README.md#add-your-rigs). They need a finished
+install.
 
 What a rig must have: a `hyprland.lua`, either right in its folder or in a `hypr`
 folder at most three levels down (hidden folders other than `.config` are not

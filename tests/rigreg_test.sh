@@ -54,18 +54,19 @@ grep -q old- "$CONF" && bad "a rig in the old format got a line" || ok "a rig in
 mkrig both; : > "$TMP/rigs/both/hypr/hyprland.conf"
 mkdir -p "$TMP/rigs/deeper/dots/hypr"; : > "$TMP/rigs/deeper/hyprland.conf"; : > "$TMP/rigs/deeper/dots/hypr/hyprland.lua"
 for n in both deeper; do
-    out="$(r add "$TMP/rigs/$n")" && [[ "$out" == "$n" ]] && ok "$n: added, nothing said about the old format" || bad "$n: $out"
+    out="$(r add "$TMP/rigs/$n")" && [[ "$out" == *"added the rig \"$n\""* && "$out" != *"old hyprland.conf"* ]] && ok "$n: added, nothing said about the old format" || bad "$n: $out"
 done
 # A ~ that the shell left as it was
 mkdir -p "$HOME/quoted"; cp -r "$TMP/rigs/both/hypr" "$HOME/quoted/"
-out="$(r add '~/quoted')" && [[ "$out" == quoted ]] && ok "a quoted ~ is the home folder" || bad "quoted ~: $out"
+out="$(r add '~/quoted')" && [[ "$out" == *'added the rig "quoted"'* ]] && ok "a quoted ~ is the home folder" || bad "quoted ~: $out"
 for n in both deeper quoted; do sed -i "/^${n}[ =]/d" "$CONF"; done
 grep -q notarig "$CONF" && bad "a refused add still wrote" || ok "a refused add wrote nothing"
 
-if r add "$TMP/rigs/alpha" >/dev/null 2>&1; then
-    bad "adding the same rig twice must be refused"
+cp "$CONF" "$TMP/conf.before"
+if r add "$TMP/rigs/alpha" >/dev/null 2>&1 && cmp -s "$CONF" "$TMP/conf.before"; then
+    ok "adding the same rig twice changes nothing"
 else
-    ok "adding the same rig twice is refused"
+    bad "the same rig twice: $(cat "$CONF")"
 fi
 
 # ── rename, including the scan case that has no line to edit ───────────────

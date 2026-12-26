@@ -53,24 +53,36 @@ command again.
 
 ## Add your rigs
 
-Your own config first, then any other:
+**Your own config, once.** It becomes the rig "my":
 
 ```bash
-rigger rigs add ~/.config/hypr      # yours, as the rig "my"
-
-git clone --recurse-submodules <its repository> ~/rigs/theirs
-rigger rigs add ~/rigs/theirs
-rigger check theirs                 # what it needs and you don't have
+rigger rigs add ~/.config/hypr
 ```
-
-If you gave the installer no rig, run `rigger install` now, then log out and back in.
 
 Your `hypr` folder is copied. **From then on, edit the copy:**
 `~/.local/share/rigger-rigs/my/hypr`. If `~/.config/hypr` is a link, nothing is
-copied and you keep editing it where it is.
+copied and you keep editing it where it is. If it leads into a rig you have already
+added, rigger says so and adds nothing.
 
-Rigger doesn't install a rig's packages. `rigger check` helps to find what is missing,
-but can't know everything: follow the rig's own README too.
+**Somebody else's rig**, end-4 here. The folder's name becomes the rig's name:
+
+```bash
+# download it, with the parts it keeps in other repositories
+git clone --recurse-submodules https://github.com/end-4/dots-hyprland ~/rigs/end-4
+
+# put it on the list; its files stay as they are
+rigger rigs add ~/rigs/end-4
+
+# see which of the programs it starts you don't have
+rigger check end-4
+```
+
+Rigger doesn't install a rig's packages, and most rigs don't list them in a way it can
+read. So follow the rig's own README too, then press `SUPER + SHIFT + D`.
+
+If you gave the installer no rig, run `rigger install` first, then log out and back in.
+
+To take a rig off the list: `rigger rigs remove end-4`. Its folder stays.
 
 ## Use
 

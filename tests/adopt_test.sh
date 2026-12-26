@@ -92,7 +92,7 @@ add "$C/hypr"
 added "add takes a copy and prints its name" my
 want='copied your config to ~/.local/share/rigger-rigs/my/hypr
   from now on edit it there; ~/.config/hypr itself was not changed'
-[[ "$ERR" == "$want" ]] && ok "and says where it is and where to edit" || bad "message: $ERR"
+[[ "$ERR" == "$want"$'\n''added the rig "my"'* ]] && ok "and says where it is and where to edit" || bad "message: $ERR"
 check "~/.config/hypr was not written, chmod-ed or renamed" test "$before" = "$(strict "$C/hypr")"
 check "the copy is the same: names, content, modes" test "$content" = "$(fp "$STORE/my/hypr")"
 check "the store and its entry are mode 700" test "$(stat -c %a "$STORE" "$STORE/my" | tr '\n' ' ')" = "700 700 "
@@ -102,7 +102,7 @@ check "the line is in rigs.conf" grep -qxF "my = $STORE/my" "$CONF"
 
 add "$C/hypr"
 added "a second add before install answers with the same rig" my
-[[ "$ERR" == "already added as my" && "$(lines my)" == 1 && ! -e "$STORE/my-2" ]] \
+[[ "$ERR" == 'this is already the rig "my"; nothing was added' && "$(lines my)" == 1 && ! -e "$STORE/my-2" ]] \
     && ok "and says so, without a second copy" || bad "second add: $ERR"
 
 run install; run switch my; check "the user's bind loads from the copy" loaded
@@ -110,7 +110,7 @@ check "after install the source is hypr.pre-rig, unchanged" test "$content" = "$
 run switch other; run switch my; check "and again after another rig and back" loaded
 add "$C/hypr"
 added "a second add after install answers with the same rig" my
-[[ "$ERR" == "already added as my" && ! -e "$STORE/my-2" ]] \
+[[ "$ERR" == 'this is already the rig "my"; nothing was added' && ! -e "$STORE/my-2" ]] \
     && ok "and makes no second copy" || bad "after install: $ERR"
 
 echo '-- edited after adopting' >> "$STORE/my/hypr/hyprland.lua"
@@ -138,7 +138,7 @@ declare_line "other = $HOME/rigs/other"
 before="$(strict "$HOME/dot files/hypr")"; content="$(fp "$HOME/dot files/hypr")"
 add "$C/hypr"
 added "a linked ~/.config/hypr is adopted" my
-[[ "$ERR" == 'linked to ~/dot files/hypr; keep editing it there' ]] \
+[[ "${ERR%%$'\n'*}" == 'linked to ~/dot files/hypr; keep editing it there' ]] \
     && ok "and says to keep editing the target" || bad "link message: $ERR"
 check "the store holds a link to the target" test "$(readlink "$STORE/my/hypr")" = "$HOME/dot files/hypr"
 check "the target was only read" test "$before" = "$(strict "$HOME/dot files/hypr")"

@@ -285,11 +285,10 @@ class RigsDialog(Adw.Dialog):
         def done(ok, message):
             self.busy, self.wrote = False, True
             if ok:
-                adopted = registry.adopted(message) if argv[2] == "add" else None
-                if adopted:
-                    self.tell("Your config is a rig now", adopted)
+                if argv[2] == "add":
+                    self.tell(*registry.added(message))
                 else:
-                    self.toast(said or (("added: " if argv[2] == "add" else "") + message))
+                    self.toast(said or message)
             else:
                 self.tell("That didn't work", message.removeprefix("rigger: "))
             self._pump()

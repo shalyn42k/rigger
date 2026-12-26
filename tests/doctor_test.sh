@@ -94,7 +94,8 @@ git -C "$TMP/rigs/withsub" -c protocol.file.allow=always submodule update -q --i
     && ok "a checked-out submodule is not reported" || bad "checked-out submodule: $(run)"
 rm -rf "$TMP/rigs/withsub"
 
-# ── a rig with no actions/ ─────────────────────────────────────────────────
+# ── a rig with no actions/, for someone who has shared keys ────────────────
+printf 'launcher = SHIFT + TAB\n' > "$XDG_CONFIG_HOME/rigger/contract.conf"
 mkrig alpha no-actions
 conf "rigs = $TMP/rigs"
 [[ "$(run)" == *"no actions/"* ]] && ok "a rig with no actions/ warns in text" || bad "no actions text: $(run)"

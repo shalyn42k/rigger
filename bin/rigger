@@ -18,7 +18,7 @@
 #                               missing; exit 0 nothing, 1 warnings, 2 something fatal.
 #                               The text also names programs the rig starts and the
 #                               machine lacks (as does doctor's); no exit code for that
-#   rigger rigs <cmd>           the registry: add, rename, exclude, include, list,
+#   rigger rigs <cmd>           the registry: add, remove, rename, exclude, include, list,
 #                               logo, wallpaper, transition (choose a look for a
 #                               rig or, with --global, for all; - forgets it)
 #   rigger transition <rig>     the look the switcher plays when switching to <rig>
@@ -50,6 +50,7 @@ RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/r
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/adopt.sh"
+source "$RIGGER/lib/answers.sh"
 source "$RIGGER/lib/players.sh"
 source "$RIGGER/lib/daemons.sh"
 source "$RIGGER/lib/rigart.sh"
@@ -755,14 +756,40 @@ cmd_rigs() {
                 rigs_own_message "$path"
                 exit 3
             fi
+            local known
+            if [[ -e "$hypr/hyprland.lua" ]] && known="$(rigs_known "$hypr")"; then
+                say_known "$known"
+                return
+            fi
             # A "~" the shell left as it was means the home folder here too.
             [[ "$2" == "~" || "$2" == "~/"* ]] || path="$2"
-            rigs__lua "$path" "" "$RIGS_GUARD"'
+            local name
+            name="$(rigs__lua "$path" "" "$RIGS_GUARD"'
                 local rigreg = require("rigreg")
                 local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"))
                 if not ok then refuse(name) end
                 print(name)
-            '
+            ')" || exit 1
+            say_added "$name"
+            ;;
+        remove)
+            [[ -n "${2:-}" ]] || { echo "usage: rigger rigs remove <rig>" >&2; exit 1; }
+            # On: the active rig, or the one whose programs still run after a
+            # switch that was cut off. Without rigger's entry point neither is.
+            local running=""
+            [[ ! -f "$(rigger_state_dir)/session" ]] || read -r running < "$(rigger_state_dir)/session" || true
+            if links__hypr_is_ours && [[ "$2" == "$(active_name || true)" || "$2" == "$running" ]]; then
+                say_is_on "$2"
+                exit 1
+            fi
+            local folder
+            folder="$(rigs__lua "$2" "" "$RIGS_GUARD"'
+                local rigreg = require("rigreg")
+                local ok, folder = pcall(rigreg.remove, os.getenv("RIGS_ARG1"))
+                if not ok then refuse(folder) end
+                print(folder)
+            ')" || exit 1
+            say_removed "$2" "$folder"
             ;;
         rename)
             [[ -n "${2:-}" && -n "${3:-}" ]] || { echo "usage: rigger rigs rename <old> <new>" >&2; exit 1; }
@@ -770,7 +797,8 @@ cmd_rigs() {
                 local rigreg = require("rigreg")
                 local ok, err = pcall(rigreg.rename, os.getenv("RIGS_ARG1"), os.getenv("RIGS_ARG2"))
                 if not ok then refuse(err) end
-            '
+            ' || exit 1
+            say_renamed "$2" "$3"
             ;;
         exclude|include)
             [[ -n "${2:-}" && -n "${3:-}" ]] || { echo "usage: rigger rigs $sub <rig> <directory>" >&2; exit 1; }
@@ -806,7 +834,7 @@ cmd_rigs() {
             fi
             ;;
         *)
-            echo "usage: rigger rigs add <path> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
+            echo "usage: rigger rigs add <path> | remove <rig> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
             echo "       rigger rigs logo|wallpaper <rig> <image file | ->" >&2
             echo "       rigger rigs transition <rig | --global> <name | ->" >&2
             exit 1
@@ -837,7 +865,7 @@ cmd_status() {
 # about whether something is wrong. The renderers below are the only things that
 # know about layout; this function is the only thing that knows about facts.
 doctor__gather() {
-    local json="${1:-0}" name path hypr problems link stray need absent
+    local json="${1:-0}" name path hypr problems link stray need absent drop
 
     printf 'config\t%s\n' "$(rigs_config)"
 
@@ -853,6 +881,10 @@ doctor__gather() {
         while IFS= read -r line; do
             [[ -n "$line" ]] || continue
             if [[ "$line" == "problem: "* ]]; then
+                # The folder is gone or was never a rig: how to be rid of the line.
+                if [[ "$line" =~ ^'problem: rig "'(.*)'": no hypr/hyprland.lua' ]]; then
+                    line+="; if it's gone for good: rigger rigs remove $(shell_word "${BASH_REMATCH[1]}")"
+                fi
                 printf 'problem\t1\t%s\n' "${line#problem: }"
             else
                 printf 'problem\t0\t%s\n' "$line"
@@ -860,7 +892,10 @@ doctor__gather() {
         done <<< "$problems"
     fi
 
-    local found=0
+    local found=0 keys on real twin
+    local -A by_real=()
+    keys="$(shared_keys)"
+    on="$(active_name || true)"
     while read -r name; do
         found=1
         path="$(rigs_path "$name")"
@@ -870,8 +905,18 @@ doctor__gather() {
             [[ -n "$link" ]] || continue
             printf 'riglink\t%s\t%s\n' "$name" "$link"
         done < <(rigs_links "$name")
-        rig_file "$name" actions >/dev/null \
-            || printf 'rigwarn\t%s\t%s\n' "$name" "no actions/ — contract combos will have nothing to run"
+        # One config under two names: the later one is told, and the one to drop
+        # is never the one that is on.
+        real="$(readlink -f -- "$hypr")"
+        twin="${by_real[$real]:-}"
+        if [[ -n "$twin" ]]; then
+            [[ "$name" == "$on" ]] && drop="$twin" || drop="$name"
+            printf 'rigwarn\t%s\t%s\n' "$name" "the same config as \"$twin\"; one is enough: rigger rigs remove $(shell_word "$drop")"
+        else
+            by_real[$real]="$name"
+        fi
+        [[ -z "$keys" ]] || rig_file "$name" actions >/dev/null \
+            || printf 'rigwarn\t%s\t%s\n' "$name" "your shared keys do nothing in this rig: it has no actions/ for them; yours can go to $(shell_path "$RIGGER_CONFIG/rigs/$name/actions")"
         if ! rig_file "$name" theme/apply >/dev/null && [[ -d "$path/matugen" ]]; then
             printf 'rigwarn\t%s\t%s\n' "$name" "ships matugen but has no theme/apply — its colors are never re-rendered on a switch"
         fi
@@ -879,7 +924,7 @@ doctor__gather() {
         # on a missing module and the rig looks broken for no visible reason.
         while IFS= read -r sub; do
             [[ -n "$sub" ]] || continue
-            printf 'rigwarn\t%s\t%s\n' "$name" "submodule $sub is not checked out — the rig is incomplete; run: git -C $path submodule update --init --recursive"
+            printf 'rigwarn\t%s\t%s\n' "$name" "submodule $sub is not checked out — the rig is incomplete; run: git -C $(shell_path "$path") submodule update --init --recursive"
         done < <(rig_empty_submodules "$path")
         # What the rig says it needs and the machine lacks. Text first (what the
         # terminal shows), then the parts, which the JSON keeps apart.
@@ -1147,7 +1192,7 @@ cmd_check() {
         if health_declares "$name"; then
             echo "$name: everything it asks for is here"
         else
-            echo "$name: declares nothing to check"
+            say_undeclared "$name"
         fi
     else
         if (( fatal )); then
@@ -1239,8 +1284,8 @@ cmd_install() {
     mkdir -p "$RIGGER_CONFIG"
     if [[ ! -f "$RIGGER_CONFIG/rigs.conf" ]]; then
         cp "$RIGGER/rigs.conf.example" "$RIGGER_CONFIG/rigs.conf"
-        echo "created $RIGGER_CONFIG/rigs.conf"
-        echo "list your rigs in it and run rigger install again"
+        echo "created $RIGGER_CONFIG/rigs.conf, the list of your rigs"
+        echo "add a rig, then run this again: rigger rigs add <folder>"
         exit 0
     fi
 
@@ -1249,7 +1294,7 @@ cmd_install() {
     # rigs_names would fail this line and, with set -e, the whole install.
     first="$(rigs_names | awk 'NR == 1')"
     if [[ -z "$first" ]]; then
-        echo "no rigs declared in $RIGGER_CONFIG/rigs.conf — add one and run again" >&2
+        echo "no rigs in $RIGGER_CONFIG/rigs.conf yet; add one and run this again: rigger rigs add <folder>" >&2
         exit 1
     fi
 
@@ -1259,6 +1304,20 @@ cmd_install() {
         echo "rigger: $CONFIG_HOME/hypr-shared is a real directory, not a symlink." >&2
         echo "  move it aside yourself — I don't touch other people's files." >&2
         exit 1
+    fi
+    # Set up before? Say which rigger it was: a second copy takes over from the
+    # first without a question, and nobody should have to find that out later.
+    local before="" from
+    if [[ -L "$CONFIG_HOME/hypr-shared" ]] && links__hypr_is_ours; then
+        before="$(readlink -m -- "$CONFIG_HOME/hypr-shared")"
+        from="$(shell_path "${before%/.config/hypr-shared}")"
+        if [[ "$before" -ef "$RIGGER/.config/hypr-shared" ]]; then
+            echo "rigger was set up already, from $from; refreshing it"
+        elif [[ -e "$before" ]]; then
+            echo "rigger was running from $from; from now on it runs from $(shell_path "$RIGGER")"
+        else
+            echo "rigger was set up from $from, which is gone; from now on it runs from $(shell_path "$RIGGER")"
+        fi
     fi
     ln -sfn "$RIGGER/.config/hypr-shared" "$CONFIG_HOME/hypr-shared"
     echo "installed: $CONFIG_HOME/hypr-shared -> $RIGGER/.config/hypr-shared"
@@ -1285,7 +1344,14 @@ cmd_install() {
     links_and_state "$name" || exit 1
     echo "active rig: $name"
     echo
-    echo "done. Log out and back in — Hyprland reads rigger's entry point at startup."
+    # install.sh leaves out everything from "done." on and says it in its own words.
+    if [[ -n "$before" ]]; then
+        echo "done. What changed applies at your next login."
+    else
+        echo "done. Log out and back in: Hyprland reads rigger's config when it starts."
+        echo "  then SUPER + SHIFT + D switches rigs, SUPER + SHIFT + B opens the settings"
+    fi
+    echo "  another rig: rigger rigs add <folder>"
 }
 
 cmd_uninstall() {

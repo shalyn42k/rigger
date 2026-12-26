@@ -107,7 +107,7 @@ req rig \
     && ok "a healthy rig is clean (family match is case-insensitive, alt names count, ~/ expands)" \
     || bad "healthy: $(chk rig)"
 rm -f "$TMP/rigs/rig/requires"
-[[ "$(chk rig)" == "rig: declares nothing to check" && "$(code rig)" == 0 ]] \
+[[ "$(chk rig)" == "rig doesn't say what it needs, so rigger can't tell whether anything is missing"* && "$(code rig)" == 0 ]] \
     && ok "no requires, no check: declares nothing, exit 0" || bad "nothing: $(chk rig)"
 req rig '# only a comment' ''
 [[ "$(chk rig)" == "rig: everything it asks for is here" ]] \

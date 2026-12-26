@@ -19,13 +19,18 @@ def add_cmd(path):
     return ["rigger", "rigs", "add", path]
 
 
-def adopted(said):
-    """What `rigs add` said when it took the running config: a few lines of its
-    own instead of the bare name. None for an ordinary add."""
+def added(said):
+    """What `rigs add` said, as (heading, text) for a message. The text is
+    rigger's own (lib/answers.sh, lib/adopt.sh); only the heading is picked here."""
     lines = [line.strip() for line in said.splitlines() if line.strip()]
-    if lines and lines[0].startswith(("copied your config", "linked to ", "already added as ")):
-        return "\n".join(lines)
-    return None
+    first = lines[0] if lines else ""
+    if first.startswith(("copied your config", "linked to ")):
+        heading = "Your config is a rig now"
+    elif first.startswith("this is already the rig"):
+        heading = "Already on the list"
+    else:
+        heading = "Rig added"
+    return heading, "\n".join(lines)
 
 
 def rename_cmd(old, new):

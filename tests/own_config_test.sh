@@ -205,7 +205,7 @@ out="$(bash -ec "$(sed -n 's/^    //p' <<< "$MSG")" 2>"$TMP/err")" \
 
 # ── accepted ────────────────────────────────────────────────────────────────
 accepted() {  # <label> <path> : add succeeds; NAME is the rig's name
-    NAME="$(rigger rigs add "$2" 2>&1)" && ok "accepted: $1" || bad "$1: $NAME"
+    NAME="$(rigger rigs add "$2" 2>/dev/null)" && ok "accepted: $1" || bad "$1: $NAME"
 }
 
 sandbox; config "$HOME/dotfiles/my/hypr"; ln -s "$HOME/dotfiles/my/hypr" "$C/hypr"

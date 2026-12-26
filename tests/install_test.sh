@@ -86,7 +86,7 @@ out="$(FAKE_MISSING="grim" run --no-deps)"; code=$?
 grep -q "$TMP/empty" "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && bad "the refused folder stayed in rigs.conf" || ok "and isn't left in rigs.conf"
 [[ "$out" == *"added every rig inside $TMP/rigs"* ]] && ok "a folder of rigs is added" || bad "folder: $out"
-[[ "$out" == *"added rig: solo"* ]] && ok "a single rig is added" || bad "solo: $out"
+[[ "$out" == *'added the rig "solo"'* ]] && ok "a single rig is added" || bad "solo: $out"
 names="$("$CLONE/bin/rigger" rigs list)"
 [[ "$names" == *alpha* && "$names" == *beta* && "$names" == *solo* ]] \
     && ok "rigger sees all three" || bad "rigs list: $names"
@@ -187,12 +187,12 @@ fresh home2
 answers "$XDG_CONFIG_HOME/hypr" "$XDG_CONFIG_HOME" "$TMP/solo" ""
 out="$(run --no-deps)"; code=$?
 [[ $code == 0 ]] && ok "an install that adopts the running config succeeds" || bad "own: $code $out"
-[[ "$out" == *"added rig: my"$'\n'*"copied your config to ~/.local/share/rigger-rigs/my/hypr"*"edit it there"* ]] \
-    && ok "the name and the message are printed apart" || bad "own message: $out"
-[[ "$out" == *"already added as my"* ]] && ok "~/.config answers with the same rig" || bad "twice: $out"
+[[ "$out" == *"copied your config to ~/.local/share/rigger-rigs/my/hypr"*"edit it there"*'added the rig "my"'* ]] \
+    && ok "it says where the copy is, and that it is a rig now" || bad "own message: $out"
+[[ "$out" == *'already the rig "my"'* ]] && ok "~/.config answers with the same rig" || bad "twice: $out"
 ! grep -q '^rigs = ' "$XDG_CONFIG_HOME/rigger/rigs.conf" \
     && ok "neither becomes a rigs = line" || bad "a rigs = line: $(cat "$XDG_CONFIG_HOME/rigger/rigs.conf")"
-[[ "$out" == *"added rig: solo"* ]] && ok "the good rig after them is added" || bad "own solo: $out"
+[[ "$out" == *'added the rig "solo"'* ]] && ok "the good rig after them is added" || bad "own solo: $out"
 
 # ── a config that can't be copied doesn't come in as a `rigs =` line ────────
 fresh home3
@@ -299,6 +299,22 @@ out="$(run --no-deps)"
 out="$(export PATH="$HOME/.local/bin:$PATH"; run --no-deps)"
 [[ "$out" != *"on your PATH"* && "$(tail -n 1 <<< "$out")" != *".local/bin"* ]] \
     && ok "on PATH: nothing about it" || bad "on PATH: $out"
+
+# ── said at the end, and about a rigger that was there before ───────────────
+[[ "$(tail -n 1 <<< "$(export PATH="$HOME/.local/bin:$PATH"; run --no-deps)")" == "Another rig: rigger rigs add <folder>" ]] \
+    && ok "the last line is how to add a rig" || bad "last line"
+here="$XDG_DATA_HOME/rigger"
+out="$("$here/bin/rigger" install 2>&1)"; code=$?
+[[ $code == 0 && "$out" == *"set up already, from ~/"*"at your next login"* && "$out" != *"Log out"* ]] \
+    && ok "a second install says it was set up already" || bad "again: $out"
+git clone -q "$here" "$HOME/second copy"
+out="$("$HOME/second copy/bin/rigger" install 2>&1)"
+[[ "$out" == *"was running from ~/.local/share/rigger; from now on it runs from ~/'second copy'"* ]] \
+    && ok "another copy says which one ran and which one runs now" || bad "second copy: $out"
+mv "$HOME/second copy" "$HOME/third"
+out="$("$here/bin/rigger" install 2>&1)"
+[[ "$out" == *"set up from ~/'second copy', which is gone; from now on it runs from ~/.local/share/rigger"* ]] \
+    && ok "a copy that is gone is named too" || bad "gone copy: $out"
 
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"

@@ -30,7 +30,8 @@ for a fatal one) is reported; other output is ignored.
 
 ![rigger check names what is missing and how to get it](../assets/screenshots/check.png)
 
-`rigger check <name>` prints what is missing. It exits 0 when nothing is,
+`rigger check <name>` prints what is missing. For a rig with neither file it says that
+it can't tell, and where the rig's README is. It exits 0 when nothing is known to be missing,
 1 when there are only warnings, and 2 when something fatal is missing; add
 `--json` for a machine-readable list. `rigger doctor` and the settings window's
 Health button show the same needs. Rigger never installs anything and never

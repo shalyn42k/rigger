@@ -144,6 +144,25 @@ local function key_of(line)
     return key
 end
 
+-- The path a line gives, with ~ expanded.
+local function value_of(line)
+    local value = rigs.strip_comment(line):match("=%s*(.-)%s*$") or ""
+    return (value:gsub("^~", os.getenv("HOME") or ""))
+end
+
+-- Is <real>, a resolved path, one of the folders right inside <dir>, itself or
+-- through a link?
+local function has_folder(dir, real)
+    local pipe = io.popen("for d in " .. quote(dir) .. "/* " .. quote(dir) .. "/.[!.]*; do readlink -f -- \"$d\"; done 2>/dev/null")
+    if not pipe then return false end
+    local found = false
+    for line in pipe:lines() do
+        if line == real then found = true end
+    end
+    pipe:close()
+    return found
+end
+
 -- Whether the registry names this rig on a line of its own, as opposed to having
 -- found it by scanning a folder. rigs.list deliberately drops that distinction
 -- from the entries it returns, and both the rename and the Rigs pane need it.
@@ -247,6 +266,53 @@ function M.add(path, conf, name)
     lines[#lines + 1] = ("%s = %s"):format(name, path)
     commit(conf, lines)
     return name
+end
+
+-- Take a rig off the list. Returns its folder. Nothing but rigs.conf changes.
+--
+-- Only a line that names the rig can go. A rig that a `rigs =` line brings in
+-- would be back at once, so that one is refused, with what to do instead.
+function M.remove(name, conf)
+    conf = conf or M.write_path()
+    local lines = read_lines(conf)
+    if not lines then error(("there is no list of rigs yet: %s"):format(conf), 0) end
+
+    local listed = rigs.list(conf)
+    local folder
+    for _, rig in ipairs(listed) do
+        if rig.name == name then folder = rig.path end
+    end
+    local kept = {}
+    for _, line in ipairs(lines) do
+        if key_of(line) == name then
+            folder = folder or value_of(line)
+        else
+            kept[#kept + 1] = line
+        end
+    end
+    if not folder then
+        error(("there is no rig called %q; see the list: rigger doctor"):format(name), 0)
+    end
+
+    local real = rigs.realpath(folder)
+    for n, line in ipairs(lines) do
+        local clean = rigs.strip_comment(line)
+        if clean:match("^%s*rigs%s*=") and rigs.find_hypr(folder) and has_folder(value_of(line), real) then
+            local out = {
+                ("%q comes from line %d of %s, which takes every rig in a folder: %s")
+                    :format(name, n, conf, clean:match("^%s*(.-)%s*$")),
+                "  Either move that rig out of the folder, or replace the line with one for each rig you keep:",
+            }
+            for _, rig in ipairs(listed) do
+                if rigs.realpath(rig.path) ~= real and has_folder(value_of(line), rigs.realpath(rig.path)) then
+                    out[#out + 1] = ("    %s = %s"):format(rig.name, rig.path)
+                end
+            end
+            error(table.concat(out, "\n"), 0)
+        end
+    end
+    commit(conf, kept)
+    return folder
 end
 
 -- Rename a rig. The registry, rigger's own directory for it, and the active-rig

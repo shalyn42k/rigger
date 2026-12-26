@@ -17,7 +17,9 @@ Checked against the code at 0.7.1.
 The two windows sit on top and hold no logic of their own. The switcher
 (`src/switch/`, QML on quickshell) and the settings window (`src/settings/`,
 Python and GTK) start `bin/*` commands and read their output: lines of text,
-TSV or JSON. They never read `rigs.conf` themselves.
+TSV or JSON. They never read `rigs.conf` themselves. What the registry commands say to a person is
+in `lib/answers.sh`, on stderr; a bare rig name on stdout, only when that is not a
+terminal, is for programs.
 
 The switcher knows no rig by name. `rigger scan` gives it each rig's wallpaper,
 the colour file its `palette` names and its layout word; `src/shared/palette.js`

@@ -247,16 +247,18 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
         fi
         path="$(cd "$path" && pwd)"
         # One rig: the registry knows how to add it and says why it can't.
-        # The name is on stdout; what rigger did, or why not, on stderr.
+        # The name is on stdout; what rigger did, or why not, on stderr. An older
+        # rigger (a clone that couldn't be updated) gives only the name.
         code=0
         said="$(mktemp)"
         out="$("$RIGGER" rigs add "$path" 2>"$said")" || code=$?
         msg="$(cat "$said")"
         rm -f -- "${said:?}"
         if (( code == 0 )); then
-            ok "added rig: $out"
-            if [[ -n "$msg" ]]; then
-                while IFS= read -r line; do info "$line"; done <<< "$msg"
+            [[ -n "$msg" ]] || msg="added rig: $out"
+            ok "${msg%%$'\n'*}"
+            if [[ "$msg" == *$'\n'* ]]; then
+                while IFS= read -r line; do info "$line"; done <<< "${msg#*$'\n'}"
             fi
             continue
         fi
@@ -296,8 +298,9 @@ if ! rigs_known; then
     warn "no rigs yet — list them in $CONF and run: $command_name install"
     exit 0
 fi
-# Its closing "done. Log out…" is said below, once, in the installer's words.
-"$RIGGER" install | sed '/^$/d;/^done\./d;s/^/    /'
+# Its closing words, from "done." on, are said below, once, in the installer's.
+# sed reads to the end: with `q` rigger would write into a closed pipe and fail.
+"$RIGGER" install | sed '/^$/d;/^done\./,$d;s/^/    /'
 
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && [[ -n "${old:-}" ]]; then
     printf '\n%sDone.%s Updates apply on your next login.\n' "$G$B" "$N"
@@ -306,6 +309,7 @@ else
 fi
 printf '    %sSUPER + SHIFT + D%s  switch rigs\n' "$B" "$N"
 printf '    %sSUPER + SHIFT + B%s  settings\n' "$B" "$N"
+printf 'Another rig: %s rigs add <folder>\n' "$command_name"
 [[ "$command_name" == rigger ]] || printf 'The rigger command, until it is on your PATH: %s\n' "$command_name"
 
 # git replaces entry.lua; Hyprland can read in between, say on the screen that it

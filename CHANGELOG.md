@@ -5,6 +5,21 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+- `rigger rigs remove <rig>` takes a rig off the list. Its folder and your settings
+  for it stay, and it says where they are.
+- A config that is on the list already is not added again under another name: rigger
+  says which rig it is. `rigger doctor` names one that is listed twice, and says how to
+  drop it or a rig whose folder is gone.
+- `rigger rigs add`, `remove`, `rename` and `rigger install` say what they did and what
+  to do next. In a script, `rigs add` still prints only the rig's name to standard
+  output; the words go to standard error.
+- `rigger check` no longer sounds as if all were well when a rig doesn't say what it
+  needs: it says it can't tell, and where the rig's README is.
+- If you have shared keys (`contract.conf`), adding a rig that has no actions for them
+  says that they will do nothing there.
+- Installing over an earlier install says which copy of rigger ran and which one
+  runs from now on.
+- The README has separate steps for your own config and for somebody else's rig.
 - The pages with the details moved from `guide/` to [docs](docs/).
 
 ## 0.7.1
@@ -18,7 +33,7 @@ the install command from the README again.
   rigs work.
 - `rigger rigs add '~/my-rig'`, with the `~` in quotes, finds the folder.
 - The README is short: what rigger is, how to install it, how to add a rig. The
-  details are in the [guide](guide/): keys and commands, transitions and colours, how to
+  details are in the [guide](docs/): keys and commands, transitions and colours, how to
   choose a rig's logo and wallpaper, how to uninstall, which rigs were tested and on
   what. The pictures are new, with a recording of a real switch.
 - Rigger has a mark: at the top of the README, and small beside the name in the switcher.

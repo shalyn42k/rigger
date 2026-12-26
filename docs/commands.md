@@ -57,6 +57,7 @@ rigger menu [<rig>]    open the switcher; with <rig>, switch to it there
 rigger status           show the active rig
 rigger settings         open the settings window, or close it
 rigger rigs add <path>  add a rig
+rigger rigs remove <rig>  take a rig off the list; its folder stays
 rigger rigs list        list the rigs, as JSON
 rigger rigs rename <old> <new>   rename a rig
 rigger rigs exclude <rig> <dir>  don't link this folder of the rig into ~/.config
@@ -69,6 +70,10 @@ rigger doctor           check what's wrong, if anything
 rigger check <name>     list what a rig asks for and this machine lacks
 rigger uninstall        undo everything
 ```
+
+`rigger rigs add` and `remove` say in words what they did. For a script, the rig's
+name alone goes to standard output when that isn't a terminal; the words go to
+standard error.
 
 When a contract key's action fails within two seconds (its shell isn't
 running, a program it needs is missing), rigger shows a notification with the
