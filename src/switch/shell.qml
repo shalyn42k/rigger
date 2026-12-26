@@ -725,14 +725,28 @@ ShellRoot {
                         anchors.centerIn: parent
                         spacing: 9
 
-                        Text {
+                        Row {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "RIGGER"
-                            color: Tokens.c.primary
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            font.letterSpacing: 2
+                            spacing: 6
                             bottomPadding: 5
+                            // rigger's own mark, in its own colours over any rig
+                            Image {
+                                anchors.verticalCenter: title.verticalCenter
+                                visible: status === Image.Ready
+                                source: Qt.resolvedUrl("rigger.svg")
+                                width: 16; height: 16
+                                sourceSize: Qt.size(64, 64)
+                                smooth: true
+                                mipmap: true
+                            }
+                            Text {
+                                id: title
+                                text: "RIGGER"
+                                color: Tokens.c.primary
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 2
+                            }
                         }
 
                         Repeater {

@@ -12,6 +12,7 @@ line to "Unreleased" in the same commit; a release gives the section its number.
   Before, the answer was that the folder is not a rig. The README lists which
   rigs work.
 - `rigger rigs add '~/my-rig'`, with the `~` in quotes, finds the folder.
+- Rigger has a mark: at the top of the README, and small beside the name in the switcher.
 
 ## 0.7.0
 
