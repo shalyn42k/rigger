@@ -776,10 +776,12 @@ cmd_rigs() {
         remove)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs remove <rig>" >&2; exit 1; }
             # On: the active rig, or the one whose programs still run after a
-            # switch that was cut off. Without rigger's entry point neither is.
-            local running=""
+            # switch that was cut off (`session` has its folder, not its name).
+            # Without rigger's entry point neither is.
+            local running="" at
+            at="$(rigs_path "$2" 2>/dev/null)" || at=""
             [[ ! -f "$(rigger_state_dir)/session" ]] || read -r running < "$(rigger_state_dir)/session" || true
-            if links__hypr_is_ours && [[ "$2" == "$(active_name || true)" || "$2" == "$running" ]]; then
+            if links__hypr_is_ours && [[ "$2" == "$(active_name || true)" || ( -n "$at" && "$at" == "$running" ) ]]; then
                 say_is_on "$2"
                 exit 1
             fi
@@ -1375,12 +1377,13 @@ needs_rigger() {  # <hypr dir>
 # changed, with a way on: an answer in a terminal, --force without one. A check
 # that fails for any reason of its own never stands in the way.
 uninstall_may_go_on() {  # <force: 0 or 1>
-    local shared="$CONFIG_HOME/hypr-shared" dir back=0 answer="" line n=0
+    local shared="$CONFIG_HOME/hypr-shared" dir answer="" line n=0
     local -a lines=()
     # Only when hypr-shared really goes, and nothing of the user's takes its place.
     [[ -L "$shared" ]] && [[ ! -e "$shared" || "$shared" -ef "$RIGGER/.config/hypr-shared" ]] || return 0
     [[ ! -e "$shared.pre-rig" && ! -L "$shared.pre-rig" ]] || return 0
-    dir="$(links_returning)" || back=1
+    # It answers 1 when that config is in place already; the question is the same.
+    dir="$(links_returning)" || true
     [[ -n "$dir" ]] || return 0
     mapfile -t lines < <(needs_rigger "$dir")
     (( ${#lines[@]} )) || return 0
@@ -1396,8 +1399,7 @@ uninstall_may_go_on() {  # <force: 0 or 1>
         echo "  reads it, at login at the latest: none of your keys after that line, no shell."
         echo "  Take these lines out first, or put them in pcall, as in: pcall(dofile, path)"
     } >&2
-    # The config is back already: an earlier run was cut off, let this one finish.
-    (( ! $1 && ! back )) || return 0
+    (( ! $1 )) || return 0
     if [[ -t 0 ]]; then
         printf '  Uninstall anyway? [y/N] ' >&2
         read -r answer || { answer=""; echo >&2; }
@@ -1420,7 +1422,7 @@ say_program() {
     fi
     if [[ "$RIGGER" -ef "$usual" ]] && command -v git >/dev/null \
         && own="$(git -C "$RIGGER" status --porcelain 2>/dev/null && git -C "$RIGGER" stash list 2>/dev/null \
-                  && git -C "$RIGGER" log --branches --not --remotes --oneline -n 1 2>/dev/null)" && [[ -z "$own" ]]; then
+                  && git -C "$RIGGER" log HEAD --branches --not --remotes --oneline -n 1 2>/dev/null)" && [[ -z "$own" ]]; then
         echo "  rigger itself; to delete it: rm -rf $(shell_path "$RIGGER")"
     else
         echo "  rigger itself: $(shell_path "$RIGGER")"
@@ -1431,11 +1433,11 @@ say_program() {
 }
 
 cmd_uninstall() {
-    local line force=0
+    local line force=0 again="rigger uninstall"
     local shared="$CONFIG_HOME/hypr-shared"
     case "${1:-}" in
         "")      ;;
-        --force) force=1 ;;
+        --force) force=1; again+=" --force" ;;
         *)       usage ;;
     esac
     (( $# <= 1 )) || usage
@@ -1449,7 +1451,7 @@ cmd_uninstall() {
             done
             for line in "${LINKS_NOTES[@]}"; do echo "  note: $line"; done
             for line in "${LINKS_FAILED[@]}"; do echo "  not done: $line"; done
-            echo "  put that right and run \`rigger uninstall\` again"
+            echo "  put that right and run \`$again\` again"
         } >&2
         exit 1
     fi

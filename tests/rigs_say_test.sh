@@ -109,7 +109,8 @@ code "an unknown name" 1; has "names it" "$ERR" '"nobody"'
 r rigs remove
 code "no name" 1; has "usage" "$ERR" "usage: rigger rigs remove"
 # active says gamma, session still runs alpha's programs: neither can go.
-active gamma; printf 'alpha\n' > "$S/session"
+# The switch writes the rig's folder there, not its name.
+active gamma; printf '%s\n%s\n' "$RIGS/alpha" "$RIGS/alpha/session.sh" > "$S/session"
 r rigs remove alpha; code "the rig whose programs run" 1
 r rigs remove gamma; code "the rig that is active" 1
 rm "$S/session"; active alpha

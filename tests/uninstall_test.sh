@@ -521,10 +521,18 @@ is "leans: yes in a terminal goes on" test -L "$H" -a ! -e "$C/hypr-shared"
 # A relative link, as stow makes them.
 sandbox none; userconf "$HOME/dot files/hypr"; leans "$HOME/dot files/hypr"; ln -s "../dot files/hypr" "$H"; inst; WHOLE="$(whole)"
 un < /dev/null; refused "leans (a relative link)"
-# hypr was given back by a run that was cut off: the next one must finish.
+# hypr is the user's own already: put there by hand, or by a run that was cut
+# off. It is asked all the same, and --force finishes.
 sandbox link; leans "$HOME/dot files/hypr"; inst
-rm -r "${H:?}"; ln -s "$HOME/dot files/hypr" "$H"
-un < /dev/null; code "leans, but hypr is back already" 0; has "it is still said" "$ERR" "hyprland.lua:2"
+rm -r "${H:?}"; ln -s "$HOME/dot files/hypr" "$H"; WHOLE="$(whole)"
+un < /dev/null; refused "leans, hypr is the user's already"
+"$RIGGER" uninstall --force > /dev/null 2>&1 < /dev/null; CODE=$?; code "and --force finishes" 0
+is "with hypr-shared gone" gone "$C/hypr-shared"
+# An uninstall that couldn't finish: the advice keeps the --force it was given.
+sandbox pre; leans "$H"; mkdir "$C/kitty"; echo mine > "$C/kitty/x"; inst
+[[ -L "$C/kitty" ]] && rm "$C/kitty" && mkdir "$C/kitty" && echo new > "$C/kitty/y"
+"$RIGGER" uninstall --force > /dev/null 2> "$TMP/err" < /dev/null; CODE=$?; ERR="$(cat "$TMP/err")"
+code "in the way" 1; has "in the way: the advice has --force" "$ERR" "run \`rigger uninstall --force\` again"
 # hypr is an empty folder now: what comes back is hypr.pre-rig.
 sandbox pre; leans "$H"; inst; rm -r "${H:?}"; mkdir "$H"; WHOLE="$(whole)"
 un < /dev/null; refused "leans (hypr.pre-rig, hypr is empty)"
@@ -576,7 +584,9 @@ inst; un
 has "the program: where it is and how to delete it" "$OUT" "rm -rf ~/.local/share/rigger"
 has "and the command" "$OUT" "rm ~/.local/bin/rigger"
 is "uninstall itself deletes neither" test -x "$prog/bin/rigger" -a -L "$HOME/.local/bin/rigger"
-echo "# mine" >> "$prog/README.md"; inst; un
+git -C "$prog" checkout -q --detach; git -C "$prog" -c user.name=t -c user.email=t@t commit -qm mine --allow-empty; inst; un
+hasnt "a commit of yours outside any branch: no command either" "$OUT" "rm -rf"
+git -C "$prog" checkout -q -; echo "# mine" >> "$prog/README.md"; inst; un
 hasnt "a clone with changes of yours: no command to delete it" "$OUT" "rm -rf"
 has "only where it is" "$OUT" "rigger itself: ~/.local/share/rigger"
 RIGGER="$REPO/bin/rigger"
