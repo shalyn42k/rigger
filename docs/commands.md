@@ -63,6 +63,7 @@ The window follows your GTK theme.
 ## Commands
 
 ```
+rigger install          finish the installation once a rig is added; later, set it up again
 rigger switch <name>    switch to a rig; the one that is on is refreshed
 rigger switch <name> --force   switch without checking what the rig asks for
 rigger switch <name> --close-programs   close what can't be kept, too

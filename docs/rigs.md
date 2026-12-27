@@ -63,8 +63,9 @@ link points to the same folder.
 
 ## Somebody else's rig
 
-The commands are in the [README](../README.md#add-your-rigs). They need a finished
-install.
+The commands are in the [README](../README.md#add-your-rigs). They work as soon as the
+`rigger` command is there. If you gave the installer no rig, add one, then run `rigger
+install`, log out and back in.
 
 What a rig must have: a `hyprland.lua`, either right in its folder or in a `hypr`
 folder at most three levels down (hidden folders other than `.config` are not

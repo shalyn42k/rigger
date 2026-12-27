@@ -4,7 +4,7 @@
 
 [Back to the README](../README.md)
 
-Rigger 0.7.0, December 2026.
+Rigger 0.7.0, December 2026. What was repeated on 0.7.3 is below the table.
 
 | Rig | Version | Where | What was checked | What wasn't |
 | :--- | :--- | :--- | :--- | :--- |
@@ -21,6 +21,14 @@ Rigger 0.7.0, December 2026.
   switched was checked here too.
 - **Virtual machine:** the Arch Linux cloud image of 15 December 2026, kernel
   7.3.8, Hyprland 0.57.2, Quickshell 0.3.2, virtual graphics (virtio), one screen.
+
+**On rigger 0.7.3, in the virtual machine:** switching between caelestia and serpantinum
+both ways with Spotify, a terminal, tmux and vim opened from the rig's menu; installing on
+a clean Arch, updating from 0.7.2 and uninstalling. The other rigs were not repeated.
+
+**How long a switch takes.** Ten switches between caelestia and serpantinum on the laptop,
+27 December 2026, rigger 0.7.2: 3.0 to 4.0 seconds until the switcher began to fade out.
+The commands behind it were done after 1.0 to 1.5 seconds, once after 2.8.
 
 Not tested: distributions other than Arch, older versions of Hyprland and
 Quickshell, a machine with only AMD or Intel graphics, plugging a monitor in or

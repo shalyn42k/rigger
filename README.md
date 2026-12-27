@@ -12,11 +12,12 @@ own setup. Rigger switches between the ones you have, without logging out.
 It doesn't ship any rigs.
 
 Stow and chezmoi put dotfiles in place. Rigger also swaps the running shell and the
-keys, in 3 to 4 seconds on a laptop, and your windows stay open.
+keys, in [3 to 4 seconds on a laptop](docs/tested-on.md), and your windows stay open.
 
 - **Everything changes together:** config, keybinds, theme and shell.
 - **No blank screen in between.** A picture of the old desktop gives way to the new
-  wallpaper, and your windows stay open.
+  wallpaper, and your windows stay open. Not what the rig starts by itself, and maybe
+  not what you open in the first seconds after a switch ([details](docs/commands.md#keys)).
 - **All keys in one window.** Search, move or remove a bind of any rig.
 - **Your rigs stay as they are.** Rigger never edits a file inside a rig.
 
@@ -45,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | 
 ```
 
 Rigger starts at your next login: a first install, run in a terminal inside Hyprland,
-offers to log you out at the end. Then press `SUPER + SHIFT + D`. If `rigger` isn't found,
+offers to log you out at the end, if you named a rig. Then press `SUPER + SHIFT + D`. If `rigger` isn't found,
 `~/.local/bin` isn't on your `PATH`: the installer shows the line to add. To update, run the
 same command again.
 
@@ -92,7 +93,7 @@ rigger check rig-name
 For example, end-4: the link is `https://github.com/end-4/dots-hyprland`, the name `end-4`,
 the packages alone are `./setup install-deps`. Then press `SUPER + SHIFT + D`.
 
-If you gave the installer no rig, run `rigger install` first, then log out and back in.
+If you gave the installer no rig, add one, then run `rigger install`, log out and back in.
 
 To take a rig off the list: `rigger rigs remove rig-name`. Its folder stays.
 
@@ -126,7 +127,8 @@ Then run `rigger doctor`.
 
 ## Tested on
 
-Rigger 0.7.0 with Hyprland 0.57.2 on Arch, December 2026.
+Hyprland 0.57.2 on Arch, December 2026. The list is from rigger 0.7.0; on 0.7.3 caelestia
+and serpantinum were switched again.
 
 - **Every day, on a laptop:** adapted versions of
   [caelestia](https://github.com/caelestia-dots/caelestia) and
