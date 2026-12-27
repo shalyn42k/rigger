@@ -11,6 +11,13 @@
 | `SUPER + SHIFT + D` | Open the switcher: pick a rig and press Enter |
 | `SUPER + SHIFT + B` | Open the settings window (press again to close it) |
 
+**What you have open stays open** across a switch, also a program you started from
+the old rig's menu. Some things still close with the old rig: a program with no
+window, tray icon or terminal (what you copied last can be lost with one), one the
+rig starts by itself, and one opened in the first three seconds after the old
+shell came up. If rigger can't keep a program, it stops halfway, names it in a
+notification and closes nothing: save your work, close it and choose the rig again.
+
 **Switching** takes a few seconds, most of it the new shell starting: in a virtual
 machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A
 heavy shell may draw its bar a little after the wallpaper. A still image of the old desktop gives way to
@@ -53,6 +60,7 @@ The window follows your GTK theme.
 ```
 rigger switch <name>    switch to a rig; the one that is on is refreshed
 rigger switch <name> --force   switch without checking what the rig asks for
+rigger switch <name> --close-programs   close what can't be kept, too
 rigger menu [<rig>]    open the switcher; with <rig>, switch to it there
 rigger status           show the active rig
 rigger settings         open the settings window, or close it

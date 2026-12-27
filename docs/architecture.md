@@ -163,7 +163,8 @@ something was not its shell.
    Lua state, so the old rig's binds are simply gone.
 5. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
    told to re-read their colours.
-6. **daemons** — stop what only the old rig started, start what the new one
+6. **daemons** — move the person's programs out of the old rig's scopes
+   (`lib/programs.sh`), stop what only the old rig started, start what the new one
    needs, leave running what both share. When the rig really changes (told by
    `session`), the notification daemon's user service is stopped between the
    two: D-Bus starts it outside the scopes. Only mako, swaync, dunst and
@@ -253,9 +254,23 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   one more SIGTERM (`systemctl kill`), what a second Ctrl-C means to most
   programs; a night light fading the colour back took 4 s after one and 0.2 s
   after two. The second signal goes only to units from the stop list, so a
-  shared daemon never gets it. The bound stays 4 s: programs opened from a
-  rig's launcher may live in the shell's scope. No order between the old rig's
+  shared daemon never gets it. The bound stays 4 s. No order between the old rig's
   programs is promised.
+- **What the person opened stays open** (`lib/programs.sh`). A program started from
+  a panel's menu is born in the panel's scope, and stopping the scope ends it; a
+  Chromium one moves only its main process out, and crashes when its helpers are
+  stopped. So before the old scopes are stopped, every program in them moves into a
+  scope of its own (`app-rigger-…`, made with `StartTransientUnit`). It is the
+  rig's if it was born within 3 s of its scope, was started by the autostart
+  command itself, or draws the panel. It is the person's if it is none of these and
+  has a window, a tray icon, a main process that has left, or a child on a
+  terminal. Only the scopes the new rig doesn't want are looked at: taking a
+  service out of a shared one would make rigger start a second. If Hyprland doesn't
+  say which windows there are, the switch doesn't begin; if a program can't be
+  moved, nothing is stopped, the daemons stage fails, `session` keeps the old rig,
+  and a notification names it. `--close-programs` goes on without moving anything;
+  not `--force`, which the switcher passes by itself. A program with none of the
+  signs goes down as before, and so does one opened within those 3 s.
 - **Music goes on across a switch.** A rig may bring its own sound engine; when
   it leaves, its output disappears and a browser pauses the page by itself.
   `daemons_sync` notes the MPRIS players that are `Playing` before it stops
@@ -323,6 +338,7 @@ then try that part by hand in a real session.
 | `bin/rigger`: `cmd_switch`, `links_and_state`, `cmd_login`, `cmd_install`, `cmd_uninstall` | A desktop assembled from two rigs, or an uninstall that does not restore |
 | `lib/rigs.sh`, `lib/rigs.lua` | The wrong folders linked into `~/.config` |
 | `lib/daemons.sh` | Shared daemons (keyring, polkit) killed on a switch |
+| `lib/programs.sh` | The person's windows closed on a switch, or two panels after it |
 | `bin/rigdo` | Every contract keypress |
 | `install.sh`, `packaging/aur/PKGBUILD` | Install and update on someone else's machine |
 

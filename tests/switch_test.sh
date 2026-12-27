@@ -608,6 +608,57 @@ done
 rm -f "$TMP/owner" "$TMP/wanted"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
+# ── 4g. what the person opened from the old rig's menu ─────────────────────
+# The unit abc has a panel (10) and a program with a window (50). StartTransientUnit
+# is a stub: it takes the program out of the unit, unless told to refuse.
+echo "4g. the person's programs"
+cp "$FAKEBIN/hyprctl" "$TMP/hyprctl.plain"; cp "$FAKEBIN/busctl" "$TMP/busctl.plain"
+export RIGGER_PROC="$TMP/proc" RIGGER_CGROUPS="$TMP/cg"
+scope="${RIGGER_UNIT_PREFIX}abc.scope"
+mkdir -p "$TMP/proc/10" "$TMP/proc/50" "$TMP/cg/$scope"; echo "btime 900" > "$TMP/proc/stat"
+echo "10 (panel) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10000 0" > "$TMP/proc/10/stat"
+echo "50 (editor) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 90000 0" > "$TMP/proc/50/stat"
+{ echo '#!/bin/sh'; echo "if [ \"\$1\" = clients ]; then echo \"\$*\" >> '$TMP/calls.log'; [ ! -e '$TMP/silent' ] || exit 1; printf '[{\\n    \"pid\": 50,\\n}]\\n'; exit 0; fi"
+  echo "if [ \"\$1\" = layers ]; then printf '{\\n    \"pid\": 10\\n}\\n'; exit 0; fi"; echo "exec '$TMP/hyprctl.plain' \"\$@\""; } > "$FAKEBIN/hyprctl"
+{ echo '#!/bin/sh'; echo "echo \"busctl \$*\" >> '$TMP/calls.log'"
+  echo "case \"\$*\" in *StartTransientUnit*) [ ! -e '$TMP/refuse' ] || exit 1; sed -i '/^50\$/d' '$TMP/cg/$scope/cgroup.procs' ;; esac"; } > "$FAKEBIN/busctl"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%s loaded active running x";; *" show "*) echo ActiveEnterTimestamp=@1000; echo "ControlGroup=/%s";; esac\nexit 0\n' "$TMP" "$scope" "$scope" > "$FAKEBIN/systemctl"
+both() { printf '10\n50\n' > "$TMP/cg/$scope/cgroup.procs"; }
+both; wrun one; both; : > "$TMP/calls.log"; wrun two
+moved="$(grep -n StartTransientUnit "$TMP/calls.log" | head -1 | cut -d: -f1 || true)"
+stopped="$(grep -n '^systemctl --user stop' "$TMP/calls.log" | head -1 | cut -d: -f1 || true)"
+[ "$RC" -eq 0 ] && [ -n "$moved" ] && [ -n "$stopped" ] && [ "$moved" -lt "$stopped" ] \
+    && ok "a program is moved out before the unit is stopped" || bad "exit $RC, moved '$moved', stopped '$stopped': $(cat "$TMP/calls.log")"
+[ "$(cat "$TMP/cg/$scope/cgroup.procs")" = 10 ] && ok "and the panel is not" || bad "unit: $(cat "$TMP/cg/$scope/cgroup.procs")"
+grep -q '^programs ok ' "$S/last-switch" && ok "its time is in last-switch" || bad "$(cat "$S/last-switch")"
+
+wrun one; both; mark="$(cat "$S/session")"; : > "$TMP/refuse"; : > "$TMP/calls.log"
+export PROGRAMS_LIMIT=200; wrun two
+[ "$RC" -ne 0 ] && ! signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] \
+    && ok "it can't be moved: nothing is stopped, the switch can be finished later" || bad "exit $RC: $(cat "$TMP/calls.log")"
+grep -q '^notify-send rigger: the switch to two is half done It would close editor\. Save your work' "$TMP/calls.log" \
+    && ok "a notification names it and says what to do" || bad "$(grep notify "$TMP/calls.log")"
+[ "$(last)" = "active: two" ] && ok "the last line is still there for the switcher" || bad "last line: $(last)"
+RC=0; : > "$TMP/calls.log"
+WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two --close-programs >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 0 ] && signalled && ! grep -q StartTransientUnit "$TMP/calls.log" && ok "--close-programs goes on without moving anything" || bad "exit $RC"
+rm -f "$TMP/refuse"; unset PROGRAMS_LIMIT
+
+both; wrun one; both; active_before="$(cat "$S/active")"; manifest_before="$(cat "$S/links")"
+: > "$TMP/silent"; echo $$ > "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"; : > "$TMP/calls.log"
+for force in "" --force; do
+    RC=0; OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two $force 2>&1)" || RC=$?
+    [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [[ "$OUT" == *"Hyprland doesn't answer"*"Nothing was changed"* ]] \
+        && [ "$(last)" = "active: one" ] && [ "$(cat "$S/active")" = "$active_before" ] && [ "$(cat "$S/links")" = "$manifest_before" ] && ! signalled \
+        && ok "Hyprland doesn't say which windows there are${force:+, $force}: nothing begins" || bad "exit $RC: $OUT"
+done
+rm -f "$TMP/silent" "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"
+: > "$TMP/calls.log"; both; WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
+grep -q '^clients' "$TMP/calls.log" && bad "login looked for programs" || ok "login does not look for programs"
+cp "$TMP/hyprctl.plain" "$FAKEBIN/hyprctl"; cp "$TMP/busctl.plain" "$FAKEBIN/busctl"; cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
+unset RIGGER_PROC RIGGER_CGROUPS
+
+
 # ── 4g. a rig that loads with an error ─────────────────────────────────────
 # entry.lua writes last-error while Hyprland reloads; the switch passes it on.
 echo "4g. an error at load"

@@ -201,6 +201,19 @@ daemons_sync() {
         sw_span daemons.stop fail "$t0"
         return 1
     fi
+    # Stopping a unit ends all that is in it, and what the person opened from the
+    # rig's menu is in it too: out with that first, or nothing is stopped.
+    # Not at login ("ask" is not given): there is nothing of theirs yet.
+    if (( ${#unwanted[@]} )) && [[ " $* " == *" ask "* && -z "${CLOSE_PROGRAMS:-}" ]]; then
+        local t1=$SW_NOW
+        if ! programs_move "${unwanted[@]}"; then
+            sw_span programs fail "$t1"
+            programs_say_left
+            return 1
+        fi
+        sw_span programs ok "$t1"
+        sw_now; t0=$SW_NOW
+    fi
     # A sound engine that leaves with the old rig pauses players: note who is
     # Playing before the stop, and watch them until a second after it.
     local watcher=""

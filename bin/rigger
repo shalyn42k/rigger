@@ -4,10 +4,13 @@
 #   rigger install              install / finish installing
 #   rigger uninstall [--force]  take back everything rigger created; asks first when
 #                               your own config needs rigger's files to load
-#   rigger switch <name> [--force]
+#   rigger switch <name> [--force] [--close-programs]
 #                               switch to a rig; --force skips the check of what
 #                               the rig asks for (see rigger check). A locked
-#                               screen is never switched, --force or not
+#                               screen is never switched, --force or not. What you
+#                               opened from the old rig's menu stays open; if it
+#                               can't, the switch stops halfway and names it, and
+#                               --close-programs goes on and closes it
 #   rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
 #                               switches to it at once, asking first only if the rig
 #                               lacks something (the settings window's Switch
@@ -54,6 +57,7 @@ source "$RIGGER/lib/adopt.sh"
 source "$RIGGER/lib/answers.sh"
 source "$RIGGER/lib/players.sh"
 source "$RIGGER/lib/daemons.sh"
+source "$RIGGER/lib/programs.sh"
 source "$RIGGER/lib/rigart.sh"
 source "$RIGGER/lib/health.sh"
 source "$RIGGER/lib/transition.sh"
@@ -62,7 +66,8 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    # The comment at the top of this file, all of it.
+    awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}" >&2
     exit 1
 }
 
@@ -104,6 +109,13 @@ have_session() {
     [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null
 }
 
+# Is the Hyprland of this session running, whether or not it answers?
+hyprland_lives() {
+    local pid=""
+    read -r pid 2>/dev/null < "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" || true
+    [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
 # Must the session be left alone because its screen is locked? True also when
 # Hyprland is there and doesn't say: the lock screen may be a program about to be
 # stopped. LOCK_SAYS is the reason, for a person. No session, a dead one and an
@@ -111,7 +123,7 @@ have_session() {
 LOCK_SAYS=""
 screen_locked() {
     have_session || return 1
-    local out rc try pid=""
+    local out rc try
     LOCK_SAYS="the screen is locked: unlock it first"
     for try in 1 2 3; do
         rc=0
@@ -121,10 +133,7 @@ screen_locked() {
         (( rc )) || return 1
     done
     # 124 and 137: it ran out of time, so something is there and keeps silent.
-    if (( rc != 124 && rc != 137 )); then
-        read -r pid 2>/dev/null < "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" || true
-        [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 1
-    fi
+    if (( rc != 124 && rc != 137 )); then hyprland_lives || return 1; fi
     LOCK_SAYS="couldn't tell whether the screen is locked: Hyprland doesn't answer"
     return 0
 }
@@ -423,13 +432,17 @@ refresh_failed() {
     notify-send "rigger: $REFRESHING wasn't refreshed" "rigger switch $REFRESHING in a terminal says why" || true
 }
 
+# Set by --close-programs: stop the old rig without moving anything out first.
+CLOSE_PROGRAMS=""
+
 cmd_switch() {
     local name="" force=0 arg
     for arg in "$@"; do
         case "$arg" in
-            --force) force=1 ;;
-            -*)      usage ;;
-            *)       [[ -z "$name" ]] || usage; name="$arg" ;;
+            --force)          force=1 ;;
+            --close-programs) CLOSE_PROGRAMS=1 ;;
+            -*)               usage ;;
+            *)                [[ -z "$name" ]] || usage; name="$arg" ;;
         esac
     done
     [[ -n "$name" ]] || usage
@@ -456,6 +469,16 @@ cmd_switch() {
         echo "stage lock fail"
         echo "rigger: $LOCK_SAYS" >&2
         refresh_failed
+        echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+        exit 1
+    fi
+
+    # Later, before the old rig's programs are stopped, Hyprland has to say which
+    # windows there are. If it doesn't answer now, don't begin.
+    if [[ -z "$CLOSE_PROGRAMS" ]] && ! programs_ask_hyprland; then
+        sw_now; sw_span programs fail "$SW_NOW"; sw_end "${old:-<none>}"
+        echo "stage programs fail"
+        programs_say_silent "Nothing was changed."
         echo "active: ${old:-<none>}"   # same reason as the preflight exit below
         exit 1
     fi
