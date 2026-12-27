@@ -318,6 +318,26 @@ out="$("$here/bin/rigger" install 2>&1)"
 [[ "$out" == *"set up from ~/'second copy', which is gone; from now on it runs from ~/.local/share/rigger"* ]] \
     && ok "a copy that is gone is named too" || bad "gone copy: $out"
 
+# ── the download shows how far it is, on a terminal only ────────────────────
+real_git="$(command -v git)"
+cat > "$TMP/fakebin/git" <<EOF
+#!/usr/bin/env bash
+[[ "\$1" != clone ]] || echo "\$*" >> "$TMP/git.log"
+exec "$real_git" "\$@"
+EOF
+chmod +x "$TMP/fakebin/git"
+fresh home6
+answers ""
+: > "$TMP/git.log"
+run --no-deps >/dev/null
+[[ "$(cat "$TMP/git.log")" == "clone -q "* ]] && ok "output to a pipe: a quiet download" || bad "pipe: $(cat "$TMP/git.log")"
+fresh home7
+: > "$TMP/git.log"
+out="$(script -qec "bash '$TMP/get/install.sh' --no-deps" /dev/null < /dev/null)"
+[[ "$(cat "$TMP/git.log")" == "clone --progress "* && "$out" == *"Cloning into"* && "$out" == *downloaded* ]] \
+    && ok "on a terminal: git says how far it is" || bad "terminal: $(cat "$TMP/git.log") $out"
+rm -f "$TMP/fakebin/git"
+
 # ── every question about rigs says how to finish ────────────────────────────
 fresh home8
 answers "$TMP/solo" "$TMP/rigs" ""

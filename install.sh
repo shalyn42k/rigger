@@ -168,7 +168,10 @@ else
         fi
     fi
     mkdir -p "$(dirname "$DIR")"
-    git clone -q --branch "$BRANCH" "$REPO_URL" "$DIR" || die "couldn't clone $REPO_URL"
+    # git counts on stderr; into a file or a pipe its counting is only noise.
+    quiet=-q
+    [[ -t 2 ]] && quiet=--progress
+    git clone "$quiet" --branch "$BRANCH" "$REPO_URL" "$DIR" || die "couldn't clone $REPO_URL"
     ok "downloaded"
 fi
 version="$(git -C "$DIR" describe --tags --always 2>/dev/null || echo unknown)"
