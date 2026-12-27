@@ -393,7 +393,7 @@ after a change to the switcher or to a switch.
 - Changed logic has a test, or the handover says plainly that it has none and
   what to try by hand instead.
 - A file from the red zone was touched: its risks were written down first, and
-  the owner knows what to try by hand.
+  the handover says what to try by hand.
 - Nothing from a rig reaches a shell or Lua unquoted. Nothing assumes one
   machine's home, monitors or rigs.
 - A new command, option or file under `~/.config/rigger` is in `README.md` or

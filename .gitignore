@@ -4,7 +4,6 @@ __pycache__
 .venv
 .mypy_cache
 
-# Working notes (design, plans, test checklists) and the rules for the tools that
-# help to write rigger stay on the machine where it is developed.
+# Working notes (design, plans, test checklists) stay on the machine where rigger is
+# developed.
 /notes/
-/CLAUDE.md
