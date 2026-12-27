@@ -1,11 +1,11 @@
-<p align="center"><img src="assets/icon.svg" width="112" alt=""></p>
+<p align="center"><img src="docs/assets/icon.svg" width="112" alt=""></p>
 <h1 align="center">rigger</h1>
 
 <!-- Checked against the code at 0.7.2. -->
 
 <p align="center"><b>Switch your whole Hyprland desktop with one key.</b><br>Don't pick one. Keep them all.</p>
 
-![Switching from caelestia to end-4 to serpantinum, with the same windows open](assets/preview.webp)
+![Switching from caelestia to end-4 to serpantinum, with the same windows open](docs/assets/preview.webp)
 
 A **rig** is one complete desktop: someone's dotfiles, a ricing project, or your
 own setup. Rigger switches between the ones you have, without logging out.
@@ -21,11 +21,11 @@ It doesn't ship any rigs.
 
 | caelestia | end-4 | serpantinum |
 | :---: | :---: | :---: |
-| ![caelestia with its dashboard open](assets/screenshots/desktop-caelestia.png) | ![end-4 with its side panel open](assets/screenshots/desktop-end-4.png) | ![serpantinum with its music panel open](assets/screenshots/desktop-serpantinum.png) |
+| ![caelestia with its dashboard open](docs/assets/screenshots/desktop-caelestia.png) | ![end-4 with its side panel open](docs/assets/screenshots/desktop-end-4.png) | ![serpantinum with its music panel open](docs/assets/screenshots/desktop-serpantinum.png) |
 
 | Every keybind of every rig | Which keys are free |
 | :---: | :---: |
-| ![The settings window with a search](assets/screenshots/settings.png) | ![The keyboard map](assets/screenshots/keyboard.png) |
+| ![The settings window with a search](docs/assets/screenshots/settings.png) | ![The keyboard map](docs/assets/screenshots/keyboard.png) |
 
 ## Install
 

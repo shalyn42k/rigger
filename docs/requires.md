@@ -28,7 +28,7 @@ Rigger runs it with the rig's folder as its first argument and gives it five
 seconds. Each line it prints as `need <what> | <how> | <effect>` (or `!need ...`
 for a fatal one) is reported; other output is ignored.
 
-![rigger check names what is missing and how to get it](../assets/screenshots/check.png)
+![rigger check names what is missing and how to get it](assets/screenshots/check.png)
 
 `rigger check <name>` prints what is missing. For a rig with neither file it says that
 it can't tell, and where the rig's README is. It exits 0 when nothing is known to be missing,

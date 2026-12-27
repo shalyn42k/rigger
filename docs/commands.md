@@ -29,7 +29,7 @@ looks is your choice: see [Choosing how a switch looks](looks.md#choosing-how-a-
 
 ## The settings window
 
-![The settings window: a search through the keys of three rigs](../assets/screenshots/settings.png)
+![The settings window: a search through the keys of three rigs](assets/screenshots/settings.png)
 
 **The settings window** lists every key combo in every rig, in plain words:
 
@@ -51,7 +51,7 @@ looks is your choice: see [Choosing how a switch looks](looks.md#choosing-how-a-
 - **Health button.** Shows whether anything is wrong with your setup. It turns
   into a warning sign when something needs attention.
 
-![The keyboard map with the panel of one key](../assets/screenshots/keyboard.png)
+![The keyboard map with the panel of one key](assets/screenshots/keyboard.png)
 
 Keys bound in `~/.config/hypr-local/hyprland.lua`, this machine's own settings,
 are listed too. They are changed in that file, not from the window.

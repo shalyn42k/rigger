@@ -55,7 +55,7 @@ made lighter or darker.
 
 | caelestia | end-4 | serpantinum |
 | :---: | :---: | :---: |
-| ![The switcher over caelestia, in blue](../assets/screenshots/switcher.png) | ![The switcher over end-4, in purple](../assets/screenshots/switcher-end-4.png) | ![The switcher over serpantinum, in green](../assets/screenshots/switcher-serpantinum.png) |
+| ![The switcher over caelestia, in blue](assets/screenshots/switcher.png) | ![The switcher over end-4, in purple](assets/screenshots/switcher-end-4.png) | ![The switcher over serpantinum, in green](assets/screenshots/switcher-serpantinum.png) |
 
 `palette` goes in `~/.config/rigger/rigs/<name>/`, or in the rig's folder
 (rigger's copy wins):
