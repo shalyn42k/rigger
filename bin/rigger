@@ -1465,7 +1465,7 @@ LOCAL_STOPS=""
 unread_look() {
     local file dir
     for file in "$RIGGER_CONFIG/contract.conf" "$RIGGER_CONFIG"/rigs/*/binds; do
-        [[ ! -s "$file" ]] || UNREAD+=("$file")
+        ! grep -qE '^[[:space:]]*[^#[:space:]]' "$file" 2>/dev/null || UNREAD+=("$file")
     done
     for file in "$RIGGER_CONFIG"/rigs/*/actions; do
         [[ -z "$(ls -A "$file" 2>/dev/null)" ]] || UNREAD+=("$file")
@@ -1516,8 +1516,9 @@ say_unread() {
     case "$LOCAL_STOPS" in
         lua)
             echo "to keep $name working, put this line at the end of $(links__short "$CONFIG_HOME/hypr/hyprland.lua"),"
-            echo "or in the file that config keeps for your own lines; it does nothing while rigger is on:"
-            echo '  if not __rigger then dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' ;;
+            echo "or in the file that config keeps for your own lines. It does nothing while rigger is on,"
+            echo "and there is nothing to do if it is there already:"
+            echo '  if not __rigger and not __hypr_local then __hypr_local = true; dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' ;;
         other)
             echo "your own Hyprland config is not in lua, or there is none: what $name sets"
             echo "has to be written there by hand" ;;

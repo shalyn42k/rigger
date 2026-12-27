@@ -169,7 +169,7 @@ has "$verify" "live only" || has "$verify" "from code only: code:191" \
 # once, since the entry point's __rigger is there in this reading too.
 printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("mine"))\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 cp "$TMP/rigs/alpha/hypr/hyprland.lua" "$TMP/alpha.lua"
-echo 'if not __rigger then dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' >> "$TMP/rigs/alpha/hypr/hyprland.lua"
+echo 'if not __rigger and not __hypr_local then __hypr_local = true; dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' >> "$TMP/rigs/alpha/hypr/hyprland.lua"
 [[ "$(dump alpha | grep -c mine)" == 1 ]] && ok "a config with uninstall's line: each key once" || bad "twice: $(dump alpha)"
 cp "$TMP/alpha.lua" "$TMP/rigs/alpha/hypr/hyprland.lua"
 

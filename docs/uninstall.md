@@ -48,12 +48,12 @@ config.
 To keep the first one, put this line at the end of your `~/.config/hypr/hyprland.lua`:
 
 ```lua
-if not __rigger then dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end
+if not __rigger and not __hypr_local then __hypr_local = true; dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end
 ```
 
 If your dotfiles keep a file for your own lines, put it there: an update won't take it
 away. In caelestia that is `~/.config/caelestia/hypr-user.lua`. The line does nothing
-while rigger is on, so installing rigger again gives no key twice. A `hyprland.conf`
+while rigger is on or when it stands in two places, so no key is bound twice. A `hyprland.conf`
 can't load the file: write what you need there by hand.
 
 ## What stays
