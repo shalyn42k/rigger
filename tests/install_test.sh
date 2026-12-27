@@ -345,6 +345,49 @@ out="$(run --no-deps)"
 [[ "$(grep -o "Folder (Enter to finish):" <<< "$out" | wc -l)" == 3 ]] \
     && ok "each question says that Enter finishes" || bad "prompt: $out"
 
+# ── logging out at the end of a first install ───────────────────────────────
+cat > "$TMP/fakebin/hyprctl" <<EOF
+#!/usr/bin/env bash
+echo "hyprctl \$*" >> "$TMP/exit.log"
+[[ "\$1" == dispatch ]] || exit 0
+[[ -n "\${FAKE_OLD_CONFIG:-}" && "\$2" == hl.* ]] && echo "Invalid dispatcher" || echo ok
+EOF
+cat > "$TMP/fakebin/uwsm" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+    check) [[ -n "\${FAKE_UWSM:-}" ]] ;;
+    *)     echo "uwsm \$*" >> "$TMP/exit.log" ;;
+esac
+EOF
+chmod +x "$TMP/fakebin/"*;
+exits() { grep -E "dispatch|uwsm|hyprshutdown" "$TMP/exit.log" 2>/dev/null; }
+# <home> <answer to the question>: a first install inside a session.
+first() {
+    fresh "$1"; : > "$TMP/exit.log"
+    answers "$TMP/solo" "" "$2"
+    out="$(HYPRLAND_INSTANCE_SIGNATURE=test run --no-deps "${@:3}")"; code=$?
+}
+first out1 y
+[[ "$out" == *"every window closes"*"Log out now? [y/N]"* ]] && ok "a first install asks, and says that every window closes" || bad "question: $out"
+[[ $code == 0 && "$(exits)" == "hyprctl dispatch hl.dsp.exit()" ]] && ok "yes: Hyprland is told to exit" || bad "yes: $code $(exits)"
+FAKE_OLD_CONFIG=1 first out2 y
+[[ "$(exits)" == *$'\n'"hyprctl dispatch exit" ]] && ok "a session on the old config format gets the old word" || bad "old config: $(exits)"
+FAKE_UWSM=1 first out3 y
+[[ "$(exits)" == "uwsm stop" ]] && ok "under uwsm: uwsm stop, and nothing else" || bad "uwsm: $(exits)"
+first out4 ""
+[[ $code == 0 && "$out" == *"Log out now?"* && -z "$(exits)" ]] && ok "Enter means no" || bad "enter: $code $(exits) $out"
+out="$(HYPRLAND_INSTANCE_SIGNATURE=test run --no-deps)"
+[[ "$out" != *"Log out now?"* && -z "$(exits)" ]] && ok "an update doesn't ask" || bad "update: $out"
+first out5 "" --yes
+[[ "$out" != *"Log out now?"* && -z "$(exits)" ]] && ok "--yes is not a yes to closing every window" || bad "--yes: $(exits) $out"
+fresh out6; : > "$TMP/exit.log"
+mkdir -p "$XDG_CONFIG_HOME/rigger"; echo "solo = $TMP/solo" > "$XDG_CONFIG_HOME/rigger/rigs.conf"
+out="$(HYPRLAND_INSTANCE_SIGNATURE=test RIGGER_TTY=/nonexistent run --no-deps)"
+[[ "$out" == *"Done."* && "$out" != *"Log out now?"* && -z "$(exits)" ]] && ok "no terminal: no question" || bad "no tty: $(exits) $out"
+fresh out7; : > "$TMP/exit.log"; answers "$TMP/solo" "" y
+out="$(run --no-deps)"
+[[ "$out" != *"Log out now?"* && -z "$(exits)" ]] && ok "outside Hyprland: no question" || bad "no session: $(exits) $out"
+
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
 

@@ -302,6 +302,9 @@ if ! rigs_known; then
 fi
 # Its closing words, from "done." on, are said below, once, in the installer's.
 # sed reads to the end: with `q` rigger would write into a closed pipe and fail.
+hyprland="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+was_on=false
+[[ "$(readlink -- "$hyprland" 2>/dev/null)" == */hypr-shared/entry.lua ]] && was_on=true
 "$RIGGER" install | sed '/^$/d;/^done\./,$d;s/^/    /'
 
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && [[ -n "${old:-}" ]]; then
@@ -317,11 +320,31 @@ printf 'Another rig: %s rigs add <folder>\n' "$command_name"
 # git replaces entry.lua; Hyprland can read in between, say on the screen that it
 # can't open hyprland.lua, and stop watching the file, so the error stays. One
 # reload clears it. Also when nothing new came: a second run must clear it too.
-hyprland="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 if [[ -n "${old:-}" && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && "$hyprland" -ef "$DIR/.config/hypr-shared/entry.lua" ]]; then
     # Into a variable, not a pipe: under pipefail a grep that leaves early fails.
     errors="$(hyprctl configerrors 2>/dev/null || true)"
     if [[ "$errors" == *hyprland.lua* ]]; then hyprctl reload >/dev/null 2>&1 || true; fi
+fi
+
+# ── 7. the first login ─────────────────────────────────────────────────────
+
+# Until then Hyprland runs the config it started with, and rigger works by half.
+# Not with --yes: that is a yes to packages, not to closing every window.
+log_out() {
+    if command -v uwsm >/dev/null && uwsm check is-active >/dev/null 2>&1; then
+        uwsm stop
+    # A session started on a hyprland.conf knows the older word only.
+    elif [[ "$(hyprctl dispatch 'hl.dsp.exit()' 2>&1)" != ok ]]; then
+        hyprctl dispatch exit
+    fi
+}
+if ! $was_on && ! $YES && [[ -n "$TTY" && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    printf '\n    Rigger starts at your next login. Save what you have open: every window closes.\n'
+    if ask "Log out now?" n; then
+        log_out >/dev/null 2>&1 || warn "that didn't work: log out yourself"
+    else
+        info "Not now, then. Its keys work after you log out and back in."
+    fi
 fi
 exit 0
 }

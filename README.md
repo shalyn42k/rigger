@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | 
 ```
 
 It asks before it installs packages, then asks where your rigs are: name at least
-one. Log out and back in, and press `SUPER + SHIFT + D`. To update, run the same
+one. At the end it offers to log you out: rigger starts at your next login. Then press `SUPER + SHIFT + D`. To update, run the same
 command again.
 
 **Which rigs work**

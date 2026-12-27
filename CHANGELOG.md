@@ -7,6 +7,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 - The installer says in every question about rigs that Enter finishes.
 - The first download shows how far it is.
+- At the end of a first install you are asked whether to log out now, since rigger starts at
+  the next login. Enter means no.
 
 ## 0.7.2
 
