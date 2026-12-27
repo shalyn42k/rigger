@@ -138,7 +138,7 @@ Rigger 0.7.0 with Hyprland 0.57.2 on Arch, December 2026.
 [Telling rigger what a rig needs](docs/requires.md) ·
 [Keys, settings window, commands](docs/commands.md) ·
 [Uninstalling](docs/uninstall.md) ·
-[Changelog](CHANGELOG.md)
+[What each version brings](https://github.com/shalyn42k/rigger/releases)
 
 Something broke? Open an [issue](https://github.com/shalyn42k/rigger/issues) with
 the output of `rigger doctor`. Read it first: it shows your user name and paths, and

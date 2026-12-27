@@ -13,8 +13,8 @@ deep. Then log out and back in. If `~/.local/bin` isn't on your `PATH`, the
 installer shows the line that adds it for your shell; it doesn't write it.
 
 **To update**, run the same command again. It shows what changed, and it
-won't touch the code if you edited it. [CHANGELOG.md](../CHANGELOG.md) says what
-each version brings.
+won't touch the code if you edited it. The
+[releases page](https://github.com/shalyn42k/rigger/releases) says what each version brings.
 
 ## The list of rigs
 
