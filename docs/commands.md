@@ -22,8 +22,9 @@ it closes nothing and says why, in the switcher and in a notification: save your
 close what it names and choose the rig again, or let rigger close them:
 `rigger switch <name> --close-programs`.
 
-**Switching** takes a few seconds, most of it the new shell starting: in a virtual
-machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A
+**Switching** takes a few seconds, most of it the new shell starting: on a laptop 3 to 4
+seconds to the wallpaper of caelestia or serpantinum, in a virtual
+machine about 4 seconds to end-4's and 2.5 to a rig without a shell. A
 heavy shell may draw its bar a little after the wallpaper. A still image of the old desktop gives way to
 the new rig's wallpaper, which stays until the new shell has drawn its own. How it
 looks is your choice: see [Choosing how a switch looks](looks.md#choosing-how-a-switch-looks).

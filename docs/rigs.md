@@ -52,7 +52,8 @@ links to the same folder, and you keep editing it there. If the name `my` is
 taken, the rig is `my-2`.
 
 Only the `hypr` folder is taken, not `kitty`, `waybar` and the other folders
-next to it in `~/.config`. A link inside your config that leads nowhere stops
+next to it in `~/.config`. They stay in place; while a rig that brings its own is on,
+yours waits as `kitty.pre-rig` and comes back when you switch to one that doesn't. A link inside your config that leads nowhere stops
 the copy; rigger names it.
 
 Running the first command again answers with the rig you already have. If you

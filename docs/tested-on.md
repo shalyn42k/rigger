@@ -8,7 +8,7 @@ Rigger 0.7.0, December 2026.
 
 | Rig | Version | Where | What was checked | What wasn't |
 | :--- | :--- | :--- | :--- | :--- |
-| [caelestia](https://github.com/caelestia-dots/shell), adapted | 24 December 2026 | laptop | Daily use: switching both ways, colours, keys | The original dotfiles, unchanged |
+| [caelestia](https://github.com/caelestia-dots/caelestia), adapted | 24 December 2026 | laptop | Daily use: switching both ways, colours, keys | The original dotfiles, unchanged |
 | [serpantinum](https://github.com/ilyamiro/serpantinum), adapted | 24 December 2026 | laptop | Daily use: switching both ways, colours, keys | The original dotfiles, unchanged |
 | [end-4's dots-hyprland](https://github.com/end-4/dots-hyprland) | `cbd6bd0` | virtual machine | Switching there and back, wallpaper, bar, notifications, its lock screen | Daily use |
 | [ML4W](https://github.com/mylinuxforwork/dotfiles) | `cf1b0f1` | virtual machine | Switching there and back, wallpaper, bar | Daily use, its lock screen |
