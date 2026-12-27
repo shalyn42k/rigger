@@ -326,11 +326,10 @@ ShellRoot {
         }
         // Completion is detected by content, not by the process exiting (we don't
         // track it anymore): `active: <name>` is the last line of a successful
-        // cmd_switch, and `relogin -> ...` is the only thing a cross-engine
-        // transition prints before the session goes away on its own.
+        // cmd_switch.
         // The rest of the switch's stdout/stderr (diagnostics) isn't our contract
         // and isn't shown raw in the UI.
-        if (/^active: /.test(trimmed) || /^relogin -> /.test(trimmed))
+        if (/^active: /.test(trimmed))
             root.finishSwitch();
     }
 
@@ -530,7 +529,7 @@ ShellRoot {
     Timer { id: safetyQuit; interval: 5000; onTriggered: root.requestDismiss() }
     // A backstop for the hot switch: NOT a progress timer (that one is honest and
     // driven by content from the log) — just a ceiling saying "the overlay must not
-    // hang forever" in case active:/relogin -> somehow never arrived (for example,
+    // hang forever" in case active: somehow never arrived (for example,
     // the tail couldn't open the file). It doesn't affect the switch at all — we no
     // longer hold it by the tail, so we're free to close at any moment.
     Timer { id: watchdog; interval: 20000; onTriggered: root.requestDismiss("watchdog") }
@@ -598,7 +597,7 @@ ShellRoot {
             root.showPanel();
     }
     Timer { id: colourWait; interval: 200; onTriggered: root.showPanel() }
-    Timer { id: scanWait; interval: 3000; running: true; onTriggered: root.showPanel() }
+    Timer { interval: 3000; running: true; onTriggered: root.showPanel() }
     Connections {
         target: Palettes
         function onByRigChanged() { root.showIfColoured(); }
@@ -710,7 +709,6 @@ ShellRoot {
 
                 // ── Phase 1: the framed-panel picker ──
                 Rectangle {
-                    id: panel
                     anchors.centerIn: parent
                     visible: opacity > 0 && root.coloured
                     opacity: root.phase === "picker" && !root.asking ? 1 : 0
@@ -868,7 +866,6 @@ ShellRoot {
 
                 // ── Phase 2: the target rig assembling itself, stage by stage ──
                 Item {
-                    id: splash
                     anchors.fill: parent
                     visible: opacity > 0
                     // Hidden while the new wallpaper holds: the wallpaper is the show.

@@ -28,11 +28,6 @@ lua_entries() {
             print(r.name .. "\t" .. r.path .. "\t" .. r.hypr .. "\t" .. r.root)
         end'
 }
-lua_directive() {
-    env RIGGER_ROOT="$REPO" KEY="$1" lua -e '
-        package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
-        print(require("rigs").directive(os.getenv("KEY")))'
-}
 
 mkrig() { mkdir -p "$1/hypr"; : > "$1/hypr/hyprland.lua"; }
 mkrig "$TMP/rigs/one"
@@ -61,9 +56,7 @@ grep -q "^Hash	$TMP/dots#2	" <<<"$lua_out" && ok "lua: a # inside a word stays" 
 [[ "$sh_out" == "$lua_out" ]] && ok "bash and lua return identical entries" || bad "differ: bash [$sh_out] lua [$lua_out]"
 
 [[ "$(rigs_directive dotfiles)" == "$TMP/df" ]] && ok "bash: dotfiles directive without its comment" || bad "bash dotfiles: $(rigs_directive dotfiles)"
-[[ "$(lua_directive dotfiles)" == "$TMP/df" ]] && ok "lua: dotfiles directive without its comment" || bad "lua dotfiles: $(lua_directive dotfiles)"
 [[ "$(rigs_directive active)" == "$TMP/act#1" ]] && ok "bash: directive keeps a # inside a word" || bad "bash active: $(rigs_directive active)"
-[[ "$(lua_directive active)" == "$TMP/act#1" ]] && ok "lua: directive keeps a # inside a word" || bad "lua active: $(lua_directive active)"
 
 # ── the editor: a rename keeps the comment and every other line ─────────────
 before_other="$(grep -v '^Work' "$CONF")"

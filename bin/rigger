@@ -1061,12 +1061,6 @@ doctor__text() {
         esac
     done
 
-    # Unreachable today: doctor__gather always emits `hypr` right after a rig's
-    # links (and its warnings, if any), and that record's arrival already runs
-    # the flush above before the stream ends. Kept as a guard in case the
-    # gatherer is ever changed to stop doing that.
-    (( in_rig )) && printf '%-16s   links:  %s\n' "" "$links"
-
     if [[ -n "$strays" ]]; then
         echo "files in ~/.config/hypr that belong to no rig:"
         printf '%s' "$strays"

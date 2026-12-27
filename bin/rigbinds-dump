@@ -2,7 +2,6 @@
 # rigbinds-dump — prints a rig's binds as JSON.
 #
 #   rigbinds-dump <rig>            — the rig's set, including an INACTIVE rig
-#   rigbinds-dump <rig> --verify   — compare with a live measurement (active rig only)
 #
 # Why not `hyprctl binds`: it only shows the rig you're sitting in. An inactive
 # rig's set isn't loaded anywhere, and the only way to read it is to run its entry
@@ -23,27 +22,6 @@ rig="${1:-}"
 # The rig name goes in an environment variable, not a positional argument: lua
 # treats the first unpaired argument as a SCRIPT NAME and tries to open it, even
 # when the chunk is already given with -e.
-if [[ "${2:-}" == "--verify" ]]; then
-    # Only the active rig can be verified: hyprctl shows the set of the rig you're
-    # sitting in, not the one you're asking about.
-    active="$(rigger_active 2>/dev/null || true)"
-    [[ "$active" == "$rig" ]] \
-        || { echo "rigbinds-dump: --verify only works for the active rig (currently '$active')" >&2; exit 1; }
-
-    # No exec: inside a pipeline it replaces the subshell rather than the script,
-    # and execution would carry on — printing the whole dump on top of the report.
-    set +e
-    hyprctl binds -j | env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
-    local home = os.getenv("RIGGER_ROOT") .. "/"
-    package.path = home .. "lib/?.lua;" .. package.path
-    local ok, report = require("rigbinds_verify").report(
-        os.getenv("RIGBINDS_RIG"), io.read("a"))
-    print(report)
-    os.exit(ok and 0 or 1)
-    '
-    exit $?
-fi
-
 exec env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
 local home = os.getenv("RIGGER_ROOT") .. "/"
 package.path = home .. "lib/?.lua;" .. package.path

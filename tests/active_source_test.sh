@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The active rig comes from rigger's state file, not from the old `active`
-# symlink that nothing writes any more. kbm list and rigbinds-dump --verify
-# must both ask the state file.
+# symlink that nothing writes any more. kbm list
+# must ask the state file.
 #
 # Everything runs against a sandboxed HOME/XDG_*, exported from inside this script.
 set -uo pipefail
@@ -40,14 +40,6 @@ out="$("$REPO/bin/kbm" list 2>&1)"; code=$?
 want="$("$REPO/bin/kbm" list beta 2>&1)"
 [[ $code -eq 0 && -n "$out" ]] && ok "kbm list with no argument answers" || bad "kbm list: code $code, output '$out'"
 [[ "$out" == "$want" ]] && ok "kbm list shows the active rig's binds" || bad "kbm list differs from kbm list beta"
-
-# ── rigbinds-dump --verify ─────────────────────────────────────────────────
-msg="only works for the active rig"
-v="$("$REPO/bin/rigbinds-dump" beta --verify 2>&1 || true)"
-[[ "$v" != *"$msg"* ]] && ok "--verify accepts the active rig" || bad "--verify refused the active rig: $v"
-v="$("$REPO/bin/rigbinds-dump" alpha --verify 2>&1 || true)"
-[[ "$v" == *"$msg"* && "$v" == *"currently 'beta'"* ]] \
-    && ok "--verify refuses another rig and names the active one" || bad "--verify on alpha: $v"
 
 # ── no state file ──────────────────────────────────────────────────────────
 rm -f "$STATE"

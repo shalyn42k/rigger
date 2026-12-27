@@ -55,7 +55,6 @@ Singleton {
         if (!root.scanned.length) return;
         root.list = root.scanned.map(r => ({
             name: r.name,
-            engine: r.engine,
             active: r.name === root.active,
             // The folder that is on, not only the name: see rigger scan.
             current: r.current,

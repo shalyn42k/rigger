@@ -25,10 +25,6 @@ Singleton {
     readonly property int durSpring: 500
     readonly property int durEffects: 200
     readonly property int durDecel: 400
-    // The calm "drift" animation (the fallback assembly style) — deliberately
-    // slower than the other two handwritings, it's the quietest of the three.
-    readonly property int durDrift: 640
-    readonly property int radMedium: 12
     readonly property int radLarge: 16
     readonly property int radRow: 22
     readonly property int radPanel: 28

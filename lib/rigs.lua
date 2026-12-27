@@ -245,20 +245,6 @@ function M.list(path)
     return out, problems
 end
 
--- A directive's value, or nil. Directives aren't rigs, so they're read
--- separately from the list.
-function M.directive(key, path)
-    path = path or M.config_path()
-    if not is_file(path) then return nil end
-    for line in io.lines(path) do
-        local trimmed = M.strip_comment(line):match("^%s*(.-)%s*$")
-        if trimmed ~= "" then
-            local k, v = trimmed:match("^(.-)%s*=%s*(.+)$")
-            if k == key then return expand(v) end
-        end
-    end
-end
-
 -- The whole entry by name. An unknown name is an error: a quiet nil would travel
 -- deep and surface as "the set is empty".
 function M.find(name, config)

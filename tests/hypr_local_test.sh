@@ -140,11 +140,6 @@ has "$out" "SUPER + S|beta||" && has "$out" "exec_cmd(before)" \
     || bad "partial: $(field beta partial)"
 printf 'this is not lua (\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 has "$(dump beta)" "SUPER + S|beta||" && ok "a syntax error costs no rig bind" || bad "syntax: $(dump beta)"
-printf '{"binds":[]}' > "$TMP/live.json"
-verify="$(env RIGGER_ROOT="$REPO" lua -e '
-    package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
-    print(select(2, require("rigbinds_verify").report("beta", "")))')"
-has "$verify" "machine config failed" && ok "--verify names the broken file" || bad "verify: $verify"
 
 # `kbm set` warns about a combo in use, and says whose it is.
 printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("mine"))\nhl.define_submap("s", function() hl.bind("SUPER + U", hl.dsp.exec_cmd("inside")) end)\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
@@ -155,15 +150,6 @@ hits="$(env RIGGER_ROOT="$REPO" lua -e '
 [[ "$hits" != *inside* ]] && ok "a bind inside a submap is no conflict" || bad "submap conflict: $hits"
 [[ "$(grep -c mine <<< "$hits")" == 1 && "$hits" == "this machine's config"* ]] \
     && ok "a combo of this machine's is reported once, as the machine's" || bad "conflicts: $hits"
-
-# A bind by keycode: hyprctl leaves its "key" empty and gives the code apart.
-printf 'hl.bind("code:191", hl.dsp.exec_cmd("x"))\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
-verify="$(env RIGGER_ROOT="$REPO" lua -e '
-    package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
-    print(select(2, require("rigbinds_verify").report("alpha",
-        [==[[{"modmask": 0, "key": "", "keycode": 191}]]==])))')"
-has "$verify" "live only" || has "$verify" "from code only: code:191" \
-    && bad "--verify: a keycode bind: $verify" || ok "--verify matches a bind by keycode"
 
 # A config that loads the file itself, with the line uninstall gives for it: read
 # once, since the entry point's __rigger is there in this reading too.
