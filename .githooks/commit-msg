@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Commits carry the author's name only: no co-author lines, no "Generated with".
+# git's own comments and the diff under a scissors line are not the message.
+if sed '/^# -* >8 -*/,$d;/^#/d' "$1" | grep -iE '^[[:space:]]*co-authored-by:|generated with|noreply@anthropic\.com' >&2; then
+    echo "commit-msg: take the line above out of the message" >&2
+    exit 1
+fi
