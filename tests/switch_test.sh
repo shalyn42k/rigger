@@ -661,7 +661,7 @@ both; wrun one; both; active_before="$(cat "$S/active")"; manifest_before="$(cat
 : > "$TMP/silent"; echo $$ > "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"; : > "$TMP/calls.log"
 for force in "" --force; do
     RC=0; OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two $force 2>&1)" || RC=$?
-    [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [[ "$OUT" == *"nothing was changed"*"Hyprland doesn't say which windows are open"* ]] \
+    [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [[ "$OUT" == *"Nothing was changed"*"Hyprland doesn't say which windows are open"* ]] \
         && [ "$(last)" = "active: one" ] && [ "$(cat "$S/active")" = "$active_before" ] && [ "$(cat "$S/links")" = "$manifest_before" ] && ! signalled \
         && ok "Hyprland doesn't say which windows there are${force:+, $force}: nothing begins" || bad "exit $RC: $OUT"
 done

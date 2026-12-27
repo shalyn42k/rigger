@@ -42,13 +42,20 @@ PROGRAMS_WHY=""
 # Which processes have a window and which draw a panel.
 programs__ask_hyprland() {
     HAS_WINDOW=() HAS_SURFACE=()
-    local windows surfaces pid
+    local windows surfaces pid nobody
     PROGRAMS_WHY="Hyprland doesn't say which windows are open"
     have_session || return 1
     for _ in 1 2 3; do
         windows="$(timeout -k 0.2 1 hyprctl clients -j 2>/dev/null)" || continue
         surfaces="$(timeout -k 0.2 1 hyprctl layers -j 2>/dev/null)" || continue
         [[ "$windows" == \[* && "$surfaces" == \{* ]] || continue
+        # Whose is a window without a process? X11 ones have it too, xclock included.
+        nobody="$(awk -F'"' '$2 == "class" { class = $4 } $2 == "pid" && $3 !~ /^: [1-9]/ { print (class == "" ? "with no name" : class); exit }' <<< "$windows")"
+        if [[ -n "$nobody" ]]; then
+            nobody="${nobody:0:60}"
+            PROGRAMS_WHY="Hyprland doesn't say which program the window ${nobody//[[:cntrl:]<&]/?} belongs to"
+            return 1
+        fi
         for pid in $(programs__pids "$windows"); do HAS_WINDOW[$pid]=1; done
         for pid in $(programs__pids "$surfaces"); do HAS_SURFACE[$pid]=1; done
         return 0
@@ -292,11 +299,11 @@ programs_move() {
 #   $2  how to try again
 #   $3  the command that goes on and closes them, if there is one
 programs_say_refused() {
-    local why="rigger can't tell which programs to keep open: $PROGRAMS_WHY. Nothing was closed. In a moment, $2"
+    local why="rigger can't tell which programs to keep open: $PROGRAMS_WHY. In a moment, $2"
     [[ -z "$PROGRAMS_LEFT" ]] || why="It would close $PROGRAMS_LEFT. Save your work there, close it and $2"
     if [[ -n "$3" ]]; then
         why+=". Or save your work and let rigger close programs, in a terminal: $3"
-        echo "refused: $1. $why"
+        echo "refused: ${1^}. ${why^}"
     else
         echo "rigger: $1. $why" >&2
     fi

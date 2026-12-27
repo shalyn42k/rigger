@@ -18,7 +18,7 @@ cat > "$TMP/bin/hyprctl" <<'F'
 #!/usr/bin/env bash
 [[ ! -e "$TMP/silent" ]] || exit 1
 case "$1" in
-    clients) echo "["; sed 's/.*/    "title": "a \\"pid\\": 1",\n    "pid": &,/' "$TMP/windows"; echo "]" ;;
+    clients) echo "["; [[ ! -e "$TMP/nobody" ]] || printf '    "class": "odd<app>",\n    "title": "x",\n    "pid": %s,\n' "$(cat "$TMP/nobody")"; sed 's/.*/    "title": "a \\"pid\\": 1",\n    "pid": &,/' "$TMP/windows"; echo "]" ;;
     layers)  echo "{"; sed 's/.*/                    "pid": &/' "$TMP/surfaces"; echo "}" ;;
 esac
 F
@@ -79,7 +79,7 @@ bad() { echo "  FAIL $1"; fail=1; }
 PANEL="$(daemons_unit "shell start")"
 # A session with a panel (10) and its command (9), born with the unit at 1000.
 fresh() {
-    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy,taken,no-tray,mute-tray,odd-tray,mute-item,gone-item,mute-systemd,unmarked,late,tied}
+    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy,taken,no-tray,mute-tray,odd-tray,mute-item,gone-item,mute-systemd,unmarked,late,tied,nobody}
     mkdir -p "$TMP/proc" "$TMP/cg/$PANEL.scope"
     : > "$TMP/windows"; : > "$TMP/surfaces"; : > "$TMP/icons"; : > "$TMP/moves"
     echo "btime 900" > "$TMP/proc/stat"
@@ -213,6 +213,8 @@ app() { fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; }
 app; : > "$TMP/silent"; refused "a silent Hyprland" "Hyprland doesn't say"
 : > "$TMP/dead"; refused "a terminal of a session that has ended" "has ended"
 app; HYPRLAND_INSTANCE_SIGNATURE="" refused "no session to ask" "Hyprland doesn't say"
+app; echo -1 > "$TMP/nobody"; refused "a window with no process told: it is named" "odd?app> belongs"
+app; echo 0 > "$TMP/nobody"; refused "and one that says 0" "odd?app> belongs"
 app; : > "$TMP/mute-tray"; refused "a tray that is there and silent" "tray"
 app; echo 50 > "$TMP/icons"; : > "$TMP/mute-item"; refused "an icon whose program isn't told" "tray"
 app; : > "$TMP/odd-tray"; refused "a tray that says something strange" "tray"
