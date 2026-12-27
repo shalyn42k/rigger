@@ -168,7 +168,9 @@ programs__unit_born() {
     local boot day pid
     if [[ "$2" =~ Description=rigger\ born=([0-9]+) ]]; then UNIT_BORN[$1]="${BASH_REMATCH[1]}"; return 0; fi
     boot="$(awk '/^btime [0-9]+$/ { print $2 }' "$PROC/stat")" && [[ -n "$boot" ]] || return 1
-    day="$(date -d "$(sed -n 's/^ActiveEnterTimestamp=//p' <<< "$2")" +%s 2>/dev/null)" || return 1
+    day="$(sed -n 's/^ActiveEnterTimestamp=//p' <<< "$2")"
+    # date takes an empty line for midnight.
+    [[ -n "$day" ]] && day="$(date -d "$day" +%s 2>/dev/null)" || return 1
     UNIT_BORN[$1]=$(( (day - boot) * 100 ))
     for pid in "${!P_UNIT[@]}"; do
         [[ "${P_UNIT[$pid]}" != "$1" ]] || (( P_BORN[$pid] >= UNIT_BORN[$1] )) || UNIT_BORN[$1]="${P_BORN[$pid]}"
