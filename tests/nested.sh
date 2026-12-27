@@ -45,7 +45,7 @@ wait_for() {
 # The stand-ins. systemd's keep one pid per unit; stop waits until the program
 # is gone, as the real one does.
 make_fakes() {
-    mkdir -p /tmp/fake /tmp/units
+    mkdir -p /tmp/fake /tmp/units /tmp/described /tmp/cgroups
     cat > /tmp/fake/systemctl <<'FAKE'
 #!/usr/bin/env bash
 live() { [[ -f /tmp/units/$1 ]] && kill -0 "$(< /tmp/units/$1)" 2>/dev/null; }
@@ -69,19 +69,36 @@ case "$*" in
             sleep 0.05
         done
         for n in "${names[@]}"; do live "$n" && kill -9 "$(< /tmp/units/$n)"; done ;;
+    *" show "*)
+        n="${*: -1}"; n="${n%.scope}"
+        live "$n" || { echo ActiveState=inactive; exit 0; }
+        # What a cgroup would hold: the program and all it has started.
+        mkdir -p "$RIGGER_CGROUPS/$n"
+        pids="$(< /tmp/units/$n)" all=""
+        while [[ -n "$pids" ]]; do all+="$pids"$'\n'; pids="$(pgrep -P "${pids//$'\n'/,}")"; done
+        printf '%s' "$all" > "$RIGGER_CGROUPS/$n/cgroup.procs"
+        printf '%s\n' ActiveState=active "ControlGroup=/$n" "Description=$(< "/tmp/described/$n")" \
+            "ActiveEnterTimestamp=$(date -r "/tmp/units/$n" "+%a %F %T %Z")" ;;
 esac
 exit 0
 FAKE
+    # A session bus with no tray and nobody else on it.
+    cat > /tmp/fake/busctl <<'FAKE'
+#!/bin/sh
+case "$*" in *NameHasOwner*) echo "b false" ;; *) exit 1 ;; esac
+FAKE
     cat > /tmp/fake/systemd-run <<'FAKE'
 #!/usr/bin/env bash
-unit=
+unit= described=
 while (( $# )); do
     case "$1" in
         --unit=*) unit="${1#--unit=}" ;;
+        --description=*) described="${1#--description=}" ;;
         --) shift; break ;;
     esac
     shift
 done
+printf '%s\n' "$described" > "/tmp/described/${unit%.scope}"
 echo $$ > "/tmp/units/${unit%.scope}"
 exec "$@"
 FAKE
@@ -415,7 +432,8 @@ open_picker() {   # <name>
     wait "$menu" 2>/dev/null
 }
 
-# `<name> <ms the panel was first seen at> <its colours in order>`: of the title,
+# `<name> <ms the panel was first seen at> <its colours in order>`: of the title
+# (its letters: the mark before them has colours of its own),
 # and of the marked card, the upper one, right of its name.
 frames_said() {
     python3 -I -c '
@@ -430,7 +448,7 @@ for path in sorted(glob.glob("/tmp/frames-%s/*.ppm" % sys.argv[1])):
     def at(x, y):
         i = (int(y * w / 340) * w + int(x * w / 340)) * 3
         return tuple(head[3][i:i + 3])
-    title = max((at(x / 2, y) for x in range(270, 410) for y in range(26, 36)), key=sum)
+    title = max((at(x / 2, y) for x in range(308, 410) for y in range(26, 36)), key=sum)
     if max(title) < 110:
         continue
     if first is None:
@@ -460,10 +478,12 @@ colours_scenario() {
     open_picker unreadable
     for name in first second third changed after unreadable; do
         got="$(frames_said "$name")"
+        # One colour from the first frame to the last.
+        [[ "$got" =~ ^"$name "[0-9]+\ [a-z]+$ ]] || { FAILS+=("$got"); continue; }
         case "$got" in
-            "$name "[0-9]*" red")   [[ "$name" == [fst]* ]] || FAILS+=("$got") ;;
-            "$name "[0-9]*" green") [[ "$name" == [ca]* ]] || FAILS+=("$got") ;;
-            "$name "[0-9]*" grey")  [[ "$name" == first || "$name" == changed || "$name" == unreadable ]] || FAILS+=("$got") ;;
+            *" red")   [[ "$name" == [fst]* ]] || FAILS+=("$got") ;;
+            *" green") [[ "$name" == [ca]* ]] || FAILS+=("$got") ;;
+            *" grey")  [[ "$name" == first || "$name" == changed || "$name" == unreadable ]] || FAILS+=("$got") ;;
             *) FAILS+=("$got") ;;
         esac
     done
@@ -694,7 +714,7 @@ one() {
         --tmpfs /tmp --tmpfs /run --dir /tmp/home --dir /tmp/run \
         --ro-bind "$REPO" /src --bind "$dir" /out \
         --setenv HOME /tmp/home --setenv XDG_RUNTIME_DIR /tmp/run --setenv LANG C.UTF-8 \
-        --setenv PATH /tmp/fake:/usr/bin --setenv HYPRLAND_NO_SD_VARS 1 --setenv HYPRLAND_NO_SD_NOTIFY 1 \
+        --setenv PATH /tmp/fake:/usr/bin --setenv RIGGER_CGROUPS /tmp/cgroups --setenv HYPRLAND_NO_SD_VARS 1 --setenv HYPRLAND_NO_SD_NOTIFY 1 \
         bash /src/tests/nested.sh --inside "$scenario" "$monitors" > "$dir/bench.log" 2>&1
 }
 
