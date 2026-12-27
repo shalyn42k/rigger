@@ -236,9 +236,8 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
     step "Telling rigger where your rigs are"
     info "A rig is a folder with a Hyprland lua config inside: someone's"
     info "dotfiles, or your own. Give one rig, or a folder that holds several."
-    info "${D}Empty answer when you're done.${N}"
     while :; do
-        path="$(prompt "Folder:")"
+        path="$(prompt "Folder (Enter to finish):")"
         [[ -n "$path" ]] || break
         path="${path/#\~/$HOME}"
         if [[ ! -d "$path" ]]; then

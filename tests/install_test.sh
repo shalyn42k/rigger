@@ -318,6 +318,13 @@ out="$("$here/bin/rigger" install 2>&1)"
 [[ "$out" == *"set up from ~/'second copy', which is gone; from now on it runs from ~/.local/share/rigger"* ]] \
     && ok "a copy that is gone is named too" || bad "gone copy: $out"
 
+# ── every question about rigs says how to finish ────────────────────────────
+fresh home8
+answers "$TMP/solo" "$TMP/rigs" ""
+out="$(run --no-deps)"
+[[ "$(grep -o "Folder (Enter to finish):" <<< "$out" | wc -l)" == 3 ]] \
+    && ok "each question says that Enter finishes" || bad "prompt: $out"
+
 # ── nothing outside the sandbox ─────────────────────────────────────────────
 [[ ! -e "$REPO/.config/rigger" ]] && ok "nothing was written into the repo" || bad "repo touched"
 

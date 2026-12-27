@@ -5,6 +5,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 
 ## Unreleased
 
+- The installer says in every question about rigs that Enter finishes.
+
 ## 0.7.2
 
 Rigs can be taken off the list, and the commands say what they did and what to do
