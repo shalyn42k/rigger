@@ -27,7 +27,6 @@ mkdir -p "$TMP/fakebin"
 cat > "$TMP/fakebin/pacman" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-    -Q) [[ -n "${FAKE_AUR:-}" && "$2" == "$FAKE_AUR" ]] ;;
     -T) shift; for p; do [[ " ${FAKE_MISSING:-} " == *" $p "* ]] && echo "$p"; done; exit 0 ;;
     *)  exit 0 ;;
 esac
@@ -62,12 +61,7 @@ mkdir -p "$TMP/empty"
 answers() { printf '%s\n' "$@" > "$TMP/answers"; export RIGGER_TTY="$TMP/answers"; }
 run() { bash "$TMP/get/install.sh" "$@" < /dev/null 2>&1; }
 
-# ── a rigger from the AUR is left alone ─────────────────────────────────────
 answers ""
-out="$(FAKE_AUR=rigger-git run)"; code=$?
-[[ $code == 0 && "$out" == *"from the AUR"* ]] && ok "an AUR install is pointed at the AUR helper" || bad "aur: $code $out"
-[[ ! -e "$CLONE" ]] && ok "and nothing is cloned" || bad "aur: cloned anyway"
-
 # ── a missing needed package, with --no-deps, stops the install ─────────────
 out="$(FAKE_MISSING="quickshell" run --no-deps)"; code=$?
 [[ $code != 0 && "$out" == *"can't run without: quickshell"* ]] && ok "a missing needed package stops it" || bad "missing: $code $out"

@@ -11,8 +11,8 @@
 # missing packages (asking first), puts `rigger` on PATH, asks where your rigs
 # are on the first run, and hands over to `rigger install`.
 #
-# What it never does: run pacman without asking, throw away local changes in
-# the clone, or touch a rigger installed from the AUR.
+# What it never does: run pacman without asking, or throw away local
+# changes in the clone.
 #
 #   --yes        answer yes to every question (packages included) except logging out
 #   --no-deps    don't install packages, only report the missing ones
@@ -111,12 +111,6 @@ step "Checking the system"
 (( EUID != 0 )) || die "run this as your own user, not root — it asks for sudo when it needs it"
 command -v pacman >/dev/null || die "rigger needs Arch Linux (or a distro with pacman)"
 ok "pacman found"
-
-if pacman -Q rigger-git >/dev/null 2>&1 || pacman -Q rigger >/dev/null 2>&1; then
-    warn "rigger is installed from the AUR — update it with your AUR helper"
-    info "to finish setting it up, run: rigger install"
-    exit 0
-fi
 
 # ── 2. the code ────────────────────────────────────────────────────────────
 

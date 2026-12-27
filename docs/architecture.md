@@ -55,7 +55,7 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `~/.config/hypr-shared` — a symlink to this repo's `.config/hypr-shared`,
   whose `bin` is itself a symlink to `bin/`. Binds, the entry point and the QML
   all call `~/.config/hypr-shared/bin/rigger`. Break either link and nothing
-  can find the command. The AUR package must copy the `bin` link as a link.
+  can find the command. A package must copy the `bin` link as a link.
   Uninstall takes it last, and only when it leads into this repository or
   nowhere; a `hypr-shared.pre-rig` then comes back.
 - `~/.config/rigger/` — `rigs.conf`, `contract.conf`, and per rig
@@ -355,7 +355,7 @@ then try that part by hand in a real session.
 | `lib/daemons.sh` | Shared daemons (keyring, polkit) killed on a switch |
 | `lib/programs.sh` | The person's windows closed on a switch, or two panels after it |
 | `bin/rigdo` | Every contract keypress |
-| `install.sh`, `packaging/aur/PKGBUILD` | Install and update on someone else's machine |
+| `install.sh` | Install and update on someone else's machine |
 
 ## What the tests do not cover
 
