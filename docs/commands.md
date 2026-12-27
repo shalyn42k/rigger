@@ -1,6 +1,6 @@
 # Keys, windows and commands
 
-<!-- Checked against the code at 0.7.2. -->
+<!-- Checked against the code at 0.7.3. -->
 
 [Back to the README](../README.md)
 
@@ -18,8 +18,9 @@ rig starts by itself, and one opened in the first three seconds after the old
 shell came up. A panel you started by hand in a terminal stays with that terminal, and
 a helper the old panel started late through your program stays with the program: then you
 see something of the old rig next to the new one. If rigger can't keep a program, or can't tell which are yours,
-it closes nothing and says why in a notification: save your work, close what it names
-and choose the rig again.
+it closes nothing and says why, in the switcher and in a notification: save your work,
+close what it names and choose the rig again, or let rigger close them:
+`rigger switch <name> --close-programs`.
 
 **Switching** takes a few seconds, most of it the new shell starting: in a virtual
 machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A

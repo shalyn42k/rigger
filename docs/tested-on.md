@@ -1,6 +1,6 @@
 # Tested on
 
-<!-- Checked against the code at 0.7.2. -->
+<!-- Checked against the code at 0.7.3. -->
 
 [Back to the README](../README.md)
 
