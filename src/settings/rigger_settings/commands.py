@@ -14,7 +14,7 @@ from . import model
 
 def _root():
     d = Path(__file__).resolve().parent
-    while not (d / "rigs.conf.example").exists():
+    while not (d / "lib" / "root.sh").exists():
         if d.parent == d:
             raise RuntimeError("can't find the rigger repository above " + __file__)
         d = d.parent

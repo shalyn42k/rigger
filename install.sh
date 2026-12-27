@@ -121,7 +121,7 @@ fi
 
 # Run from inside a clone: that clone is the install.
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" 2>/dev/null && pwd || true)"
-if [[ -n "$here" && -f "$here/rigs.conf.example" && -x "$here/bin/rigger" ]]; then
+if [[ -n "$here" && -f "$here/lib/root.sh" && -x "$here/bin/rigger" ]]; then
     DIR="$here"
 fi
 
@@ -277,7 +277,7 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
         # Not a rig itself; maybe a folder of rigs. Keep the line only if it
         # brought at least one rig in.
         mkdir -p "$(dirname "$CONF")"
-        [[ -f "$CONF" ]] || cp "$DIR/rigs.conf.example" "$CONF"
+        [[ -f "$CONF" ]] || echo "# The list of your rigs: a folder of rigs, or one rig under a name you choose." > "$CONF"
         before="$("$RIGGER" rigs list 2>/dev/null || echo '[]')"
         cp "$CONF" "$CONF.bak.$$"
         printf 'rigs = %s\n' "$path" >> "$CONF"

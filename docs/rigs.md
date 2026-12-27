@@ -26,7 +26,8 @@ rigs = ~/dotfiles/rigs              # every rig inside this folder
 Work = ~/src/work-dotfiles          # or a single rig, under a name you choose (not "-...")
 ```
 
-A `#` after a space in `rigs.conf` starts a comment.
+A `#` after a space in `rigs.conf` starts a comment, and `~` is your home. `rigger
+install` writes the file if there is none.
 
 A config that is on the list already is not added twice, whichever folder or link
 you reach it by: rigger names the rig it is. `rigger doctor` names a config that got

@@ -7,7 +7,7 @@
 # nothing. Every case starts from a fresh HOME, with a space in its name.
 set -uo pipefail
 
-REPO="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 failed=0
 ok()    { echo "  ok   $1"; }
 bad()   { echo "  FAIL $1"; failed=1; }

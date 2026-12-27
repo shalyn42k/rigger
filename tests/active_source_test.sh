@@ -7,7 +7,7 @@
 set -uo pipefail
 
 # The repo root is found by walking up to the marker, not by "..".
-REPO="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }

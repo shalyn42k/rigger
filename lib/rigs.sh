@@ -8,17 +8,8 @@
 # The two are kept deliberately in step; drift between them shows up as a rig
 # that one half can see and the other cannot.
 
-# Path to the config: the user's one wins, the project's example is the fallback.
-rigs_config() {
-    local xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
-    if [[ -f "$xdg/rigger/rigs.conf" ]]; then
-        echo "$xdg/rigger/rigs.conf"
-    else
-        # The example sits next to this module rather than at a hard-coded path:
-        # the repository has to work from any directory.
-        echo "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)/rigs.conf.example"
-    fi
-}
+# The list of rigs. It may not be there yet, and that reads as "no rigs".
+rigs_config() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/rigger/rigs.conf"; }
 
 # The hypr directory inside a rig folder, or a non-zero code.
 #
@@ -139,6 +130,7 @@ shell_path() {
 rigs__line_of() {  # <rig name> <rig path>
     local line key value n=0 conf
     conf="$(rigs_config)"
+    [[ -f "$conf" ]] || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
         n=$((n + 1))
         line="${line#"${line%%[![:space:]]*}"}"
@@ -391,6 +383,7 @@ rigs_links() {
 rigs_directive() {
     local key="$1" conf value
     conf="$(rigs_config)"
+    [[ -f "$conf" ]] || return 1
     value="$(awk -F= -v want="$key" '
         {
             if (match($0, /(^|[[:space:]])#/)) $0 = substr($0, 1, RSTART - 1)

@@ -12,12 +12,8 @@
 # rebinding on a switch — only the result changes.
 set -u
 
-# Find the repo root by walking up to the marker instead of hard-coding a path:
-# the script is called both as <repo>/bin/<name> and as
-# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
-# and those paths have different depths, so ".." can't be relied on. That way
-# the repo survives being moved anywhere.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/root.sh"
 source "$RIGGER/lib/rigs.sh"
 
 hint() { notify-send -u low "rigdo" "$1"; }

@@ -9,7 +9,7 @@
 # stand-ins that only record their calls; nothing here talks to a real session.
 set -uo pipefail
 
-REPO="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
@@ -640,7 +640,7 @@ RIGGER="$REPO/bin/rigger"
 
 # ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"
-mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$REPO/rigs.conf.example" "$T/repo-a/"
+mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$T/repo-a/"
 "$T/repo-a/bin/rigger" install > /dev/null 2>&1 || bad "moved: install"
 mv "$T/repo-a" "$T/repo-b"
 is "moved: hypr-shared and the entry link dangle" test ! -e "$H/hyprland.lua" -a ! -e "$C/hypr-shared"

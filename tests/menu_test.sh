@@ -8,9 +8,7 @@
 # pointed at a stand-in. pgrep and pkill are stand-ins on PATH.
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-while [ "$REPO" != / ] && [ ! -f "$REPO/rigs.conf.example" ]; do REPO="$(dirname "$REPO")"; done
-[ -f "$REPO/rigs.conf.example" ] || { echo "FAIL: repo root not found"; exit 1; }
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 failed=0
 ok()  { echo "  ok   $1"; }
@@ -20,7 +18,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/bin" "$TMP/fakebin" "$TMP/run"
-touch "$TMP/repo/rigs.conf.example"; cp -r "$REPO/lib" "$TMP/repo/lib"
+cp -r "$REPO/lib" "$TMP/repo/lib"
 sed "s|/usr/bin/qs|$TMP/qs|g" "$REPO/bin/rigger" > "$TMP/repo/bin/rigger"
 chmod +x "$TMP/repo/bin/rigger"
 

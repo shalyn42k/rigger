@@ -6,10 +6,7 @@
 # checks that the name reaches rigger byte for byte and nothing is executed.
 set -uo pipefail
 
-# Repo root: walk up to rigs.conf.example.
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-while [ "$REPO" != / ] && [ ! -f "$REPO/rigs.conf.example" ]; do REPO="$(dirname "$REPO")"; done
-[ -f "$REPO/rigs.conf.example" ] || { echo "FAIL: repo root not found"; exit 1; }
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 failed=0
 ok()  { echo "  ok   $1"; }

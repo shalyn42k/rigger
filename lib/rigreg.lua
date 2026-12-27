@@ -58,25 +58,6 @@ function M.dir(name)
     return config_home() .. "/rigger/rigs/" .. name
 end
 
--- The registry a write goes to.
---
--- Deliberately not rigs.config_path(): that one falls back to the project's
--- rigs.conf.example so a fresh clone reads as "no rigs declared" instead of
--- failing. A write following that fallback would edit a tracked file inside the
--- repository rather than the person's registry — silently, and only on the
--- machines that have no registry yet, which are exactly the ones where nobody
--- would think to look.
-function M.write_path()
-    return config_home() .. "/rigger/rigs.conf"
-end
-
--- Reads default to whatever rigs.lua would read, writes to the path above. On
--- any installed machine the two are the same file; they differ only before a
--- registry exists, and that is the case the split is for.
-local function read_path(conf)
-    return conf or rigs.config_path()
-end
-
 local function read_lines(path)
     local f = io.open(path, "r")
     if not f then return nil end
@@ -167,7 +148,7 @@ end
 -- found it by scanning a folder. rigs.list deliberately drops that distinction
 -- from the entries it returns, and both the rename and the Rigs pane need it.
 function M.is_explicit(name, conf)
-    local lines = read_lines(read_path(conf)) or {}
+    local lines = read_lines(conf or rigs.config_path()) or {}
     for _, line in ipairs(lines) do
         if key_of(line) == name then return true end
     end
@@ -225,7 +206,7 @@ end
 -- Declare a rig. Returns the name it was given: <name> if one is passed, the
 -- folder's own otherwise.
 function M.add(path, conf, name)
-    conf = conf or M.write_path()
+    conf = conf or rigs.config_path()
     if not path or path == "" then
         error("usage: rigs add <path to a rig>", 0)
     end
@@ -273,7 +254,7 @@ end
 -- Only a line that names the rig can go. A rig that a `rigs =` line brings in
 -- would be back at once, so that one is refused, with what to do instead.
 function M.remove(name, conf)
-    conf = conf or M.write_path()
+    conf = conf or rigs.config_path()
     local lines = read_lines(conf)
     if not lines then error(("there is no list of rigs yet: %s"):format(conf), 0) end
 
@@ -318,7 +299,7 @@ end
 -- Rename a rig. The registry, rigger's own directory for it, and the active-rig
 -- state all key off the name, so all three move together.
 function M.rename(old, new, conf)
-    conf = conf or M.write_path()
+    conf = conf or rigs.config_path()
     check_name(new)
     if old == new then return end
 
@@ -399,7 +380,7 @@ function M.exclude(name, dir, conf)
     if not dir or dir == "" then error("usage: rigs exclude <rig> <directory>", 0) end
     -- Raises if the rig is not declared: a typo would otherwise create a
     -- directory under ~/.config/rigger/rigs/ that nothing ever reads.
-    rigs.find(name, read_path(conf))
+    rigs.find(name, (conf or rigs.config_path()))
 
     local lines = read_lines(exclude_path(name)) or {}
     for _, e in ipairs(entries_of(lines)) do
@@ -415,7 +396,7 @@ end
 -- Undo an exclusion. Returns the resulting list.
 function M.include(name, dir, conf)
     if not dir or dir == "" then error("usage: rigs include <rig> <directory>", 0) end
-    rigs.find(name, read_path(conf))
+    rigs.find(name, (conf or rigs.config_path()))
 
     local lines = read_lines(exclude_path(name))
     if not lines then return {} end
@@ -430,7 +411,7 @@ end
 
 -- Every declared rig, with what the Rigs pane needs to show it.
 function M.entries(conf)
-    conf = read_path(conf)
+    conf = (conf or rigs.config_path())
     local out = {}
     for _, rig in ipairs(rigs.list(conf)) do
         local excluded = {}

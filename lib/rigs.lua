@@ -89,15 +89,10 @@ local function is_symlink(path)
     return capture("test -L " .. quote(path) .. " && echo y") == "y"
 end
 
--- Where to look for the config. The user's one wins; the project's example is
--- the fallback so the repository works right after cloning.
+-- The list of rigs. It may not be there yet, and that reads as "no rigs".
 function M.config_path()
     local xdg = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
-    local user = xdg .. "/rigger/rigs.conf"
-    if is_file(user) then return user end
-
-    local here = debug.getinfo(1, "S").source:match("^@(.*)/[^/]+$")
-    return (here or ".") .. "/../rigs.conf.example"
+    return xdg .. "/rigger/rigs.conf"
 end
 
 -- The hypr directory inside a rig folder, or nil.
@@ -160,9 +155,11 @@ end
 -- has to be said out loud, otherwise a typo in the config looks like a rig that
 -- simply has no binds.
 function M.list(path)
+    local given = path
     path = path or M.config_path()
     local f = io.open(path, "r")
     if not f then
+        if not given or path == M.config_path() then return {}, {} end
         error("rigs: no config at " .. path, 2)
     end
 
@@ -251,7 +248,9 @@ end
 -- A directive's value, or nil. Directives aren't rigs, so they're read
 -- separately from the list.
 function M.directive(key, path)
-    for line in io.lines(path or M.config_path()) do
+    path = path or M.config_path()
+    if not is_file(path) then return nil end
+    for line in io.lines(path) do
         local trimmed = M.strip_comment(line):match("^%s*(.-)%s*$")
         if trimmed ~= "" then
             local k, v = trimmed:match("^(.-)%s*=%s*(.+)$")

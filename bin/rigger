@@ -45,12 +45,8 @@
 # are kept as last-switch.1 (the previous one) to last-switch.9.
 set -euo pipefail
 
-# Find the repo root by walking up to the marker instead of hard-coding a path:
-# the script is called both as <repo>/bin/<name> and as
-# ~/.config/hypr-shared/bin/<name> (the same file through the install symlink),
-# and those paths have different depths, so ".." can't be relied on. That way
-# the repo survives being moved anywhere.
-RIGGER="$(d="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"; until [[ -f "$d/rigs.conf.example" || "$d" == / ]]; do d="$(dirname "$d")"; done; echo "$d")"
+# The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/root.sh"
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
 source "$RIGGER/lib/adopt.sh"
@@ -1309,7 +1305,11 @@ cmd_install() {
 
     mkdir -p "$RIGGER_CONFIG"
     if [[ ! -f "$RIGGER_CONFIG/rigs.conf" ]]; then
-        cp "$RIGGER/rigs.conf.example" "$RIGGER_CONFIG/rigs.conf"
+        cat > "$RIGGER_CONFIG/rigs.conf" <<'CONF'
+# The list of your rigs: a folder of rigs, or one rig under a name you choose.
+#   rigs = ~/dotfiles/rigs
+#   Work = ~/src/work-dotfiles
+CONF
         echo "created $RIGGER_CONFIG/rigs.conf, the list of your rigs"
         echo "add a rig, then run this again: rigger rigs add <folder>"
         exit 0

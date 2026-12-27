@@ -5,9 +5,7 @@
 # own overlay that must never be counted, and a monitor with no background layer).
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-while [ "$REPO" != / ] && [ ! -f "$REPO/rigs.conf.example" ]; do REPO="$(dirname "$REPO")"; done
-[ -f "$REPO/rigs.conf.example" ] || { echo "FAIL: repo root not found"; exit 1; }
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 export LC_ALL=C   # sort order of the expected lines
 failed=0

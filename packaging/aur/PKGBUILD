@@ -5,7 +5,7 @@
 # The package puts the tree under /usr/share/rigger and nothing in $HOME: what
 # a user's ~/.config looks like is theirs to decide, so each user still runs
 # `rigger install` once after the package is in place. bin/rigger finds its root
-# by walking up to rigs.conf.example, so the tree works from any directory.
+# from lib/root.sh, so the tree works from any directory.
 
 pkgname=rigger-git
 _pkgname=rigger
@@ -58,7 +58,7 @@ package() {
 
     # Only what runs. cp -a keeps the .config/hypr-shared/bin -> ../../bin
     # symlink and the executable bits the entry point relies on.
-    cp -a bin lib src .config rigs.conf.example "$share/"
+    cp -a bin lib src .config "$share/"
     find "$share" -name '__pycache__' -prune -exec rm -rf {} +
 
     # Compiled here, because the settings window can't write its cache into a
