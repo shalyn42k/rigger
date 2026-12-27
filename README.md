@@ -65,28 +65,32 @@ Your `hypr` folder is copied. **From then on, edit the copy:**
 copied and you keep editing it where it is. If it leads into a rig you have already
 added, rigger says so and adds nothing.
 
-**Somebody else's rig**, end-4 here. The folder's name becomes the rig's name:
+**Somebody else's rig.** Put your rig's link and name in place of
+`<link to the rig's repository>` and `rig-name`:
 
 ```bash
 # download it, with the parts it keeps in other repositories
-git clone --recurse-submodules https://github.com/end-4/dots-hyprland ~/rigs/end-4
+git clone --recurse-submodules "<link to the rig's repository>" ~/rigs/rig-name
 
 # put it on the list; its files stay as they are
-rigger rigs add ~/rigs/end-4
+rigger rigs add ~/rigs/rig-name
 
 # see which of the programs it starts you don't have
-rigger check end-4
+rigger check rig-name
 ```
+
+For example, end-4: the link is `https://github.com/end-4/dots-hyprland`, the name `end-4`,
+and `./setup install-deps` in its folder installs its packages alone.
 
 Rigger doesn't install a rig's packages, and most rigs don't list them in a way it can
 read. The rig's own README names them. Install the packages, but **don't let its installer copy
 configs while rigger is on**: it would write over rigger's files
-([why, and what to run instead](docs/rigs.md#a-rigs-own-installer)). For end-4 the
-packages alone are `./setup install-deps`. Then press `SUPER + SHIFT + D`.
+([why, and what to run instead](docs/rigs.md#a-rigs-own-installer)).
+Then press `SUPER + SHIFT + D`.
 
 If you gave the installer no rig, run `rigger install` first, then log out and back in.
 
-To take a rig off the list: `rigger rigs remove end-4`. Its folder stays.
+To take a rig off the list: `rigger rigs remove rig-name`. Its folder stays.
 
 ## Your own keys and layout in every rig
 
