@@ -109,28 +109,40 @@ programs__read() {
     (( (f[4] >> 8 & 0xfff) < 136 || (f[4] >> 8 & 0xfff) > 143 )) || P_ON_TERMINAL[$pid]=1
 }
 
-# Read every process, and which of them live in these units.
+# Read every process, and which of them would end with these units: those in a unit,
+# and in any other that systemd stops together with it (tmux ties each pane's so).
 programs__scan() {
     P_PARENT=() P_BORN=() P_NAME=() P_KIDS=() P_ON_TERMINAL=() P_UNIT=() UNIT_BORN=()
-    local dir unit shown group pids pid
+    local dir unit member shown group pids pid
+    local -a members tied
+    local -A seen=()
     PROGRAMS_WHY="couldn't read which programs are running"
     for dir in "$PROC"/[0-9]*/; do dir="${dir%/}"; programs__read "${dir##*/}" || true; done
     for unit in "$@"; do
-        shown="$(LC_ALL=C systemctl --user show -p ActiveState -p ControlGroup -p Description -p ActiveEnterTimestamp "$unit.scope" 2>/dev/null)" || return 1
-        group="$(sed -n 's/^ControlGroup=//p' <<< "$shown")"
-        # Ended since it was listed: there is nobody in it. Running and with no place
-        # to look: not known.
-        if [[ -z "$group" || ! -d "$CGROUPS$group" ]]; then
-            [[ "$shown" != *ActiveState=active* ]] || return 1
-            continue
-        fi
-        pids="$(cat "$CGROUPS$group/cgroup.procs" 2>/dev/null)" || { [[ ! -d "$CGROUPS$group" ]] || return 1; continue; }
-        for pid in $pids; do
-            # Born since the processes were read, or ended, as this cat has.
-            [[ -n "${P_PARENT[$pid]:-}" ]] || programs__read "$pid" || { [[ ! -d "$PROC/$pid" ]] || return 1; continue; }
-            P_UNIT[$pid]="$unit"
+        members=("$unit.scope")
+        while (( ${#members[@]} )); do
+            member="${members[0]}"; members=("${members[@]:1}")
+            [[ -z "${seen[$member]:-}" ]] || continue
+            seen[$member]=1
+            shown="$(LC_ALL=C systemctl --user show -p ActiveState -p ControlGroup -p Description -p ActiveEnterTimestamp \
+                -p ConsistsOf -p BoundBy -p RequiredBy -- "$member" 2>/dev/null)" || return 1
+            read -ra tied <<< "$(sed -nE 's/^(ConsistsOf|BoundBy|RequiredBy)=//p' <<< "$shown" | tr '\n' ' ')"
+            members+=("${tied[@]}")
+            group="$(sed -n 's/^ControlGroup=//p' <<< "$shown")"
+            # Ended since it was listed: there is nobody in it. Running and with no
+            # place to look: not known.
+            if [[ -z "$group" || ! -d "$CGROUPS$group" ]]; then
+                [[ "$shown" != *ActiveState=active* ]] || return 1
+                continue
+            fi
+            pids="$(cat "$CGROUPS$group/cgroup.procs" 2>/dev/null)" || { [[ ! -d "$CGROUPS$group" ]] || return 1; continue; }
+            for pid in $pids; do
+                # Born since the processes were read, or ended, as this cat has.
+                [[ -n "${P_PARENT[$pid]:-}" ]] || programs__read "$pid" || { [[ ! -d "$PROC/$pid" ]] || return 1; continue; }
+                P_UNIT[$pid]="$unit"
+            done
+            [[ "$member" != "$unit.scope" ]] || programs__unit_born "$unit" "$shown" || return 1
         done
-        programs__unit_born "$unit" "$shown" || return 1
     done
     for pid in "${!P_UNIT[@]}"; do
         # A parent as new as its child. If it has ended, the next reading knows more.

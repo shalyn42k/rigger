@@ -52,6 +52,7 @@ cat > "$TMP/bin/systemctl" <<'F'
 [[ ! -e "$TMP/mute-systemd" ]] || exit 1
 u="${*: -1}"; [[ -d "$RIGGER_CGROUPS/$u" ]] || exit 0
 echo ActiveState=active; echo "ControlGroup=/$u"
+[[ "$u" != *"$RIGGER_UNIT_PREFIX"* || ! -e "$TMP/tied" ]] || echo "ConsistsOf=$(cat "$TMP/tied")"
 # An older rigger's unit has no mark, only the time of day (1000 is 100 after the boot).
 if [[ -e "$TMP/unmarked" ]]; then
     echo "Description=[systemd-run] sh -c x"; echo "ActiveEnterTimestamp=$(LC_ALL=C date -d "@$(cat "$TMP/unmarked")" "+%a %Y-%m-%d %H:%M:%S %Z")"
@@ -78,7 +79,7 @@ bad() { echo "  FAIL $1"; fail=1; }
 PANEL="$(daemons_unit "shell start")"
 # A session with a panel (10) and its command (9), born with the unit at 1000.
 fresh() {
-    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy,taken,no-tray,mute-tray,odd-tray,mute-item,gone-item,mute-systemd,unmarked,late}
+    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy,taken,no-tray,mute-tray,odd-tray,mute-item,gone-item,mute-systemd,unmarked,late,tied}
     mkdir -p "$TMP/proc" "$TMP/cg/$PANEL.scope"
     : > "$TMP/windows"; : > "$TMP/surfaces"; : > "$TMP/icons"; : > "$TMP/moves"
     echo "btime 900" > "$TMP/proc/stat"
@@ -127,6 +128,13 @@ expect "a terminal goes with the shell and the editor in it" "9 10"
 
 fresh; proc 50 1 200 "tmux: server" in; proc 51 50 200 fish in terminal
 expect "a tmux server: no window, but what is in it has a terminal" "9 10"
+
+# tmux ties the unit of each pane to the unit it was started in: systemd stops them
+# together.
+fresh; proc 50 1 200 "tmux: server" in; proc 51 50 200 fish out terminal; proc 52 51 210 vim out terminal
+echo "tmux-spawn-1.scope" > "$TMP/tied"; mkdir "$TMP/cg/tmux-spawn-1.scope"; printf '51\n52\n' > "$TMP/cg/tmux-spawn-1.scope/cgroup.procs"
+expect "tmux: the panel's unit is left to the panel" "9 10"
+[[ ! -s "$TMP/cg/tmux-spawn-1.scope/cgroup.procs" ]] && ok "and a pane is moved out of the unit that would stop with it" || bad "pane left: $(cat "$TMP/cg/tmux-spawn-1.scope/cgroup.procs")"
 
 fresh; proc 50 10 200 pavucontrol in; echo 50 > "$TMP/windows"
 expect "a program the panel runs as its own child" "9 10"

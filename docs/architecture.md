@@ -268,7 +268,9 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   command itself, or draws a panel. It is the person's if it is none of these and
   has a window, a tray icon, a main process that has left, or a child on a
   terminal. Only the scopes the new rig doesn't want are looked at: taking a
-  service out of a shared one would make rigger start a second.
+  service out of a shared one would make rigger start a second. Units that
+  systemd would stop together with them are looked into as well: tmux ties each
+  pane's to the one its server was started in.
 - **Not known is not empty.** The old scopes are stopped only after a whole round of
   asking Hyprland, the tray and systemd and reading `/proc` ended with no program
   left in them. A silent one of these, or a process that can't be read, is a refusal:
