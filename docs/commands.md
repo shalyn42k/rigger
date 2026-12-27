@@ -15,7 +15,9 @@
 the old rig's menu. Some things still close with the old rig: a program with no
 window, tray icon or terminal (what you copied last can be lost with one), one the
 rig starts by itself, and one opened in the first three seconds after the old
-shell came up. If rigger can't keep a program, or can't tell which are yours,
+shell came up. A panel you started by hand in a terminal stays with that terminal, and
+a helper the old panel started late through your program stays with the program: then you
+see something of the old rig next to the new one. If rigger can't keep a program, or can't tell which are yours,
 it closes nothing and says why in a notification: save your work, close what it names
 and choose the rig again.
 

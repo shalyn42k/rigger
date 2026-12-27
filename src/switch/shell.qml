@@ -90,6 +90,7 @@ ShellRoot {
     property bool anyFailed: false
     property bool kept: false             // no new shell will draw: the rig has none, or its own never left
     property string problem: ""           // the `problem:` line: an error at config load
+    property bool refused: false          // or the `refused:` line: programs would have been closed
     property bool switchDone: false
     property bool dismissed: false
     property string logPath: ""
@@ -248,6 +249,7 @@ ShellRoot {
         };
         root.anyFailed = false;
         root.problem = "";
+        root.refused = false;
         root.kept = false;
         root.switchDone = false;
         root.switchT0 = Date.now();
@@ -314,9 +316,12 @@ ShellRoot {
         if (trimmed === "bare" || (trimmed === "kept" && root.baseOk
                 && Object.values(root.baseBg).every(l => l.length > 0)))
             root.kept = true;
-        const p = /^problem: (.*)$/.exec(trimmed);
+        const p = /^(problem|refused): (.*)$/.exec(trimmed);
         if (p) {
-            root.problem = p[1];
+            // Both can come: what keeps the old rig on the screen matters more.
+            if (!root.refused)
+                root.problem = p[2];
+            root.refused = root.refused || p[1] === "refused";
             return;
         }
         // Completion is detected by content, not by the process exiting (we don't
@@ -386,7 +391,7 @@ ShellRoot {
 
     Timer {
         id: problemHold
-        interval: 4000
+        interval: root.refused ? 10000 : 4000   // there is a command to read
         onTriggered: root.fadeOutAndQuit("problem")
     }
 
@@ -842,7 +847,8 @@ ShellRoot {
 
                         Text {
                             width: parent.width
-                            text: "The config had an error while loading"
+                            text: root.refused ? "Your programs would have been closed"
+                                               : "The config had an error while loading"
                             wrapMode: Text.Wrap
                             color: Tokens.c.primary
                             font.pixelSize: 14

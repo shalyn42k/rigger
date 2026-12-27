@@ -470,8 +470,9 @@ cmd_switch() {
     fi
 
     # Later, before the old rig's programs are stopped, Hyprland and the tray have to
-    # say which are the person's. If they don't answer now, don't begin.
-    if [[ -z "$CLOSE_PROGRAMS" ]] && have_session && [[ -n "$(daemons_running)" ]] && ! programs_can_tell; then
+    # say which are the person's. If they don't answer now, don't begin. Not without
+    # WAYLAND_DISPLAY: then that stage stops nothing.
+    if [[ -z "$CLOSE_PROGRAMS" && -n "${WAYLAND_DISPLAY:-}" && -n "$(daemons_running)" ]] && ! programs_can_tell; then
         sw_now; sw_span programs fail "$SW_NOW"; sw_end "${old:-<none>}"
         echo "stage programs fail"
         programs_say_refused "nothing was changed" "choose $name again" "rigger switch $(shell_word "$name") --close-programs"

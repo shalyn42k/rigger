@@ -275,8 +275,8 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   asking Hyprland, the tray and systemd and reading `/proc` ended with no program
   left in them. A silent one of these, or a process that can't be read, is a refusal:
   before the switch if it shows there, else nothing is stopped, the daemons stage
-  fails, `session` keeps the old rig, and a notification says why or names the
-  program. `--close-programs` goes on without asking; not `--force`, which the
+  fails, `session` keeps the old rig, and the `refused:` line (the switcher shows it)
+  and a notification say why or name the program. `--close-programs` goes on without asking; not `--force`, which the
   switcher passes by itself.
 - **A scope's birth is in its description** (`rigger born=<n>`): hundredths of a second
   since the boot with sleep counted, as `/proc` gives them for a process. systemd's

@@ -665,7 +665,17 @@ for force in "" --force; do
         && [ "$(last)" = "active: one" ] && [ "$(cat "$S/active")" = "$active_before" ] && [ "$(cat "$S/links")" = "$manifest_before" ] && ! signalled \
         && ok "Hyprland doesn't say which windows there are${force:+, $force}: nothing begins" || bad "exit $RC: $OUT"
 done
+printf '%s\n' "$OUT" | grep -q '^refused: .*rigger switch two --close-programs$' && ok "the switcher gets the reason and the way out, on one line" || bad "refused: $OUT"
+# The notification daemon may be the very panel that hangs.
+printf '#!/bin/sh\ntrap "" TERM; exec sleep 25\n' > "$FAKEBIN/notify-send"; started="$(date +%s)"; wrun two
+[ "$RC" -eq 1 ] && [ "$(last)" = "active: one" ] && [ "$(( $(date +%s) - started ))" -lt 5 ] && ok "a notification nobody takes doesn't hold the switch" || bad "after $(( $(date +%s) - started )) s: $OUT"
+printf '#!/bin/sh\necho "notify-send $*" >> "%s/calls.log"\n' "$TMP" > "$FAKEBIN/notify-send"
 rm -f "$TMP/silent" "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"
+# A shell with no name of the session in it: refused before the first step, not in
+# the middle.
+: > "$TMP/calls.log"; RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch two 2>&1)" || RC=$?
+[ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [ "$(cat "$S/active")" = "$active_before" ] && ! signalled \
+    && ok "no session to ask: nothing begins" || bad "no session: exit $RC: $OUT"
 : > "$TMP/calls.log"; both; WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
 grep -q '^clients' "$TMP/calls.log" && bad "login looked for programs" || ok "login does not look for programs"
 cp "$TMP/hyprctl.plain" "$FAKEBIN/hyprctl"; cp "$TMP/busctl.plain" "$FAKEBIN/busctl"; cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"

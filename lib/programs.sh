@@ -284,15 +284,21 @@ programs_move() {
 
 # ── saying so ──────────────────────────────────────────────────────────────
 
-# The switcher shows no reason for a failure, so it goes out as a notification:
-# nothing has been stopped, and the old panel is there to show it.
+# Nothing has been stopped, and the person has to learn why. With a command to go on
+# with it is a switch, and the switcher shows the `refused:` line; without one the
+# words are for a terminal. The notification too, but not for long: the one who would
+# show it may be the very panel that hangs.
 #   $1  what did not happen: the heading
 #   $2  how to try again
 #   $3  the command that goes on and closes them, if there is one
 programs_say_refused() {
     local why="rigger can't tell which programs to keep open: $PROGRAMS_WHY. Nothing was closed. In a moment, $2"
     [[ -z "$PROGRAMS_LEFT" ]] || why="It would close $PROGRAMS_LEFT. Save your work there, close it and $2"
-    [[ -z "$3" ]] || why+=". To go on and let rigger close programs: $3"
-    echo "rigger: $1. $why" >&2
-    command -v notify-send >/dev/null && notify-send "rigger: $1" "$why" || true
+    if [[ -n "$3" ]]; then
+        why+=". Or save your work and let rigger close programs, in a terminal: $3"
+        echo "refused: $1. $why"
+    else
+        echo "rigger: $1. $why" >&2
+    fi
+    command -v notify-send >/dev/null && timeout -k 0.2 2 notify-send "rigger: $1" "$why" >/dev/null 2>&1 || true
 }
