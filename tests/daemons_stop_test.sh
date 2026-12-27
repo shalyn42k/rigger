@@ -92,11 +92,14 @@ esac
 exit 0
 EOF2
 printf '#!/usr/bin/env bash\necho "busctl $*" >> "%s"\n[[ "$*" != *NameHasOwner* ]] || echo "b false"\nexit 0\n' "$LOG" > "$TMP/bin/busctl"
-chmod +x "$TMP/bin/systemd-run" "$TMP/bin/systemctl" "$TMP/bin/busctl"
+# A Hyprland with no windows: without an answer nothing would be stopped.
+printf '#!/bin/sh\ncase "$1" in clients) echo "[]" ;; layers) echo "{}" ;; esac\n' > "$TMP/bin/hyprctl"
+chmod +x "$TMP/bin/systemd-run" "$TMP/bin/systemctl" "$TMP/bin/busctl" "$TMP/bin/hyprctl"
 export PATH="$TMP/bin:$PATH"
 export UNITS LOG BOUND_MS=$(( BOUND * 1000 ))
 unset DBUS_SESSION_BUS_ADDRESS
-for s in systemctl systemd-run busctl; do
+export HYPRLAND_INSTANCE_SIGNATURE=test
+for s in systemctl systemd-run busctl hyprctl; do
     [[ "$(command -v "$s")" == "$TMP/bin/$s" ]] || { echo "FAIL guard: $s not stubbed"; exit 1; }
 done
 

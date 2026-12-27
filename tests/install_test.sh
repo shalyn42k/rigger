@@ -327,7 +327,8 @@ run --no-deps >/dev/null
 [[ "$(cat "$TMP/git.log")" == "clone -q "* ]] && ok "output to a pipe: a quiet download" || bad "pipe: $(cat "$TMP/git.log")"
 fresh home7
 : > "$TMP/git.log"
-out="$(script -qec "bash '$TMP/get/install.sh' --no-deps" /dev/null < /dev/null)"
+# script runs it through $SHELL, which is still the fish of a check above.
+out="$(SHELL=/bin/sh script -qec "bash '$TMP/get/install.sh' --no-deps" /dev/null < /dev/null)"
 [[ "$(cat "$TMP/git.log")" == "clone --progress "* && "$out" == *"Cloning into"* && "$out" == *downloaded* ]] \
     && ok "on a terminal: git says how far it is" || bad "terminal: $(cat "$TMP/git.log") $out"
 rm -f "$TMP/fakebin/git"
