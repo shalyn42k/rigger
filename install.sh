@@ -14,12 +14,13 @@
 # What it never does: run pacman without asking, throw away local changes in
 # the clone, or touch a rigger installed from the AUR.
 #
-#   --yes        answer yes to every question (packages included)
+#   --yes        answer yes to every question (packages included) except logging out
 #   --no-deps    don't install packages, only report the missing ones
 #   --dir <dir>  where the clone lives (default ~/.local/share/rigger)
 #
 # RIGGER_REPO and RIGGER_BRANCH pick another source, RIGGER_TTY where answers
-# are read from; the tests use them.
+# are read from, RIGGER_LOGOUT_WAIT the seconds to wait for the session to end; the
+# tests use them.
 set -euo pipefail
 
 # The braces run to the last line. bash reads all of it before it runs any of it:
@@ -341,7 +342,10 @@ log_out() {
 if ! $was_on && ! $YES && [[ -n "$TTY" && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
     printf '\n    Rigger starts at your next login. Save what you have open: every window closes.\n'
     if ask "Log out now?" n; then
-        log_out >/dev/null 2>&1 || warn "that didn't work: log out yourself"
+        log_out >/dev/null 2>&1 || true
+        # It may say ok and stay. When it works, this terminal closes first.
+        sleep "${RIGGER_LOGOUT_WAIT:-3}"
+        if hyprctl version >/dev/null 2>&1; then warn "you are still logged in: log out yourself"; fi
     else
         info "Not now, then. Its keys work after you log out and back in."
     fi

@@ -11,6 +11,6 @@ git switch develop
 ```
 
 - `pre-push` lets only `main` and tags go to the public repo.
-- `commit-msg` refuses a message with a co-author line or "Generated with".
+- `commit-msg` refuses a message with a co-author line or a "Generated with Claude" line.
 
 Release: merge `develop` into `main`, tag, then `git push public main --tags`.

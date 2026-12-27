@@ -36,8 +36,9 @@ curl -fsSL https://raw.githubusercontent.com/shalyn42k/rigger/main/install.sh | 
 ```
 
 It asks before it installs packages, then asks where your rigs are: name at least
-one. At the end it offers to log you out: rigger starts at your next login. Then press `SUPER + SHIFT + D`. To update, run the same
-command again.
+one. Rigger starts at your next login: a first install, run in a terminal inside
+Hyprland, offers to log you out at the end. Then press `SUPER + SHIFT + D`. To update,
+run the same command again.
 
 **Which rigs work**
 
@@ -145,8 +146,8 @@ may quote a line of your config. [What else helps](docs/commands.md#reporting-a-
 
 ## License
 
-[GPL-3.0](LICENSE), copyright 2026 shalyn42k. Versions up to 0.7.2 came out under MIT and
-stay under it. The rigs in the pictures and their wallpapers stay under their own
+Copyright (C) 2026 shalyn42k. Rigger is under the [GPL-3.0](LICENSE); versions up to 0.7.2
+came out under MIT and stay under it. The rigs in the pictures and their wallpapers stay under their own
 licences: caelestia and end-4 GPL-3.0, serpantinum AGPL-3.0.
 
 The settings window, its keyboard map in particular, was inspired by [hyprKCS](https://github.com/kosa12/hyprKCS).

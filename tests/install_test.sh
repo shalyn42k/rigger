@@ -349,6 +349,7 @@ out="$(run --no-deps)"
 cat > "$TMP/fakebin/hyprctl" <<EOF
 #!/usr/bin/env bash
 echo "hyprctl \$*" >> "$TMP/exit.log"
+if [[ "\$1" == version ]]; then [[ -n "\${FAKE_STAYS:-}" ]]; exit; fi
 [[ "\$1" == dispatch ]] || exit 0
 [[ -n "\${FAKE_OLD_CONFIG:-}" && "\$2" == hl.* ]] && echo "Invalid dispatcher" || echo ok
 EOF
@@ -360,6 +361,7 @@ case "\$1" in
 esac
 EOF
 chmod +x "$TMP/fakebin/"*;
+export RIGGER_LOGOUT_WAIT=0
 exits() { grep -E "dispatch|uwsm|hyprshutdown" "$TMP/exit.log" 2>/dev/null; }
 # <home> <answer to the question>: a first install inside a session.
 first() {
@@ -370,6 +372,9 @@ first() {
 first out1 y
 [[ "$out" == *"every window closes"*"Log out now? [y/N]"* ]] && ok "a first install asks, and says that every window closes" || bad "question: $out"
 [[ $code == 0 && "$(exits)" == "hyprctl dispatch hl.dsp.exit()" ]] && ok "yes: Hyprland is told to exit" || bad "yes: $code $(exits)"
+[[ "$out" != *"still logged in"* ]] && ok "and nothing more is said when it does" || bad "gone: $out"
+FAKE_STAYS=1 first out1b y
+[[ $code == 0 && "$out" == *"still logged in"*"log out yourself"* ]] && ok "Hyprland says ok and stays: you are told to log out yourself" || bad "stays: $code $out"
 FAKE_OLD_CONFIG=1 first out2 y
 [[ "$(exits)" == *$'\n'"hyprctl dispatch exit" ]] && ok "a session on the old config format gets the old word" || bad "old config: $(exits)"
 FAKE_UWSM=1 first out3 y
