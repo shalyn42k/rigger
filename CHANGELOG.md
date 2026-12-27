@@ -8,6 +8,9 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - A switch no longer closes the programs you opened from the old rig's menu: Spotify,
   Steam, a terminal with what runs in it. If one can't be kept, rigger closes nothing
   and says which.
+- Uninstall names your files that nothing reads any more (`hypr-local`, shared keys,
+  changed keys, actions), warns first if your monitors are set there, and gives the line
+  that keeps `hypr-local` working.
 - The installer says in every question about rigs that Enter finishes.
 - The first download shows how far it is.
 - At the end of a first install you are asked whether to log out now, since rigger starts at

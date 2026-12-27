@@ -31,6 +31,33 @@ ln -sfn ~/.local/share/rigger/.config/hypr-shared ~/.config/hypr-shared
 hyprctl reload
 ```
 
+## What stops working
+
+Some files are read only by rigger. Uninstall says so before it changes anything, leaves
+them in place and names the ones you have:
+
+- `~/.config/hypr-local/hyprland.lua`: this machine's monitors, keyboard layout and keys.
+  Without it a monitor may go dark or change its refresh rate.
+- `~/.config/rigger/contract.conf`: the keys shared by every rig.
+- `binds` and `actions/` in `~/.config/rigger/rigs/<rig>/`: keys you changed in a rig and
+  your own actions for it.
+
+The keys in the last two work only through rigger: write the ones you need into your own
+config.
+
+To keep the first one, put this line at the end of your `~/.config/hypr/hyprland.lua`:
+
+```lua
+if not __rigger then dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end
+```
+
+If your dotfiles keep a file for your own lines, put it there: an update won't take it
+away. In caelestia that is `~/.config/caelestia/hypr-user.lua`. The line does nothing
+while rigger is on, so installing rigger again gives no key twice. A `hyprland.conf`
+can't load the file: write what you need there by hand.
+
+## What stays
+
 Rigger itself stays: uninstall ends with where the program and the `rigger` command
 are and, for a clone in the usual place with no changes of yours, how to delete them.
 

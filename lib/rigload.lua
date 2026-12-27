@@ -136,6 +136,9 @@ function M.load(rig, config, want_starts)
     local hl, live, _, calls = hl_stub.new()
     _G.hl = hl
     _G.__rig = nil
+    -- Live this table is entry.lua's. A config asks for it to know that rigger loads
+    -- hypr-local (the line `rigger uninstall` prints).
+    _G.__rigger = {}
     _G.HOME = os.getenv("HOME")
     _G.is_file_exists = function(path)
         local f = io.open(path, "r")

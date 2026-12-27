@@ -570,6 +570,53 @@ start pre;  rm -r "${H:?}"; agree "a folder, hypr is missing"
 start link; rm -r "${H:?}"; mkdir "$H"; agree "a link, hypr is empty"
 start link; rm -r "${H:?}"; userconf "$H"; agree "a config of the user's is there already"
 
+# ── what stops working ──────────────────────────────────────────────────────
+# Without rigger nothing reads these files. Uninstall names those there are, says
+# that they stay, and gives the line that loads hypr-local from the user's config.
+mine() { mkdir -p "$C/hypr-local"; printf 'hl.monitor({ output = "DP-1" })\nhl.bind("SUPER + U", 1)\n' > "$C/hypr-local/hyprland.lua"; }
+luaconf() { USERFP=""; rm "$P/hyprland.conf"; printf '%s\n' "${1:--- mine}" > "$P/hyprland.lua"; }
+start pre; un
+hasnt "none of these files: nothing about them" "$OUT$ERR" "no longer read"
+hasnt "and no warning" "$ERR" "your own keys"
+start pre; luaconf; mkdir -p "$C/rigger/rigs/alpha/actions" "$C/rigger/rigs/none"; mine
+echo 'launcher = SUPER + D' > "$C/rigger/contract.conf"; echo 'SUPER + A = SUPER + B' > "$C/rigger/rigs/alpha/binds"
+: > "$C/rigger/rigs/alpha/actions/lock"; : > "$C/rigger/rigs/none/binds"
+un; code "what stops working" 0
+has "hypr-local is named" "$OUT" "~/.config/hypr-local/hyprland.lua"
+has "and the shared keys" "$OUT" "~/.config/rigger/contract.conf"
+has "and a rig's changed keys" "$OUT" "~/.config/rigger/rigs/alpha/binds"
+has "and a rig's own actions" "$OUT" "~/.config/rigger/rigs/alpha/actions"
+hasnt "an empty file is not" "$OUT" "rigs/none"
+has "where the line goes" "$OUT" "at the end of ~/.config/hypr/hyprland.lua"
+has "a monitor is spoken of before anything is changed" "$ERR" "a monitor may go dark"
+has "and the keys too" "$ERR" "your own keys kept with rigger stop working after this"
+has "what to do with the rest" "$OUT" "the keys in the others work only through rigger"
+is "the files are still there" test -s "$C/hypr-local/hyprland.lua" -a -s "$C/rigger/contract.conf"
+# The line itself, as printed, in a real lua.
+line="$(grep -o 'if not __rigger then .*' <<< "$OUT")"
+echo 'print("read")' > "$C/hypr-local/hyprland.lua"
+[[ -n "$line" && "$(lua -e "$line")" == read ]] && ok "the line loads the file" || bad "the line: '$line'"
+[[ -n "$line" && -z "$(lua -e "__rigger = {} $line")" ]] && ok "and not when rigger is on again" || bad "twice with rigger: '$line'"
+[[ -n "$line" && "$(env -u XDG_CONFIG_HOME lua -e "$line")" == read ]] && ok "also with no XDG_CONFIG_HOME" || bad "no XDG_CONFIG_HOME"
+
+start pre; mine; un
+has "a hyprland.conf comes back: the file is named" "$OUT" "~/.config/hypr-local/hyprland.lua"
+hasnt "but no lua line for it" "$OUT" "if not __rigger"
+has "and why" "$OUT" "is not in lua"
+hasnt "hypr-local alone: nothing about others" "$OUT" "work only through rigger"
+start pre; echo 'launcher = SUPER + D' > "$C/rigger/contract.conf"; un
+has "shared keys alone: a warning" "$ERR" "your own keys"
+hasnt "but not about monitors" "$ERR" "monitor"
+has "and what to do" "$OUT" "the keys in them work only through rigger"
+hasnt "and no line for hypr-local" "$OUT" "if not __rigger"
+sandbox none; inst; mine; un; code "no config before rigger" 0
+has "no config before rigger: the file is named" "$OUT" "~/.config/hypr-local/hyprland.lua"
+hasnt "with no line" "$OUT" "if not __rigger"
+start pre; luaconf 'dofile(os.getenv("HOME") .. "/.config/hypr-local/hyprland.lua")'; mine; un
+hasnt "a config that loads it by itself: not said" "$OUT$ERR" "hypr-local"
+start pre; luaconf '-- see hypr-local'; mine; un
+has "a comment about it doesn't count" "$OUT" "if not __rigger"
+
 # ── the program itself ──────────────────────────────────────────────────────
 sandbox pre
 prog="$XDG_DATA_HOME/rigger"; mkdir -p "$XDG_DATA_HOME" "$HOME/.local/bin"

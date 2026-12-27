@@ -1455,6 +1455,77 @@ say_program() {
     fi
 }
 
+# What the user wrote for rigger and nothing will read any more, looked at before
+# uninstall changes anything and said to them then: afterwards the screen may be dark.
+# UNREAD is the files in rigger's own folder. LOCAL_STOPS is about hypr-local: empty
+# when there is none or the config about to come back loads it itself, `lua` or
+# `other` by what that config is written in. Never fails.
+UNREAD=()
+LOCAL_STOPS=""
+unread_look() {
+    local file dir
+    for file in "$RIGGER_CONFIG/contract.conf" "$RIGGER_CONFIG"/rigs/*/binds; do
+        [[ ! -s "$file" ]] || UNREAD+=("$file")
+    done
+    for file in "$RIGGER_CONFIG"/rigs/*/actions; do
+        [[ -z "$(ls -A "$file" 2>/dev/null)" ]] || UNREAD+=("$file")
+    done
+    file="$CONFIG_HOME/hypr-local/hyprland.lua"
+    if [[ -s "$file" ]]; then
+        dir="$(links_returning)" || true
+        if [[ -z "$dir" ]] || ! grep -RhI --include='*.lua' hypr-local "$dir/" 2>/dev/null | grep -qvE '^[[:space:]]*--'; then
+            LOCAL_STOPS=other
+            [[ -z "$dir" || ! -e "$dir/hyprland.lua" ]] || LOCAL_STOPS=lua
+        fi
+    fi
+    [[ -n "$LOCAL_STOPS" ]] || (( ${#UNREAD[@]} )) || return 0
+    {
+        echo "rigger: your own keys kept with rigger stop working after this; the files stay,"
+        echo "  and the end says how to keep them"
+        if [[ -n "$LOCAL_STOPS" ]] && grep -qE '^[^-]*hl\.monitor' "$file" 2>/dev/null; then
+            echo "rigger: $(links__short "$file") sets your monitors, and nothing reads it after this:"
+            echo "  a monitor may go dark or change its refresh rate. What to do is said at the end."
+        fi
+    } >&2
+    return 0
+}
+
+say_unread() {
+    local file what others="the others" name
+    name="$(links__short "$CONFIG_HOME/hypr-local/hyprland.lua")"
+    [[ -n "$LOCAL_STOPS" ]] || (( ${#UNREAD[@]} )) || return 0
+    echo
+    echo "no longer read, now that rigger is off; the files are in place:"
+    if [[ -n "$LOCAL_STOPS" ]]; then
+        echo "  $name  (this machine's monitors, keyboard layout and keys)"
+    else
+        others="them"
+    fi
+    for file in "${UNREAD[@]}"; do
+        case "$file" in
+            */contract.conf) what="keys shared by every rig" ;;
+            */binds)         what="keys you changed in that rig" ;;
+            *)               what="your own actions for that rig" ;;
+        esac
+        file="$(links__short "$file")"
+        echo "  ${file//[[:cntrl:]]/?}  ($what)"
+    done
+    if (( ${#UNREAD[@]} )); then
+        echo "the keys in $others work only through rigger: write the ones you need into your own config"
+    fi
+    case "$LOCAL_STOPS" in
+        lua)
+            echo "to keep $name working, put this line at the end of $(links__short "$CONFIG_HOME/hypr/hyprland.lua"),"
+            echo "or in the file that config keeps for your own lines; it does nothing while rigger is on:"
+            echo '  if not __rigger then dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' ;;
+        other)
+            echo "your own Hyprland config is not in lua, or there is none: what $name sets"
+            echo "has to be written there by hand" ;;
+    esac
+    echo
+    return 0
+}
+
 cmd_uninstall() {
     local line force=0 again="rigger uninstall"
     local shared="$CONFIG_HOME/hypr-shared"
@@ -1465,6 +1536,7 @@ cmd_uninstall() {
     esac
     (( $# <= 1 )) || usage
     uninstall_may_go_on "$force" || exit 1
+    unread_look
     if ! links_release_all; then
         {
             echo "rigger: uninstall isn't finished."
@@ -1508,6 +1580,7 @@ cmd_uninstall() {
     echo "  the daemons the last rig started keep running until you log out; nothing starts them again"
     echo "  the GTK theme and colours stay as the last rig set them"
     adopt_report
+    say_unread
     say_program
 }
 
