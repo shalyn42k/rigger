@@ -9,6 +9,7 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 - The first download shows how far it is.
 - At the end of a first install you are asked whether to log out now, since rigger starts at
   the next login. Enter means no.
+- Rigger is under GPL-3.0 from this version on. What came out under MIT stays under MIT.
 
 ## 0.7.2
 

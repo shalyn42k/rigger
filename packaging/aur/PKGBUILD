@@ -14,7 +14,7 @@ pkgrel=1
 pkgdesc="Switch your whole Hyprland desktop (config, keybinds, theme, shell) with one keypress"
 arch=('any')
 url="https://github.com/shalyn42k/rigger"
-license=('MIT')
+license=('GPL-3.0-only')
 depends=(
     'bash'
     'hyprland'
