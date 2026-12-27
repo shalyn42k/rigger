@@ -41,11 +41,11 @@ PROGRAMS_WHY=""
 
 # Which processes have a window and which draw a panel.
 programs__ask_hyprland() {
-    HAS_WINDOW=() HAS_SURFACE=()
     local windows surfaces pid nobody
     PROGRAMS_WHY="Hyprland doesn't say which windows are open"
     have_session || return 1
     for _ in 1 2 3; do
+        HAS_WINDOW=() HAS_SURFACE=()
         windows="$(timeout -k 0.2 1 hyprctl clients -j 2>/dev/null)" || continue
         surfaces="$(timeout -k 0.2 1 hyprctl layers -j 2>/dev/null)" || continue
         [[ "$windows" == \[* && "$surfaces" == \{* ]] || continue
@@ -58,6 +58,9 @@ programs__ask_hyprland() {
         fi
         for pid in $(programs__pids "$windows"); do HAS_WINDOW[$pid]=1; done
         for pid in $(programs__pids "$surfaces"); do HAS_SURFACE[$pid]=1; done
+        # Something is there and no process was found in it: written in another way.
+        (( ${#HAS_WINDOW[@]} )) || [[ "${windows//[[:space:]]/}" == "[]" ]] || continue
+        (( ${#HAS_SURFACE[@]} )) || [[ "$surfaces" != *'"namespace"'* ]] || continue
         return 0
     done
     # An old tmux keeps the name of the session it was started in.
@@ -302,6 +305,7 @@ programs_move() {
 #   $3  the command that goes on and closes them, if there is one
 programs_say_refused() {
     local why="rigger can't tell which programs to keep open: $PROGRAMS_WHY. In a moment, $2"
+    [[ "$PROGRAMS_WHY" != *" belongs to" ]] || why="${why/%In a moment, "$2"/Close it, then $2}"
     [[ -z "$PROGRAMS_LEFT" ]] || why="It would close $PROGRAMS_LEFT. Save your work there, close it and $2"
     if [[ -n "$3" ]]; then
         why+=". Or save your work and let rigger close programs, in a terminal: $3"

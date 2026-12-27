@@ -669,6 +669,10 @@ printf '%s\n' "$OUT" | grep -q '^refused: .*rigger switch two --close-programs$'
 # The notification daemon may be the very panel that hangs.
 printf '#!/bin/sh\ntrap "" TERM; exec sleep 25\n' > "$FAKEBIN/notify-send"; started="$(date +%s)"; wrun two
 [ "$RC" -eq 1 ] && [ "$(last)" = "active: one" ] && [ "$(( $(date +%s) - started ))" -lt 5 ] && ok "a notification nobody takes doesn't hold the switch" || bad "after $(( $(date +%s) - started )) s: $OUT"
+# The rig that is on, chosen again: usually nothing has to stop, so it isn't asked first.
+started="$(date +%s)"; wrun one
+printf '%s\n' "$OUT" | grep -qx 'stage links ok' && ok "the rig that is on: only the daemons stage asks" || bad "refresh: exit $RC: $OUT"
+[ "$RC" -eq 1 ] && [ "$(( $(date +%s) - started ))" -lt 9 ] && ok "and its notifications don't hold it either" || bad "exit $RC after $(( $(date +%s) - started )) s"
 printf '#!/bin/sh\necho "notify-send $*" >> "%s/calls.log"\n' "$TMP" > "$FAKEBIN/notify-send"
 rm -f "$TMP/silent" "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"
 # A shell with no name of the session in it: refused before the first step, not in
