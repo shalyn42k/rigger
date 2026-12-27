@@ -49,7 +49,9 @@ done
 # writes an (empty) autostart list as entry.lua would: in a session, a switch
 # without one is a failed daemons stage. The no-collect flag plays that case.
 # `locked -j` is answered by the shell snippet in $TMP/lock, when there is one.
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nif [ "$1" = reload ] && [ -e "%s/reload" ]; then . "%s/reload"; fi\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" != clients ] || echo "[]"; [ "$1" != layers ] || echo "{}"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nif [ "$1" = reload ] && [ -e "%s/reload" ]; then . "%s/reload"; fi\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
+# No tray on the bus.
+printf '#!/bin/sh\necho "busctl $*" >> "%s/calls.log"\ncase "$*" in *NameHasOwner*) echo "b false" ;; esac\n' "$TMP" > "$FAKEBIN/busctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
@@ -554,7 +556,7 @@ cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
 cat > "$FAKEBIN/busctl" <<FAKE
 #!/bin/sh
 echo "busctl \$*" >> "$TMP/calls.log"
-case "\$*" in *" list "*) exit 0 ;; esac
+case "\$*" in *" list "*) exit 0 ;; *NameHasOwner*) echo "b false"; exit 0 ;; esac
 [ ! -e "$TMP/bus-hangs" ] || { trap '' TERM; exec sleep 8; }
 [ -e "$TMP/owner" ] || exit 1
 case "\$*" in
@@ -621,8 +623,8 @@ echo "50 (editor) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 90000 0" > "$TMP/proc/50
 { echo '#!/bin/sh'; echo "if [ \"\$1\" = clients ]; then echo \"\$*\" >> '$TMP/calls.log'; [ ! -e '$TMP/silent' ] || exit 1; printf '[{\\n    \"pid\": 50,\\n}]\\n'; exit 0; fi"
   echo "if [ \"\$1\" = layers ]; then printf '{\\n    \"pid\": 10\\n}\\n'; exit 0; fi"; echo "exec '$TMP/hyprctl.plain' \"\$@\""; } > "$FAKEBIN/hyprctl"
 { echo '#!/bin/sh'; echo "echo \"busctl \$*\" >> '$TMP/calls.log'"
-  echo "case \"\$*\" in *StartTransientUnit*) [ ! -e '$TMP/refuse' ] || exit 1; sed -i '/^50\$/d' '$TMP/cg/$scope/cgroup.procs' ;; esac"; } > "$FAKEBIN/busctl"
-printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%s loaded active running x";; *" show "*) echo ActiveEnterTimestamp=@1000; echo "ControlGroup=/%s";; esac\nexit 0\n' "$TMP" "$scope" "$scope" > "$FAKEBIN/systemctl"
+  echo "case \"\$*\" in *NameHasOwner*) echo 'b false' ;; *StartTransientUnit*) [ ! -e '$TMP/refuse' ] || exit 1; sed -i '/^50\$/d' '$TMP/cg/$scope/cgroup.procs' ;; esac"; } > "$FAKEBIN/busctl"
+printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%s loaded active running x";; *" show "*) echo "Description=rigger born=10000: x"; echo "ControlGroup=/%s";; esac\nexit 0\n' "$TMP" "$scope" "$scope" > "$FAKEBIN/systemctl"
 both() { printf '10\n50\n' > "$TMP/cg/$scope/cgroup.procs"; }
 both; wrun one; both; : > "$TMP/calls.log"; wrun two
 moved="$(grep -n StartTransientUnit "$TMP/calls.log" | head -1 | cut -d: -f1 || true)"
@@ -642,13 +644,27 @@ grep -q '^notify-send rigger: the switch to two is half done It would close edit
 RC=0; : > "$TMP/calls.log"
 WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two --close-programs >/dev/null 2>&1 || RC=$?
 [ "$RC" -eq 0 ] && signalled && ! grep -q StartTransientUnit "$TMP/calls.log" && ok "--close-programs goes on without moving anything" || bad "exit $RC"
+both; RC=0; : > "$TMP/calls.log"
+OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons 2>&1)" || RC=$?
+[ "$RC" -ne 0 ] && ! signalled && [[ "$OUT" == *"were not changed"*"editor"*"run rigger daemons again"* && "$OUT" != *"half done"* ]] \
+    && ok "rigger daemons: the same, and it doesn't speak of a switch" || bad "daemons: exit $RC: $OUT"
 rm -f "$TMP/refuse"; unset PROGRAMS_LIMIT
+
+# A second unit, that the next rig wants too: nobody looks into it or stops it.
+common="$( . "$REPO/lib/daemons.sh"; daemons_unit "applet")"
+both; wrun one; both; printf 'applet\0' > "$TMP/wanted"; cp "$FAKEBIN/systemctl" "$TMP/systemctl.one"
+sed -i "s|echo \"$scope loaded active running x\"|echo \"$scope loaded active running x\"; echo \"$common.scope loaded active running x\"|" "$FAKEBIN/systemctl"
+: > "$TMP/calls.log"; wrun two
+[ "$RC" -eq 0 ] && grep -q StartTransientUnit "$TMP/calls.log" && grep "^systemctl --user stop" "$TMP/calls.log" | grep -q "$scope" \
+    && ! grep -E "^systemctl --user.* (show|stop|kill) " "$TMP/calls.log" | grep -q "$common" \
+    && ok "a unit both rigs share is neither read nor stopped" || bad "shared: exit $RC: $(cat "$TMP/calls.log")"
+cp "$TMP/systemctl.one" "$FAKEBIN/systemctl"; rm -f "$TMP/wanted"
 
 both; wrun one; both; active_before="$(cat "$S/active")"; manifest_before="$(cat "$S/links")"
 : > "$TMP/silent"; echo $$ > "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"; : > "$TMP/calls.log"
 for force in "" --force; do
     RC=0; OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch two $force 2>&1)" || RC=$?
-    [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [[ "$OUT" == *"Hyprland doesn't answer"*"Nothing was changed"* ]] \
+    [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [[ "$OUT" == *"nothing was changed"*"Hyprland doesn't say which windows are open"* ]] \
         && [ "$(last)" = "active: one" ] && [ "$(cat "$S/active")" = "$active_before" ] && [ "$(cat "$S/links")" = "$manifest_before" ] && ! signalled \
         && ok "Hyprland doesn't say which windows there are${force:+, $force}: nothing begins" || bad "exit $RC: $OUT"
 done

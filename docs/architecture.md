@@ -265,15 +265,25 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   stopped. So before the old scopes are stopped, every program in them moves into a
   scope of its own (`app-rigger-…`, made with `StartTransientUnit`). It is the
   rig's if it was born within 3 s of its scope, was started by the autostart
-  command itself, or draws the panel. It is the person's if it is none of these and
+  command itself, or draws a panel. It is the person's if it is none of these and
   has a window, a tray icon, a main process that has left, or a child on a
   terminal. Only the scopes the new rig doesn't want are looked at: taking a
-  service out of a shared one would make rigger start a second. If Hyprland doesn't
-  say which windows there are, the switch doesn't begin; if a program can't be
-  moved, nothing is stopped, the daemons stage fails, `session` keeps the old rig,
-  and a notification names it. `--close-programs` goes on without moving anything;
-  not `--force`, which the switcher passes by itself. A program with none of the
-  signs goes down as before, and so does one opened within those 3 s.
+  service out of a shared one would make rigger start a second.
+- **Not known is not empty.** The old scopes are stopped only after a whole round of
+  asking Hyprland, the tray and systemd and reading `/proc` ended with no program
+  left in them. A silent one of these, or a process that can't be read, is a refusal:
+  before the switch if it shows there, else nothing is stopped, the daemons stage
+  fails, `session` keeps the old rig, and a notification says why or names the
+  program. `--close-programs` goes on without asking; not `--force`, which the
+  switcher passes by itself.
+- **A scope's birth is in its description** (`rigger born=<n>`): hundredths of a second
+  since the boot with sleep counted, as `/proc` gives them for a process. systemd's
+  own times are the time of day, which a clock set after login moves, and one that
+  stops while the machine sleeps.
+- Known and left: a program with none of the signs goes down as before, as does one
+  opened within those 3 s or with no window yet. A helper the panel starts late
+  through a program goes with that program. A panel started by hand in a terminal
+  goes with the terminal, and then there are two.
 - **Music goes on across a switch.** A rig may bring its own sound engine; when
   it leaves, its output disappears and a browser pauses the page by itself.
   `daemons_sync` notes the MPRIS players that are `Playing` before it stops

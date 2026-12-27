@@ -6,8 +6,8 @@ line to "Unreleased" in the same commit; a release gives the section its number.
 ## Unreleased
 
 - A switch no longer closes the programs you opened from the old rig's menu: Spotify,
-  Steam, a terminal with what runs in it. If one can't be kept, rigger closes nothing
-  and says which.
+  a terminal with what runs in it. If one can't be kept, rigger closes nothing and
+  says why.
 - Uninstall names your files that nothing reads any more (`hypr-local`, shared keys,
   changed keys, actions), warns first if your monitors are set there, and gives the line
   that keeps `hypr-local` working.

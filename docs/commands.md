@@ -15,8 +15,9 @@
 the old rig's menu. Some things still close with the old rig: a program with no
 window, tray icon or terminal (what you copied last can be lost with one), one the
 rig starts by itself, and one opened in the first three seconds after the old
-shell came up. If rigger can't keep a program, it stops halfway, names it in a
-notification and closes nothing: save your work, close it and choose the rig again.
+shell came up. If rigger can't keep a program, or can't tell which are yours,
+it closes nothing and says why in a notification: save your work, close what it names
+and choose the rig again.
 
 **Switching** takes a few seconds, most of it the new shell starting: in a virtual
 machine about 4 seconds to end-4's wallpaper and 2.5 to a rig without a shell. A

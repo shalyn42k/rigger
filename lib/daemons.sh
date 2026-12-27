@@ -63,7 +63,12 @@ daemons_start() {
     local cmd="$1" unit stop="${RIGGER_STOP_TIMEOUT:-4}"
     [[ "$stop" =~ ^[1-9][0-9]*$ ]] || stop=4
     unit="$(daemons_unit "$cmd")"
+    # The hundredths of a second since the boot, for lib/programs.sh: what is much
+    # younger than its unit is not the rig's.
+    local born
+    read -r born _ < /proc/uptime
     systemd-run --user --scope --collect --quiet --unit="$unit" \
+        --description="rigger born=${born/./}: ${cmd//[[:cntrl:]]/ }" \
         --property=TimeoutStopSec="$stop" -- sh -c "$cmd" \
         >/dev/null 2>&1 &
     disown 2>/dev/null || true
@@ -130,7 +135,8 @@ daemons_notification_unit() {
 # "leaving" among the arguments the rig is being left for another one, and its
 # notification service goes too. With "ask", nothing is stopped behind a locked
 # screen (screen_locked in bin/rigger); a login doesn't ask, since a rig that
-# locks at start must still get its shell.
+# locks at start must still get its shell. With "ask" the person's programs are moved
+# out first, too (lib/programs.sh); "switch" is only for the words of a refusal.
 #
 #   running \ wanted  → stopped
 #   wanted \ running  → started, in the order the rig listed them
@@ -195,35 +201,41 @@ daemons_sync() {
         [[ -n "${want_units[$unit]:-}" ]] || unwanted+=("$unit")
     done
     DAEMONS_STOPPED=${#unwanted[@]}
-    # As late as it can be: what is stopped next may be the lock screen.
+    # A sound engine that leaves with the old rig pauses players: note who is
+    # Playing before the stop, and watch them until a second after it.
+    local watcher=""
+    local -a players=()
+    (( ! ${#unwanted[@]} )) || mapfile -t players < <(players_playing)
+    # Stopping a unit ends all that is in it, and what the person opened from the
+    # rig's menu is in it too: out with that first, or nothing is stopped. Late, so
+    # that what opens meanwhile is seen. Not at login ("ask" is not given): there is
+    # nothing of theirs yet.
+    if (( ${#unwanted[@]} )) && [[ " $* " == *" ask "* && -z "${CLOSE_PROGRAMS:-}" ]]; then
+        local again="run rigger daemons again" title="the rig's programs were not changed" close="" rig
+        if [[ " $* " == *" switch "* ]]; then
+            rig="$(active_name || true)"
+            title="the switch to $rig is half done"; again="choose $rig again"
+            close="rigger switch $(shell_word "$rig") --close-programs"
+        fi
+        sw_now; t0=$SW_NOW
+        if ! programs_move "${unwanted[@]}"; then
+            sw_span programs fail "$t0"
+            programs_say_refused "$title" "$again" "$close"
+            return 1
+        fi
+        sw_span programs ok "$t0"
+        t0=$SW_NOW
+    fi
+    # Later still, since what is stopped next may be the lock screen, and without it
+    # Hyprland stays locked for good.
     if [[ " $* " == *" ask "* && ( ${#unwanted[@]} -gt 0 || " $* " == *" leaving "* ) ]] && screen_locked; then
         echo "daemons: $LOCK_SAYS; nothing stopped or started: unlock and choose the rig again" >&2
         sw_span daemons.stop fail "$t0"
         return 1
     fi
-    # Stopping a unit ends all that is in it, and what the person opened from the
-    # rig's menu is in it too: out with that first, or nothing is stopped.
-    # Not at login ("ask" is not given): there is nothing of theirs yet.
-    if (( ${#unwanted[@]} )) && [[ " $* " == *" ask "* && -z "${CLOSE_PROGRAMS:-}" ]]; then
-        local t1=$SW_NOW
-        if ! programs_move "${unwanted[@]}"; then
-            sw_span programs fail "$t1"
-            programs_say_left
-            return 1
-        fi
-        sw_span programs ok "$t1"
-        sw_now; t0=$SW_NOW
-    fi
-    # A sound engine that leaves with the old rig pauses players: note who is
-    # Playing before the stop, and watch them until a second after it.
-    local watcher=""
-    local -a players=()
-    if (( ${#unwanted[@]} )); then
-        mapfile -t players < <(players_playing)
-        if (( ${#players[@]} )); then
-            players_watch "${players[@]}"
-            watcher=$PLAYERS_WATCH_PID
-        fi
+    if (( ${#players[@]} )); then
+        players_watch "${players[@]}"
+        watcher=$PLAYERS_WATCH_PID
     fi
     daemons_stop "${unwanted[@]}" || rc=1
     # After the old scopes, so that nothing of theirs brings it back; before the

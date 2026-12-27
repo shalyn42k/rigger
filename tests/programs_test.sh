@@ -25,15 +25,21 @@ F
 cat > "$TMP/bin/busctl" <<'F'
 #!/usr/bin/env bash
 case "$*" in
+    *NameHasOwner*org.kde*) [[ ! -e "$TMP/no-tray" ]] && echo "b true" || echo "b false" ;;
+    *NameHasOwner*) [[ -e "$TMP/mute-item" ]] && echo "b true" || echo "b false" ;;
     *RegisteredStatusNotifierItems*)
-        [[ -s "$TMP/icons" ]] || exit 1
-        printf 'as 1'; sed 's|.*| ":1.&/StatusNotifierItem"|' "$TMP/icons" | tr -d '\n' ;;
-    *GetConnectionUnixProcessID*) n="${*: -1}"; echo "u ${n#:1.}" ;;
+        [[ ! -e "$TMP/mute-tray" ]] || exit 1
+        [[ ! -e "$TMP/odd-tray" ]] || { echo 'as 1 "/org/ayatana/item"'; exit 0; }
+        printf 'as %s' "$(wc -l < "$TMP/icons")"; sed 's|.*| ":1.&/StatusNotifierItem"|' "$TMP/icons" | tr -d '\n' ;;
+    *GetConnectionUnixProcessID*) [[ ! -e "$TMP/mute-item" && ! -e "$TMP/gone-item" ]] || exit 1; n="${*: -1}"; echo "u ${n#:1.}" ;;
     *StartTransientUnit*)
         # As the real one: all of them, or none when one has ended.
         args=("$@"); for i in "${!args[@]}"; do [[ "${args[i]}" != au ]] || break; done
         count="${args[i+1]}"; pids=("${args[@]:i+2:count}")
-        unit="${args[*]}"; echo "${unit#*sv)) }" >> "$TMP/moves"
+        unit="${args[*]}"; unit="${unit#*sv)) }"
+        # A name that is taken is refused, also by a try that failed.
+        if cut -d' ' -f1 "$TMP/moves" | grep -qxF "${unit%% *}"; then echo "${unit%% *}" >> "$TMP/taken"; exit 1; fi
+        echo "$unit" >> "$TMP/moves"
         # Something ends just now, every time a whole list is asked for.
         [[ ! -e "$TMP/busy" || $count == 1 ]] || exit 1
         [[ ! -e "$TMP/refuse" ]] || exit 1
@@ -43,8 +49,15 @@ esac
 F
 cat > "$TMP/bin/systemctl" <<'F'
 #!/usr/bin/env bash
+[[ ! -e "$TMP/mute-systemd" ]] || exit 1
 u="${*: -1}"; [[ -d "$RIGGER_CGROUPS/$u" ]] || exit 0
-echo "ActiveEnterTimestamp=@1000"; echo "ControlGroup=/$u"
+echo ActiveState=active; echo "ControlGroup=/$u"
+# An older rigger's unit has no mark, only the time of day (1000 is 100 after the boot).
+if [[ -e "$TMP/unmarked" ]]; then
+    echo "Description=[systemd-run] sh -c x"; echo "ActiveEnterTimestamp=$(LC_ALL=C date -d "@$(cat "$TMP/unmarked")" "+%a %Y-%m-%d %H:%M:%S %Z")"
+else echo "Description=rigger born=10000: x"; fi
+# Something is born after the processes were read.
+if [[ -e "$TMP/late" ]]; then mv "$TMP/late" "$RIGGER_PROC/70"; fi
 F
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:$PATH"
@@ -65,7 +78,7 @@ bad() { echo "  FAIL $1"; fail=1; }
 PANEL="$(daemons_unit "shell start")"
 # A session with a panel (10) and its command (9), born with the unit at 1000.
 fresh() {
-    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy}
+    rm -rf "${TMP:?}/proc" "${TMP:?}/cg" "$TMP"/{windows,surfaces,icons,moves,silent,dead,refuse,busy,taken,no-tray,mute-tray,odd-tray,mute-item,gone-item,mute-systemd,unmarked,late}
     mkdir -p "$TMP/proc" "$TMP/cg/$PANEL.scope"
     : > "$TMP/windows"; : > "$TMP/surfaces"; : > "$TMP/icons"; : > "$TMP/moves"
     echo "btime 900" > "$TMP/proc/stat"
@@ -84,7 +97,14 @@ expect() {
     local rc=0 left
     programs_move "$PANEL" || rc=$?
     left="$(sort -n "$TMP/cg/$PANEL.scope/cgroup.procs" | tr '\n' ' ')"
-    [[ $rc == 0 && "$left" == "$2 " ]] && ok "$1" || bad "$1: rc $rc, left '$left', want '$2 '"
+    [[ $rc == 0 && "$left" == "$2 " && ! -e "$TMP/taken" ]] && ok "$1" || bad "$1: rc $rc, left '$left', want '$2 '"
+}
+
+# refused <what> <reason>: nothing is moved, and it says why
+refused() {
+    local rc=0
+    PROGRAMS_LIMIT=100; programs_move "$PANEL" || rc=$?; PROGRAMS_LIMIT=2000
+    [[ $rc == 1 && ! -s "$TMP/moves" && -z "$PROGRAMS_LEFT" && "$PROGRAMS_WHY" == *"$2"* ]] && ok "$1" || bad "$1: rc $rc, left '$PROGRAMS_LEFT', why '$PROGRAMS_WHY', moves $(cat "$TMP/moves")"
 }
 
 # ── the person's ───────────────────────────────────────────────────────────
@@ -145,11 +165,52 @@ fresh; proc 50 1 200 "evil"$'\e'"[31m" in; echo 50 > "$TMP/windows"; : > "$TMP/r
 PROGRAMS_LIMIT=200; rc=0; programs_move "$PANEL" || rc=$?; PROGRAMS_LIMIT=2000
 [[ $rc == 1 && "$PROGRAMS_LEFT" == "evil?[31m" ]] && ok "a move that fails names the program, cleaned" || bad "refuse: $rc '$PROGRAMS_LEFT'"
 
-fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; : > "$TMP/silent"
-rc=0; programs_move "$PANEL" || rc=$?
-[[ $rc == 1 && ! -s "$TMP/moves" ]] && ok "a silent Hyprland: a failure, nothing moved" || bad "silent: $rc"
-: > "$TMP/dead"
-programs_ask_hyprland && ok "a dead one has no windows" || bad "dead: failed"
+fresh; proc 50 1 200 "a<b>&c" in; echo 50 > "$TMP/windows"; : > "$TMP/refuse"
+PROGRAMS_LIMIT=50; programs_move "$PANEL"; PROGRAMS_LIMIT=2000
+[[ "$PROGRAMS_LEFT" == "a?b>?c" ]] && ok "and has no markup for the notification" || bad "markup: '$PROGRAMS_LEFT'"
+
+# cat, make -j, a panel that starts something all the time: in the unit's list, and
+# not among the processes that were read a moment before.
+fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; echo 71 >> "$TMP/cg/$PANEL.scope/cgroup.procs"
+expect "a pid that has ended since doesn't cut the list short" "9 10 71"
+
+fresh; proc 70 1 200 app in; echo 70 > "$TMP/windows"; mv "$TMP/proc/70" "$TMP/late"
+expect "a program born after the reading is read, and moved" "9 10"
+
+fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; mkdir "$TMP/proc/71"; echo 71 >> "$TMP/cg/$PANEL.scope/cgroup.procs"
+refused "a process that is there and can't be read" "couldn't read"
+
+fresh; proc 50 71 200 app in; echo 50 > "$TMP/windows"
+refused "a parent nobody knows" "couldn't read"
+
+# The name of a process is anybody's text: a line break, a bracket and a command.
+fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"
+printf '50 (x) 0 a[$(touch %s/ran)] 1 1 b[$(touch %s/ran)]\nq) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 20000 0\n' "$TMP" "$TMP" > "$TMP/proc/50/stat"
+expect "a name with a line break in it is only a name" "9 10"
+[[ ! -e "$TMP/ran" ]] && ok "and no command from it is run" || bad "the name was run"
+
+# Another unit, that the next rig wants too, is not looked at.
+fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; mkdir "$TMP/cg/shared.scope"; proc 60 1 101 applet; echo 60 > "$TMP/cg/shared.scope/cgroup.procs"; echo 60 > "$TMP/icons"
+expect "a unit both rigs share is left alone" "9 10"
+[[ "$(cat "$TMP/cg/shared.scope/cgroup.procs")" == 60 ]] && ok "with its service in it" || bad "shared: $(cat "$TMP/cg/shared.scope/cgroup.procs")"
+
+# ── when a unit began ──────────────────────────────────────────────────────
+fresh; echo 1000 > "$TMP/unmarked"; proc 50 1 200 app in; echo 50 > "$TMP/windows"; proc 40 1 101 fcitx5 in; echo 40 > "$TMP/icons"
+expect "an older rigger's unit: by its time of day" "9 10 40"
+fresh; echo 5000 > "$TMP/unmarked"; proc 50 1 200 app in; echo 50 > "$TMP/windows"
+expect "and with the clock set back since: by its oldest process" "9 10"
+
+# ── what isn't known is not empty ──────────────────────────────────────────
+app() { fresh; proc 50 1 200 app in; echo 50 > "$TMP/windows"; }
+app; : > "$TMP/silent"; refused "a silent Hyprland" "Hyprland doesn't say"
+: > "$TMP/dead"; refused "a terminal of a session that has ended" "has ended"
+app; HYPRLAND_INSTANCE_SIGNATURE="" refused "no session to ask" "Hyprland doesn't say"
+app; : > "$TMP/mute-tray"; refused "a tray that is there and silent" "tray"
+app; echo 50 > "$TMP/icons"; : > "$TMP/mute-item"; refused "an icon whose program isn't told" "tray"
+app; : > "$TMP/odd-tray"; refused "a tray that says something strange" "tray"
+app; : > "$TMP/mute-systemd"; refused "a silent systemd" "couldn't read"
+app; echo 50 > "$TMP/icons"; : > "$TMP/gone-item"; expect "an icon whose program has just ended is none" "9 10"
+app; : > "$TMP/no-tray"; expect "no tray at all, no icons" "9 10"
 fresh; rc=0; programs_move || rc=$?
 [[ $rc == 0 && ! -s "$TMP/moves" ]] && ok "no units: nothing to do" || bad "no units: $rc"
 

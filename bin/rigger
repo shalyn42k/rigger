@@ -259,7 +259,7 @@ apply_daemons() {
         echo "daemons: $new failed to load and starts nothing: what was running is left running"
         return 0
     fi
-    daemons_sync ask $leaving || return 1
+    daemons_sync ask switch $leaving || return 1
 
     # The rig that is already running: daemons_sync left its shell alone and
     # started what was missing. Its session.sh stop would kill that shell with
@@ -473,12 +473,12 @@ cmd_switch() {
         exit 1
     fi
 
-    # Later, before the old rig's programs are stopped, Hyprland has to say which
-    # windows there are. If it doesn't answer now, don't begin.
-    if [[ -z "$CLOSE_PROGRAMS" ]] && ! programs_ask_hyprland; then
+    # Later, before the old rig's programs are stopped, Hyprland and the tray have to
+    # say which are the person's. If they don't answer now, don't begin.
+    if [[ -z "$CLOSE_PROGRAMS" ]] && have_session && [[ -n "$(daemons_running)" ]] && ! programs_can_tell; then
         sw_now; sw_span programs fail "$SW_NOW"; sw_end "${old:-<none>}"
         echo "stage programs fail"
-        programs_say_silent "Nothing was changed."
+        programs_say_refused "nothing was changed" "choose $name again" "rigger switch $(shell_word "$name") --close-programs"
         echo "active: ${old:-<none>}"   # same reason as the preflight exit below
         exit 1
     fi

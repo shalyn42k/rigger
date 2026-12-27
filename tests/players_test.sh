@@ -41,6 +41,7 @@ while [[ "${1:-}" == --* ]]; do
 done
 (( user && noauto )) || exit 1
 case "${1:-}" in
+    call) [[ "$*" != *NameHasOwner* ]] || { echo "b false"; exit 0; } ;;&
     list)
         for f in "${BUS:?}"/*; do [[ -e "$f" ]] && echo "${f##*/} 100 x user :1.1 - - -"; done ;;
     get-property)
@@ -146,7 +147,7 @@ player "$P.zen" Playing
 old_rig
 # The stand-in writes the list entry.lua would collect: without one a switch
 # stops nothing.
-printf '#!/bin/sh\ncase "$*" in *__rigger.collect*) : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\n' > "$TMP/bin/hyprctl"
+printf '#!/bin/sh\ncase "$*" in clients*) echo "[]" ;; layers*) echo "{}" ;; *__rigger.collect*) : > "$XDG_STATE_HOME/rigger/autostart" ;; esac\n' > "$TMP/bin/hyprctl"
 out="$(HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch alpha 2>&1 | cat)"
 a="$(asks)"; sleep 0.4; b="$(asks)"
 [[ "$(tail -n 1 <<< "$out")" == "active: alpha" ]] && ok "the switch ends on 'active: alpha'" || bad "switch: $out"

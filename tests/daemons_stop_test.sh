@@ -91,7 +91,7 @@ case "$verb" in
 esac
 exit 0
 EOF2
-printf '#!/usr/bin/env bash\necho "busctl $*" >> "%s"\nexit 0\n' "$LOG" > "$TMP/bin/busctl"
+printf '#!/usr/bin/env bash\necho "busctl $*" >> "%s"\n[[ "$*" != *NameHasOwner* ]] || echo "b false"\nexit 0\n' "$LOG" > "$TMP/bin/busctl"
 chmod +x "$TMP/bin/systemd-run" "$TMP/bin/systemctl" "$TMP/bin/busctl"
 export PATH="$TMP/bin:$PATH"
 export UNITS LOG BOUND_MS=$(( BOUND * 1000 ))
@@ -134,7 +134,7 @@ expect_rest="--user --scope --collect --quiet --unit=$unit"
 check() {  # check <env value or -> <expected timeout> <label>
     local line
     line="$(run_start "$1")"
-    [[ "$line" == "$expect_rest --property=TimeoutStopSec=$2 -- sh -c echo hi" ]] \
+    [[ "$line" == "$expect_rest --description=rigger born="+([0-9])": echo hi --property=TimeoutStopSec=$2 -- sh -c echo hi" ]] \
         && ok "$3" || bad "$3: got '$line'"
 }
 
