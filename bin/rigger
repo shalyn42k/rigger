@@ -1,48 +1,4 @@
 #!/usr/bin/env bash
-# rigger — switch between whole desktops.
-#
-#   rigger install              install / finish installing
-#   rigger uninstall [--force]  take back everything rigger created; asks first when
-#                               your own config needs rigger's files to load
-#   rigger switch <name> [--force] [--close-programs]
-#                               switch to a rig; --force skips the check of what
-#                               the rig asks for (see rigger check). A locked
-#                               screen is never switched, --force or not. What you
-#                               opened from the old rig's menu stays open; if it
-#                               can't, the switch stops halfway and names it, and
-#                               --close-programs goes on and closes it
-#   rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
-#                               switches to it at once, asking first only if the rig
-#                               lacks something (the settings window's Switch
-#                               button); an open switcher is left open
-#   rigger settings             the settings window (SUPER+SHIFT+B)
-#   rigger status               the active rig and where the links point
-#   rigger doctor [--json]      what rigger sees in each rig, and what's wrong
-#   rigger check <rig> [--json] what a rig asks for (its requires and check) that is
-#                               missing; exit 0 nothing, 1 warnings, 2 something fatal.
-#                               The text also names programs the rig starts and the
-#                               machine lacks (as does doctor's); no exit code for that
-#   rigger rigs <cmd>           the registry: add, remove, rename, exclude, include, list,
-#                               logo, wallpaper, transition (choose a look for a
-#                               rig or, with --global, for all; - forgets it)
-#   rigger transition <rig>     the look the switcher plays when switching to <rig>
-#                               and how long that usually takes: "<name> <ms>".
-#                               The name is one of sweep, snap, stages, none (the
-#                               files in src/switch/transitions/). First found
-#                               wins: ~/.config/rigger/rigs/<rig>/transition, the
-#                               rig's own `transition` file, ~/.config/rigger/
-#                               transition, then sweep. One word per file; blank
-#                               lines and # comments are ignored.
-#
-# Internal, called by the entry point and the overlay:
-#   rigger login | rigger daemons | rigger scan
-#
-# State, in $XDG_STATE_HOME/rigger (default ~/.local/state/rigger): active, links,
-# autostart, env, last-error, session (whose session.sh is running), switch.lock (one
-# switch at a time), and last-switch — where the last switch's time went,
-# one line per stage in milliseconds since it started (`<stage> ok|warn|fail|skip
-# <start> <end> <duration>`), plus the overlay's own lines. Each switch starts a new file; the nine before it
-# are kept as last-switch.1 (the previous one) to last-switch.9.
 set -euo pipefail
 
 # The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
@@ -62,8 +18,52 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 RIGGER_CONFIG="$CONFIG_HOME/rigger"
 
 usage() {
-    # The comment at the top of this file, all of it.
-    awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}" >&2
+    cat >&2 <<'HELP'
+rigger — switch between whole desktops.
+
+  rigger install              install / finish installing
+  rigger uninstall [--force]  take back everything rigger created; asks first when
+                              your own config needs rigger's files to load
+  rigger switch <name> [--force] [--close-programs]
+                              switch to a rig; --force skips the check of what
+                              the rig asks for (see rigger check). A locked
+                              screen is never switched, --force or not. What you
+                              opened from the old rig's menu stays open; if it
+                              can't, the switch stops halfway and names it, and
+                              --close-programs goes on and closes it
+  rigger menu [<rig>]         the switcher overlay (SUPER+SHIFT+D); with a rig it
+                              switches to it at once, asking first only if the rig
+                              lacks something (the settings window's Switch
+                              button); an open switcher is left open
+  rigger settings             the settings window (SUPER+SHIFT+B)
+  rigger status               the active rig and where the links point
+  rigger doctor [--json]      what rigger sees in each rig, and what's wrong
+  rigger check <rig> [--json] what a rig asks for (its requires and check) that is
+                              missing; exit 0 nothing, 1 warnings, 2 something fatal.
+                              The text also names programs the rig starts and the
+                              machine lacks (as does doctor's); no exit code for that
+  rigger rigs <cmd>           the registry: add, remove, rename, exclude, include, list,
+                              logo, wallpaper, transition (choose a look for a
+                              rig or, with --global, for all; - forgets it)
+  rigger transition <rig>     the look the switcher plays when switching to <rig>
+                              and how long that usually takes: "<name> <ms>".
+                              The name is one of sweep, snap, stages, none (the
+                              files in src/switch/transitions/). First found
+                              wins: ~/.config/rigger/rigs/<rig>/transition, the
+                              rig's own `transition` file, ~/.config/rigger/
+                              transition, then sweep. One word per file; blank
+                              lines and # comments are ignored.
+
+Internal, called by the entry point and the overlay:
+  rigger login | rigger daemons | rigger scan
+
+State, in $XDG_STATE_HOME/rigger (default ~/.local/state/rigger): active, links,
+autostart, env, last-error, session (whose session.sh is running), switch.lock (one
+switch at a time), and last-switch — where the last switch's time went,
+one line per stage in milliseconds since it started (`<stage> ok|warn|fail|skip
+<start> <end> <duration>`), plus the overlay's own lines. Each switch starts a new file; the nine before it
+are kept as last-switch.1 (the previous one) to last-switch.9.
+HELP
     exit 1
 }
 

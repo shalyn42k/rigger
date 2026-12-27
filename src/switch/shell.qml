@@ -584,7 +584,7 @@ ShellRoot {
     // The panel is not drawn until the colours of the rig that is on are known,
     // and doesn't change them afterwards. Known ones are there with the list of
     // rigs. A new wallpaper has to be read: past `colourWait` the panel opens
-    // without an accent. `scanWait` is for a scan that never answers.
+    // without an accent. The 3 s timer is for a scan that never answers.
     property bool coloured: false
     function showPanel() {
         if (root.coloured || root.quitting)

@@ -1,5 +1,5 @@
 # Which transition the switcher plays, and how long a switch usually takes.
-# Used by `rigger transition <rig>`; see the header of bin/rigger.
+# Used by `rigger transition <rig>`; see usage in bin/rigger.
 #
 # Nothing read from a file here is trusted: a value is only ever compared with the
 # names of the files in src/switch/transitions/, and is never built into a path

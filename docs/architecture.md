@@ -397,5 +397,5 @@ after a change to the switcher or to a switch.
 - Nothing from a rig reaches a shell or Lua unquoted. Nothing assumes one
   machine's home, monitors or rigs.
 - A new command, option or file under `~/.config/rigger` is in `README.md` or
-  in the header of `bin/rigger`.
+  in the help text of `bin/rigger` (`usage`).
 - `rigs.sh` and `rigs.lua` still agree.
