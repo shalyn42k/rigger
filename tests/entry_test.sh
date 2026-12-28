@@ -102,4 +102,30 @@ chmod 755 "$STATE"
 [[ $rc == 0 && "$(cat "$TMP/out")" == *"binds "[1-9]* ]] && ok "a state folder that can't be written: binds load" || bad "rc $rc: $(cat "$TMP/out")"
 [[ "$(new_lists)" == "old-program|A=old" ]] && ok "and the old lists stay" || bad "lists: $(new_lists)"
 
+own_keys() {
+    lua -e 'local stub, live = require("hl_stub").new(), {}
+            stub.bind = function(keys, what) live[keys] = (live[keys] or 0) + 1; return { remove = function() live[keys] = live[keys] - 1 end } end
+            stub.unbind = function(keys) live[keys] = nil end
+            hl = stub; dofile(arg[0])
+            print(live["SUPER + SHIFT + D"], live["SUPER + SHIFT + B"], live["SUPER + M"])' "$1/entry.lua" 2>&1 < /dev/null | tail -n 1
+}
+CONTRACT="$XDG_CONFIG_HOME/rigger/contract.conf"
+mkdir -p "$XDG_CONFIG_HOME/rigger"
+BOTH='pcall(dofile, os.getenv("HOME") .. "/.config/hypr-shared/contract-binds.lua")'
+for loads in "" "$BOTH"; do
+    who="${loads:+, and the rig loads it too}"
+    setup "$loads"; echo 'launcher = SUPER + M' > "$CONTRACT"
+    [[ "$(own_keys "$REPO/.config/hypr-shared")" == $'1\t1\t1' ]] && ok "the shared keys and rigger's two, once each$who" \
+        || bad "keys$who: $(own_keys "$REPO/.config/hypr-shared")"
+    setup "$loads"; echo 'launcher SUPER + M' > "$CONTRACT"
+    [[ "$(own_keys "$REPO/.config/hypr-shared")" == $'1\t1\tnil' ]] && ok "a broken contract.conf: rigger's two stay, once each$who" \
+        || bad "broken contract.conf$who: $(own_keys "$REPO/.config/hypr-shared")"
+    [[ "$(err)" == *"contract.conf:1"* ]] && ok "and last-error names the line$who" || bad "last-error$who: $(err)"
+done
+for file in contract-binds.lua contract.lua; do
+    rm -rf "$TMP/broken"; cp -r "$REPO/.config/hypr-shared" "$TMP/broken"; echo 'not lua(' > "$TMP/broken/$file"
+    setup ""; echo 'launcher = SUPER + M' > "$CONTRACT"
+    [[ "$(own_keys "$TMP/broken")" == $'1\t1\tnil' ]] && ok "a broken $file: rigger's two stay" || bad "broken $file: $(own_keys "$TMP/broken")"
+done
+
 exit $failed

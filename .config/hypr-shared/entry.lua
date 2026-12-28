@@ -213,8 +213,10 @@ pcall(hl.window_rule, {
 })
 
 if not load_shared("contract-binds.lua") then
-    hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(sh_quote(BIN .. "rigger") .. " menu"))
-    hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd(sh_quote(BIN .. "rigger") .. " settings"))
+    for keys, window in pairs({ ["SUPER + SHIFT + D"] = "menu", ["SUPER + SHIFT + B"] = "settings" }) do
+        pcall(hl.unbind, keys)
+        hl.bind(keys, hl.dsp.exec_cmd(sh_quote(BIN .. "rigger") .. " " .. window))
+    end
 end
 
 raw_on("hyprland.start", function()

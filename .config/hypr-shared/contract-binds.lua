@@ -27,7 +27,7 @@ local function remember(keys)
     f:close()
 end
 
-local entries = contract.read()
+local readable, entries = pcall(contract.read)
 
 if __rig.drop_shared then __rig.drop_shared() end
 
@@ -40,10 +40,12 @@ __rig.own("shared", function()
     bind(contract.KBM_KEYS, hl.dsp.exec_cmd(rigger .. " settings"))
     applied[#applied + 1] = contract.KBM_KEYS
 
-    for _, entry in ipairs(entries) do
+    for _, entry in ipairs(readable and entries or {}) do
         bind(entry.keys, hl.dsp.exec_cmd(rigdo .. " " .. sh_quote(entry.action)), entry.opts)
         applied[#applied + 1] = entry.keys
     end
 
     remember(applied)
 end)
+
+if not readable then error(entries, 0) end
