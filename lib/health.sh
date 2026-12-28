@@ -182,7 +182,8 @@ health__program() {
 health_absent() {
     local name="$1" hypr root cmd path rest list out=""
     local -A seen=()
-    hypr="$(rigs_hypr "$name")" && root="$(rigs_root "$name")" || return 0
+    hypr="$(rigs_hypr "$name")" || return 0
+    root="$(rigs_root "$name")" || root=""
     list="$(mktemp)"
     if ! health__autostart "$name" "$list" || ! IFS= read -r -d '' _ < "$list"; then
         rm -f "$list"
@@ -197,7 +198,7 @@ health_absent() {
             "~/.config/hypr/"*) path="$hypr/${H_PROGRAM#"~/.config/hypr/"}" ;;
             "~/.config/"*)
                 rest="${H_PROGRAM#"~/.config/"}"
-                if [[ -e "$root/${rest%%/*}" ]]; then path="$root/$rest"
+                if [[ -n "$root" && -e "$root/${rest%%/*}" ]]; then path="$root/$rest"
                 else path="${XDG_CONFIG_HOME:-$HOME/.config}/$rest"; fi ;;
             "~/"*)              path="$(health__path "$H_PROGRAM")" ;;
             *)                  path="" ;;

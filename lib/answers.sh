@@ -8,7 +8,11 @@ say_added() {
     answers__name "$name"
     {
         printf 'added the rig "%s": %s\n' "$name" "$(shell_path "$path")"
-        [[ -n "$own" ]] || echo "  see what it needs first, rigger installs no packages: rigger check $word"
+        if [[ -z "$own" ]]; then
+            check_scan "$name"
+            check_say "$name" | sed 's/^/  /'
+            echo "  rigger installs no packages; to look again: rigger check $word"
+        fi
         if [[ -n "${RIGGER_INSTALLING:-}" ]]; then
             :
         elif links__hypr_is_ours; then
@@ -17,6 +21,41 @@ say_added() {
             echo "  rigger isn't switched on yet; when your rigs are added: rigger install"
         fi
         say_shared_keys "$name"
+    } >&2
+}
+
+say_other_config() {
+    local name="$1" path where="" line
+    path="$(rigs_path "$name")"
+    where="$(rigs__line_of "$name" "$path")" || where=""
+    {
+        printf 'rigger: this folder is already the rig "%s", with its config in %s.\n' "$name" "$(shell_path "$(rigs_hypr "$name")")"
+        line="${where#*:}"
+        if [[ -z "$where" || "$line" =~ ^rigs[[:space:]]*= ]]; then
+            printf '  To use the other folder, add this line to %s:\n' "$(shell_path "$(rigs_config)")"
+        else
+            printf '  To use the other folder, put this instead of line %s of %s:\n' "${where%%:*}" "$(shell_path "$(rigs_config)")"
+        fi
+        printf '    %s = %s/./%s\n' "$name" "$path" "$2"
+    } >&2
+}
+
+say_candidates() {
+    local path="$1" name="${2:-}" found folder old n=0
+    found="$(rigs__candidates "$path")"
+    [[ -n "$found" ]] || return 1
+    old="$(rigs__lua "$path" "" 'if require("rigreg").has_old_config(os.getenv("RIGS_ARG1")) then print("old") end')" || old=""
+    {
+        printf "rigger: no Hyprland config where rigger looks for one in %s\n" "$(shell_path "$path")"
+        echo "  (hypr/hyprland.lua, three levels down at most, or hyprland.lua at the top). Nothing was added."
+        [[ -z "$old" ]] || echo "  It has a config in the old hyprland.conf format, which Hyprland 0.57 and later no longer read."
+        echo "  Not every hyprland.lua is a desktop: one may belong to a lock or login screen."
+        echo "  If one of these is, add the rig with it:"
+        while IFS= read -r folder; do
+            (( ++n <= 20 )) || { echo "    and more"; break; }
+            [[ "$folder" != -* ]] || folder="./$folder"
+            printf '    rigger rigs add %s%s --config %s\n' "$(shell_path "$path")" "${name:+ $(shell_word "$name")}" "$(shell_word "$folder")"
+        done <<< "$found"
     } >&2
 }
 

@@ -26,6 +26,52 @@ rigs__find_hypr() {
     return 1
 }
 
+RIG_DIR="" RIG_HYPR="" RIG_ROOT="" RIG_WHY=""
+
+rigs__resolve() {
+    local value="$1" rest part real folder="" up=0
+    RIG_DIR="$value" RIG_HYPR="" RIG_ROOT="" RIG_WHY=""
+    if [[ "$value" != */./* ]]; then
+        if ! RIG_HYPR="$(rigs__find_hypr "$value")"; then
+            RIG_WHY="no hypr/hyprland.lua (or hyprland.lua at the top) found in $value"
+            return 1
+        fi
+        if [[ "$RIG_HYPR" == "$value" ]]; then RIG_ROOT="$value"; else RIG_ROOT="${RIG_HYPR%/*}"; fi
+        return 0
+    fi
+
+    RIG_DIR="${value%%/./*}"
+    rest="${value#*/./}/"
+    while [[ -n "$rest" ]]; do
+        part="${rest%%/*}"; rest="${rest#*/}"
+        case "$part" in
+            ""|.) ;;
+            ..)   up=1; folder+="/.." ;;
+            *)    folder+="/$part" ;;
+        esac
+    done
+    RIG_HYPR="$RIG_DIR$folder"
+    if [[ ! -f "$RIG_HYPR/hyprland.lua" ]]; then
+        RIG_WHY="no hyprland.lua in $RIG_HYPR"
+    else
+        real="$(readlink -f -- "$RIG_DIR")"
+        [[ $up == 0 && "$(readlink -f -- "$RIG_HYPR")/" == "$real"/* ]] \
+            || RIG_WHY="its config folder leads out of the rig: $RIG_HYPR"
+    fi
+    if [[ -n "$RIG_WHY" ]]; then RIG_HYPR=""; return 1; fi
+    [[ "$folder" != */hypr ]] || RIG_ROOT="${RIG_HYPR%/hypr}"
+}
+
+rigs__candidates() {
+    local file
+    while IFS= read -r -d '' file; do
+        file="${file#"$1"/}"
+        [[ "$file" != *[[:cntrl:]]* ]] || continue
+        if [[ "$file" == */* ]]; then printf '%s\n' "${file%/*}"; else echo .; fi
+    done < <(find -H "$1" \( -name .git -o -name node_modules \) -prune \
+                 -o -name hyprland.lua \( -type f -o -type l \) -print0 2>/dev/null | LC_ALL=C sort -z)
+}
+
 rigs_is_entry() {
     [[ "$(readlink -f -- "$1/hyprland.lua")" == "$(readlink -f -- "$(links_entry_target)")" ]]
 }
@@ -74,6 +120,17 @@ rigs_known() {
     return 1
 }
 
+rigs_known_dir() {
+    local real name path rest
+    real="$(readlink -f -- "$1")" || return 1
+    while IFS=$'\t' read -r name path rest; do
+        [[ "$(readlink -f -- "$path")" == "$real" ]] || continue
+        printf '%s\n' "$name"
+        return 0
+    done < <(rigs_entries 2>/dev/null)
+    return 1
+}
+
 shell_word() {
     local word="${1//[[:cntrl:]]/?}" out="" c i
     if [[ "$word" =~ ^[A-Za-z0-9_./:@%+,-]+$ ]]; then printf '%s' "$word"; return; fi
@@ -107,7 +164,7 @@ rigs__line_of() {
         case "$key" in
             active|dotfiles) continue ;;
             rigs) [[ "$value/$1" == "$2" ]] || continue ;;
-            *)    [[ "$key" == "$1" && "$value" == "$2" ]] || continue ;;
+            *)    [[ "$key" == "$1" && "${value%%/./*}" == "$2" ]] || continue ;;
         esac
         printf '%s:%s\n' "$n" "$line"
         return 0
@@ -136,7 +193,7 @@ rigs_own_message() {
     fi
 
     {
-        at="$(rigs__find_hypr "$path")" || at="$path"
+        at="$(rigs_hypr "$rig")" || at="$(rigs__find_hypr "$path")" || at="$path"
         if rigs_through_hypr "$at" && [[ ! "$at" -ef "$hypr" ]]; then
             printf 'rigger: %s is inside ~/.config/hypr, and rigger takes that folder over.\n' "$word"
             echo "  Move that rig somewhere else and add it from there."
@@ -200,7 +257,7 @@ rigs_entries() {
 
     local -a e_name=() e_path=() e_hypr=() e_root=() e_scan=()
     local -a d_name=() d_dir=()
-    local -A seen=()
+    local -A seen=() taken=()
 
     _rigs_add() {
         local name="$1" dir="$2" from_scan="$3" hypr root real idx replace
@@ -208,13 +265,22 @@ rigs_entries() {
             d_name+=("$name"); d_dir+=("$dir")
             return 0
         fi
-        if ! hypr="$(rigs__find_hypr "$dir")"; then
-            [[ "$from_scan" == 1 ]] \
-                || echo "problem: rig \"$name\": no hypr/hyprland.lua (or hyprland.lua at the top) found in $dir" >&2
+        if ! rigs__resolve "$dir"; then
+            [[ "$from_scan" == 0 ]] || return 0
+            echo "problem: rig \"$name\": $RIG_WHY" >&2
+            [[ "$dir" == */./* ]] || return 0
+            real="$(readlink -f -- "$RIG_DIR")" || return 0
+            taken[$real]=1
+            idx="${seen[$real]:-}"
+            if [[ -n "$idx" && "${e_scan[$idx]}" == 1 ]]; then
+                e_name[$idx]=""
+                seen[$real]=""
+            fi
             return 0
         fi
-        if [[ "$hypr" == "$dir" ]]; then root="$dir"; else root="${hypr%/*}"; fi
+        dir="$RIG_DIR" hypr="$RIG_HYPR" root="$RIG_ROOT"
         real="$(readlink -f -- "$dir")"
+        [[ "$from_scan" == 0 || -z "${taken[$real]:-}" ]] || return 0
         idx="${seen[$real]:-}"
         if [[ -n "$idx" ]]; then
             replace=0
@@ -262,8 +328,8 @@ rigs_entries() {
 
     local i
     for i in "${!d_name[@]}"; do
-        rigs__find_hypr "${d_dir[$i]}" >/dev/null || continue
-        real="$(readlink -f -- "${d_dir[$i]}")"
+        rigs__resolve "${d_dir[$i]}" || continue
+        real="$(readlink -f -- "$RIG_DIR")"
         [[ -z "${seen[$real]:-}" ]] || continue
         echo "problem: rig \"${d_name[$i]}\": a name can't start with \"-\"; give it another on a line of its own: <name> = ${d_dir[$i]}" >&2
     done
@@ -293,7 +359,8 @@ rigs_names() {
 
 rigs_links() {
     local root name exclude
-    root="$(rigs_root "$1")" || return 1
+    rigs_hypr "$1" >/dev/null || return 1
+    root="$(rigs_root "$1")" || return 0
     exclude="${XDG_CONFIG_HOME:-$HOME/.config}/rigger/rigs/$1/exclude"
     while IFS= read -r name; do
         [[ "$name" == .* ]] && continue

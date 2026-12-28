@@ -26,6 +26,16 @@ rigs = ~/dotfiles/rigs              # every rig inside this folder
 Work = ~/src/work-dotfiles          # or a single rig, under a name you choose (not "-...")
 ```
 
+A rig that keeps its Hyprland config in an unusual place names it after `/./`:
+
+```
+Serp = ~/rigs/serp/./compositors/hyprland
+```
+
+On the left of `/./` is the rig's folder, on the right the folder in it that holds
+`hyprland.lua`. If that folder goes away, rigger says so and doesn't pick another.
+`rigger rigs add` writes such a line for you, see [below](#somebody-elses-rig).
+
 A `#` after a space in `rigs.conf` starts a comment, and `~` is your home. `rigger
 install` writes the file if there is none.
 
@@ -72,6 +82,34 @@ folder at most three levels down (hidden folders other than `.config` are not
 searched), and its programs, fonts and libraries on your system. Install those the
 way its own README says; `rigger check` helps to find what is missing, but can't
 know everything.
+
+**The config is somewhere else.** Then `rigger rigs add` adds nothing: it lists every
+`hyprland.lua` it sees in the folder, each with the command that adds the rig with it.
+Choose the one of the desktop: a lock screen or a login screen may have one too.
+
+```bash
+rigger rigs add ~/rigs/serp --config compositors/hyprland
+```
+
+A name can go after the folder. While such a rig is on, only its Hyprland config is linked into
+`~/.config`, unless its folder is called `hypr`: then the folders beside it are linked too.
+
+For example, [serpantinum](https://github.com/ilyamiro/serpantinum) on Arch, with the package
+from its own repository instead of its installer:
+
+```bash
+git clone https://github.com/ilyamiro/serpantinum ~/rigs/serpantinum
+(cd ~/rigs/serpantinum/packaging/aur/serpantinum && makepkg -si)
+rigger rigs add ~/rigs/serpantinum --config compositors/hyprland
+```
+
+The package brings no wallpapers: choose a folder of yours in its settings.
+
+**A folder you don't want in `~/.config`.** A rig hands over every folder beside its
+config, and one may mean nothing there: `config`, for example. `rigger rigs exclude <rig>
+config` keeps it out, from the next switch on.
+
+After adding a rig, rigger says at once which of the things it needs you don't have.
 
 What rigger doesn't do: it doesn't install a rig's packages, run its installer or
 change its files. A rig whose config only exists after its own installer has run

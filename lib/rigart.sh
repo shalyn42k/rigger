@@ -131,7 +131,7 @@ rigart_wallpaper() {
         p="$(rigart__ask "$exe")" && [[ -f "$p" ]] && { echo "$p"; return 0; }
     fi
 
-    [[ -n "$hypr" ]] || hypr="$(rigs__find_hypr "$root")" || hypr=""
+    [[ -n "$hypr" ]] || hypr="$(rigs_hypr "$name")" || hypr="$(rigs__find_hypr "$root")" || hypr=""
     if [[ -n "$hypr" ]]; then
         rigart__hyprpaper "$hypr" && return 0
     fi

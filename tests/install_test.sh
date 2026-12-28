@@ -302,6 +302,19 @@ out="$(run --no-deps)"
 [[ "$(grep -o "Folder (Enter to finish):" <<< "$out" | wc -l)" == 3 ]] \
     && ok "each question says that Enter finishes" || bad "prompt: $out"
 
+mkdir -p "$TMP/shell/lockscreen" "$TMP/tops/one" "$TMP/tops/two" "$TMP/odd/compositors/hyprland"
+for d in shell/lockscreen tops/one tops/two odd/compositors/hyprland; do echo '-- lua' > "$TMP/$d/hyprland.lua"; done
+rigs_in() { cat "$HOME/.config/rigger/rigs.conf" 2>/dev/null | grep -v '^#' || true; }
+fresh home9
+answers "$TMP/shell" n "$TMP/odd" ""
+out="$(run --no-deps)"
+[[ -z "$(rigs_in)" && "$out" != *"added every rig"* && "$out" == *"--config lockscreen"* && "$out" == *"--config compositors/hyprland"* ]] \
+    && ok "a config in an unusual place is shown with its command, not taken" || bad "unusual: $(rigs_in) / $out"
+fresh home10
+answers "$TMP/tops" y ""
+out="$(run --no-deps)"
+[[ "$(rigs_in)" == "rigs = $TMP/tops" ]] && ok "a folder of rigs with their configs at the top is added on a yes" || bad "tops: $(rigs_in) / $out"
+
 cat > "$TMP/fakebin/hyprctl" <<EOF
 #!/usr/bin/env bash
 echo "hyprctl \$*" >> "$TMP/exit.log"

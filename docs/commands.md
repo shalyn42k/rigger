@@ -69,7 +69,8 @@ rigger switch <name> --close-programs   close what can't be kept, too
 rigger menu [<rig>]    open the switcher; with <rig>, switch to it there
 rigger status           show the active rig
 rigger settings         open the settings window, or close it
-rigger rigs add <path>  add a rig
+rigger rigs add <path> [<name>]   add a rig
+rigger rigs add <path> --config <folder>   its hyprland.lua is in this folder of it
 rigger rigs remove <rig>  take a rig off the list; its folder stays
 rigger rigs list        list the rigs, as JSON
 rigger rigs rename <old> <new>   rename a rig

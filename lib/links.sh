@@ -121,7 +121,7 @@ links_plan() {
     local rig="$1" cfg hypr root name
     cfg="$(links__config_home)"
     hypr="$(rigs_hypr "$rig")" || return 1
-    root="$(rigs_root "$rig")" || return 1
+    root="$(rigs_root "$rig")" || root=""
 
     while IFS= read -r name; do
         [[ "$name" == "hyprland.lua" ]] && continue

@@ -143,7 +143,7 @@ local function basename(path)
     return trimmed:match("([^/]+)$") or trimmed
 end
 
-local function has_old_config(path)
+function M.has_old_config(path)
     local top = io.open(path .. "/hyprland.conf", "r")
     if top then top:close() return true end
     local pipe = io.popen("find -L " .. quote(path) .. [[ -mindepth 1 -maxdepth 4 \( -name '.*' ! -name .config -o -name node_modules \) -prune -o -type f -path '*/hypr/hyprland.conf' -print -quit 2>/dev/null]])
@@ -153,7 +153,7 @@ local function has_old_config(path)
     return found ~= nil
 end
 
-function M.add(path, conf, name)
+function M.add(path, conf, name, config)
     conf = conf or rigs.config_path()
     if not path or path == "" then
         error("usage: rigs add <path to a rig>", 0)
@@ -163,8 +163,13 @@ function M.add(path, conf, name)
     name = name or basename(path)
     check_name(name)
 
-    if not rigs.find_hypr(path) then
-        if has_old_config(path) then
+    local value = path
+    if config then
+        value = path:gsub("/+$", "") .. "/./" .. config
+        local rig, why = rigs.resolve((value:gsub("^~", os.getenv("HOME") or "")))
+        if not rig then error(why, 0) end
+    elseif not rigs.find_hypr(path) then
+        if M.has_old_config(path) then
             error(("%s is written in the old hyprland.conf format, which Hyprland 0.57 and later no longer read: port it to lua (hyprland.lua) first"):format(path), 0)
         end
         error(("%s is not a rig: no hypr/hyprland.lua in it (three levels down), and no hyprland.lua at its top"):format(path), 0)
@@ -172,9 +177,19 @@ function M.add(path, conf, name)
 
     local lines = read_lines(conf)
     if lines then
+        local listed = {}
         for _, rig in ipairs(rigs.list(conf)) do
             if rig.name == name then
                 error(("a rig called %q is already declared in %s"):format(name, conf), 0)
+            end
+            listed[rig.name] = true
+        end
+        local real = rigs.realpath((path:gsub("^~", os.getenv("HOME") or "")))
+        for n, l in ipairs(lines) do
+            local key = key_of(l)
+            if key and not listed[key] and (key == name or rigs.realpath((rigs.split(value_of(l)))) == real) then
+                error(("line %d of %s is about this rig already, and it can't be used: %s\n  Take it off the list, then add the rig again: rigger rigs remove '%s'")
+                    :format(n, conf, l:match("^%s*(.-)%s*$"), (key:gsub("'", "'\\''"))), 0)
             end
         end
     else
@@ -183,10 +198,15 @@ function M.add(path, conf, name)
             "# Rigger — the rigs this machine knows about.",
             "#   <Name> = <path>   one rig, named as written",
             "#   rigs = <folder>   every rig inside that folder, named after its own",
+            "#   <Name> = <path>/./<folder>   the rig's Hyprland config is in this folder of it",
         }
     end
 
-    lines[#lines + 1] = ("%s = %s"):format(name, path)
+    local line = ("%s = %s"):format(name, value)
+    if line:find("%c") or rigs.strip_comment(line) ~= line then
+        error(("%s can't be written in %s: rename the folder, a \"#\" after a space starts a comment there"):format(value, conf), 0)
+    end
+    lines[#lines + 1] = line
     commit(conf, lines)
     return name
 end
@@ -201,10 +221,11 @@ function M.remove(name, conf)
     for _, rig in ipairs(listed) do
         if rig.name == name then folder = rig.path end
     end
+    local usable = folder ~= nil
     local kept = {}
     for _, line in ipairs(lines) do
         if key_of(line) == name then
-            folder = folder or value_of(line)
+            folder = folder or rigs.split(value_of(line))
         else
             kept[#kept + 1] = line
         end
@@ -214,7 +235,7 @@ function M.remove(name, conf)
     end
 
     local real = rigs.realpath(folder)
-    for n, line in ipairs(lines) do
+    for n, line in ipairs(usable and lines or {}) do
         local clean = rigs.strip_comment(line)
         if clean:match("^%s*rigs%s*=") and rigs.find_hypr(folder) and has_folder(value_of(line), real) then
             local out = {
@@ -224,7 +245,7 @@ function M.remove(name, conf)
             }
             for _, rig in ipairs(listed) do
                 if rigs.realpath(rig.path) ~= real and has_folder(value_of(line), rigs.realpath(rig.path)) then
-                    out[#out + 1] = ("    %s = %s"):format(rig.name, rig.path)
+                    out[#out + 1] = ("    %s = %s"):format(rig.name, rig.value)
                 end
             end
             error(table.concat(out, "\n"), 0)
@@ -255,13 +276,13 @@ function M.rename(old, new, conf)
     for i, line in ipairs(lines) do
         if key_of(line) == old then
             local _, comment = rigs.strip_comment(line)
-            lines[i] = ("%s = %s%s"):format(new, found.path, comment)
+            lines[i] = ("%s = %s%s"):format(new, found.value, comment)
             hit = true
             break
         end
     end
     if not hit then
-        lines[#lines + 1] = ("%s = %s"):format(new, found.path)
+        lines[#lines + 1] = ("%s = %s"):format(new, found.value)
     end
     commit(conf, lines)
 

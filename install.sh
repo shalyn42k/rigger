@@ -226,12 +226,13 @@ if [[ ! -f "$CONF" ]] || ! rigs_known; then
             continue
         fi
         out="$msg"
-        if (( code == 3 )) || [[ "$out" == "rigger: couldn't copy your config"* ]]; then
+        if (( code == 3 || code == 4 )) || [[ "$out" == "rigger: couldn't copy your config"* ]]; then
             warn "${out%%$'\n'*}"
             if [[ "$out" == *$'\n'* ]]; then
                 while IFS= read -r line; do info "$line"; done <<< "${out#*$'\n'}"
             fi
-            continue
+            (( code == 4 )) && ! $YES && compgen -G "$path/*/hyprland.lua" >/dev/null \
+                && ask "Or is every folder in it a rig of its own? Add them all?" n || continue
         fi
         mkdir -p "$(dirname "$CONF")"
         [[ -f "$CONF" ]] || echo "# The list of your rigs: a folder of rigs, or one rig under a name you choose." > "$CONF"

@@ -41,7 +41,9 @@ rigger — switch between whole desktops.
                               The text also names programs the rig starts and the
                               machine lacks (as does doctor's); no exit code for that
   rigger rigs <cmd>           the registry: add, remove, rename, exclude, include, list,
-                              logo, wallpaper (- forgets a chosen picture)
+                              logo, wallpaper (- forgets a chosen picture);
+                              add <path> [<name>] [--config <folder>] names the
+                              folder of the rig that holds its hyprland.lua
 
 Internal, called by the entry point and the overlay:
   rigger login | rigger daemons | rigger scan
@@ -530,38 +532,104 @@ RIGS_GUARD='
     end
 '
 
+rigs_add() {
+    local given="" name="" config="" arg use="usage: rigger rigs add <path> [<name>] [--config <folder>]"
+    while (( $# )); do
+        arg="$1"; shift
+        case "$arg" in
+            --config)   [[ -n "${1:-}" ]] || { echo "$use" >&2; exit 1; }
+                        config="$1"; shift ;;
+            --config=?*) config="${arg#*=}" ;;
+            -*)         echo "$use" >&2; exit 1 ;;
+            *)          if [[ -z "$given" ]]; then given="$arg"
+                        elif [[ -z "$name" ]]; then name="$arg"
+                        else echo "$use" >&2; exit 1; fi ;;
+        esac
+    done
+    [[ -n "$given" ]] || { echo "$use" >&2; exit 1; }
+
+    local path="$given" hypr
+    [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    while [[ "$path" == */./* ]]; do path="${path%%/./*}/${path#*/./}"; done
+    path="${path%/.}"
+    while [[ "$path" == ?*/ ]]; do path="${path%/}"; done
+    if [[ -n "$config" ]]; then
+        [[ "$config" == "~/"* ]] && config="$HOME${config:1}"
+        [[ "$config" == "$path"/* ]] && config="${config#"$path"/}"
+        if [[ "$config" == /* ]]; then
+            echo "rigger: --config takes a folder inside the rig, and $(shell_word "$config") is not in $(shell_path "$path")" >&2
+            exit 1
+        fi
+        [[ "$config" != hyprland.lua ]] || config=.
+        config="${config%/hyprland.lua}"
+        while [[ "$config" == ?*/ ]]; do config="${config%/}"; done
+        while [[ "$config" == ./?* ]]; do config="${config#./}"; done
+        hypr="$path/$config"
+    else
+        hypr="$(rigs__find_hypr "$path")" || hypr="$path"
+        [[ "$path" -ef "$CONFIG_HOME/hypr" && ! -e "$path/hyprland.lua" ]] && hypr="$path"
+    fi
+    if [[ "$hypr" -ef "$CONFIG_HOME/hypr" ]] && rigs_through_hypr "$hypr"; then
+        if [[ -n "$name$config" ]]; then
+            echo "rigger: your own config is added without a name or --config; rename it afterwards: rigger rigs rename" >&2
+            exit 1
+        fi
+        adopt_config "$given"
+        return
+    fi
+    if [[ -e "$hypr/hyprland.lua" ]] && rigs_is_riggers_own "$hypr"; then
+        rigs_own_message "$path"
+        exit 3
+    fi
+
+    if [[ -n "$config" ]] && ! rigs__resolve "$path/./$config"; then
+        echo "rigger: $RIG_WHY" >&2
+        exit 1
+    fi
+
+    local known="" same=0
+    if [[ -e "$hypr/hyprland.lua" ]] && known="$(rigs_known "$hypr")"; then
+        same=1
+    elif known="$(rigs_known_dir "$path")"; then
+        [[ -n "$config" ]] || same=1
+    fi
+    if [[ -n "$known" ]]; then
+        if (( ! same )); then
+            say_other_config "$known" "$config"
+            exit 1
+        elif [[ -n "$name" && "$name" != "$known" ]]; then
+            echo "rigger: this is already the rig \"$known\"; to rename it: rigger rigs rename $(shell_word "$known") $(shell_word "$name")" >&2
+            exit 1
+        fi
+        say_known "$known"
+        return
+    fi
+    if [[ -z "$config" && ! -e "$hypr/hyprland.lua" ]] && say_candidates "$path" "$name"; then
+        exit 4
+    fi
+
+    [[ "$given" == "~" || "$given" == "~/"* ]] || path="$given"
+    while [[ "$path" == */./* ]]; do path="${path%%/./*}/${path#*/./}"; done
+    name="$(RIGS_NAME="$name" RIGS_CONFIG="$config" rigs__lua "$path" "" "$RIGS_GUARD"'
+        local rigreg = require("rigreg")
+        local function given(key)
+            local value = os.getenv(key)
+            return value ~= "" and value or nil
+        end
+        local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"), nil, given("RIGS_NAME"), given("RIGS_CONFIG"))
+        if not ok then refuse(name) end
+        print(name)
+    ')" || exit 1
+    say_added "$name"
+}
+
 cmd_rigs() {
     local sub="${1:-}"
     case "$sub" in
         add)
-            [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
-            local path="$2" hypr
-            [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
-            [[ "$path" == /* ]] || path="$PWD/$path"
-            hypr="$(rigs__find_hypr "$path")" || hypr="$path"
-            [[ "$path" -ef "$CONFIG_HOME/hypr" && ! -e "$path/hyprland.lua" ]] && hypr="$path"
-            if [[ "$hypr" -ef "$CONFIG_HOME/hypr" ]] && rigs_through_hypr "$hypr"; then
-                adopt_config "$2"
-                return
-            fi
-            if [[ -e "$hypr/hyprland.lua" ]] && rigs_is_riggers_own "$hypr"; then
-                rigs_own_message "$path"
-                exit 3
-            fi
-            local known
-            if [[ -e "$hypr/hyprland.lua" ]] && known="$(rigs_known "$hypr")"; then
-                say_known "$known"
-                return
-            fi
-            [[ "$2" == "~" || "$2" == "~/"* ]] || path="$2"
-            local name
-            name="$(rigs__lua "$path" "" "$RIGS_GUARD"'
-                local rigreg = require("rigreg")
-                local ok, name = pcall(rigreg.add, os.getenv("RIGS_ARG1"))
-                if not ok then refuse(name) end
-                print(name)
-            ')" || exit 1
-            say_added "$name"
+            shift
+            rigs_add "$@"
             ;;
         remove)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs remove <rig>" >&2; exit 1; }
@@ -615,7 +683,7 @@ cmd_rigs() {
             rigart_set "$2" "$sub" "$3" || exit 1
             ;;
         *)
-            echo "usage: rigger rigs add <path> | remove <rig> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
+            echo "usage: rigger rigs add <path> [<name>] [--config <folder>] | remove <rig> | rename <old> <new> | exclude <rig> <dir> | include <rig> <dir> | list" >&2
             echo "       rigger rigs logo|wallpaper <rig> <image file | ->" >&2
             exit 1
             ;;
@@ -849,6 +917,47 @@ cmd_doctor() {
     return $rc
 }
 
+CHECK_NEEDS="" CHECK_TOTAL=0 CHECK_FATAL=0
+
+check_scan() {
+    local line
+    CHECK_NEEDS="$(health_scan "$1")" CHECK_TOTAL=0 CHECK_FATAL=0
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        CHECK_TOTAL=$((CHECK_TOTAL + 1))
+        if [[ "$line" == 1$'\t'* ]]; then CHECK_FATAL=$((CHECK_FATAL + 1)); fi
+    done <<< "$CHECK_NEEDS"
+}
+
+check_say() {
+    local name="$1" line
+    if (( CHECK_TOTAL == 0 )); then
+        if health_declares "$name"; then
+            echo "$name: everything it asks for is here"
+        else
+            say_undeclared "$name"
+        fi
+    else
+        if (( CHECK_FATAL )); then
+            printf '%s: %d missing, %d of them blocks the switch\n' "$name" "$CHECK_TOTAL" "$CHECK_FATAL"
+        else
+            printf '%s: %d missing\n' "$name" "$CHECK_TOTAL"
+        fi
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            health_unpack "$line"
+            if [[ "$N_FATAL" == 1 ]]; then printf '  ! '; else printf '    '; fi
+            printf '%s\n' "$(health_headline "$N_KIND" "$N_VALUE" "$N_DETAIL")"
+            [[ -z "$N_EFFECT" ]] || printf '      %s\n' "$N_EFFECT"
+            [[ -z "$N_HOW" ]] || printf '      fix: %s\n' "$N_HOW"
+        done <<< "$CHECK_NEEDS"
+    fi
+
+    local absent
+    absent="$(health_absent "$name")"
+    [[ -z "$absent" ]] || printf '%s\n' "$absent"
+}
+
 cmd_check() {
     local name="" json=0 arg
     for arg in "$@"; do
@@ -864,14 +973,7 @@ cmd_check() {
         exit 1
     }
 
-    local needs total=0 fatal=0 line
-    needs="$(health_scan "$name")"
-    while IFS= read -r line; do
-        [[ -n "$line" ]] || continue
-        total=$((total + 1))
-        [[ "$line" == 1$'\t'* ]] && fatal=$((fatal + 1))
-    done <<< "$needs"
-
+    check_scan "$name"
     if (( json )); then
         env RIGGER_ROOT="$RIGGER" lua -e '
             package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
@@ -881,37 +983,13 @@ cmd_check() {
                 if line ~= "" then out[#out + 1] = health.need(health.fields(line), 1) end
             end
             print(json.encode(out))
-        ' <<< "$needs"
-    elif (( total == 0 )); then
-        if health_declares "$name"; then
-            echo "$name: everything it asks for is here"
-        else
-            say_undeclared "$name"
-        fi
+        ' <<< "$CHECK_NEEDS"
     else
-        if (( fatal )); then
-            printf '%s: %d missing, %d of them blocks the switch\n' "$name" "$total" "$fatal"
-        else
-            printf '%s: %d missing\n' "$name" "$total"
-        fi
-        while IFS= read -r line; do
-            [[ -n "$line" ]] || continue
-            health_unpack "$line"
-            if [[ "$N_FATAL" == 1 ]]; then printf '  ! '; else printf '    '; fi
-            printf '%s\n' "$(health_headline "$N_KIND" "$N_VALUE" "$N_DETAIL")"
-            [[ -z "$N_EFFECT" ]] || printf '      %s\n' "$N_EFFECT"
-            [[ -z "$N_HOW" ]] || printf '      fix: %s\n' "$N_HOW"
-        done <<< "$needs"
+        check_say "$name"
     fi
 
-    if (( ! json )); then
-        local absent
-        absent="$(health_absent "$name")"
-        [[ -z "$absent" ]] || printf '%s\n' "$absent"
-    fi
-
-    (( fatal )) && return 2
-    (( total )) && return 1
+    (( CHECK_FATAL )) && return 2
+    (( CHECK_TOTAL )) && return 1
     return 0
 }
 

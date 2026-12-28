@@ -90,15 +90,36 @@ function M.find_hypr(path)
     return shallowest
 end
 
-local function entry_for(name, path)
-    local hypr = M.find_hypr(path)
-    if not hypr then return nil end
-    return {
-        name = name,
-        path = path,
-        hypr = hypr,
-        root = hypr == path and path or hypr:match("^(.*)/[^/]+$"),
-    }
+function M.split(value)
+    local at = value:find("/./", 1, true)
+    if not at then return value end
+    return value:sub(1, at - 1), value:sub(at + 3)
+end
+
+function M.resolve(value)
+    local dir, rest = M.split(value)
+    if not rest then
+        local hypr = M.find_hypr(dir)
+        if not hypr then
+            return nil, "no hypr/hyprland.lua (or hyprland.lua at the top) found in " .. dir, dir
+        end
+        return { path = dir, hypr = hypr, root = hypr == dir and dir or hypr:match("^(.*)/[^/]+$") }
+    end
+
+    local folder, up = "", false
+    for part in rest:gmatch("[^/]+") do
+        if part == ".." then up = true end
+        if part ~= "." then folder = folder .. "/" .. part end
+    end
+    local hypr = dir .. folder
+    if not is_file(hypr .. "/hyprland.lua") then
+        return nil, "no hyprland.lua in " .. hypr, dir
+    end
+    local real = M.realpath(dir) .. "/"
+    if up or (M.realpath(hypr) .. "/"):sub(1, #real) ~= real then
+        return nil, "its config folder leads out of the rig: " .. hypr, dir
+    end
+    return { path = dir, hypr = hypr, root = hypr:match("/hypr$") and folder ~= "" and hypr:match("^(.*)/hypr$") or "" }
 end
 
 function M.list(path)
@@ -111,7 +132,7 @@ function M.list(path)
     end
 
     local out, problems = {}, {}
-    local by_real, explicit, dashed = {}, {}, {}
+    local by_real, explicit, dashed, taken = {}, {}, {}, {}
     local n = 0
 
     local function add(name, dir, from_scan)
@@ -119,16 +140,27 @@ function M.list(path)
             dashed[#dashed + 1] = { name = name, dir = dir }
             return
         end
-        local rig = entry_for(name, dir)
+        local rig, why, broken = M.resolve(dir)
         if not rig then
-            if not from_scan then
-                problems[#problems + 1] =
-                    ("rig %q: no hypr/hyprland.lua (or hyprland.lua at the top) found in %s"):format(name, dir)
+            if from_scan then return end
+            problems[#problems + 1] = ("rig %q: %s"):format(name, why)
+            if broken == dir then return end
+            local real = M.realpath(broken)
+            local seen = by_real[real]
+            taken[real] = true
+            if seen and seen.from_scan then
+                for i, r in ipairs(out) do
+                    if r == seen.rig then table.remove(out, i) break end
+                end
+                by_real[real] = nil
             end
             return
         end
 
+        rig.name, rig.value = name, dir
+        dir = rig.path
         local real = M.realpath(dir)
+        if from_scan and taken[real] then return end
         local seen = by_real[real]
         if seen then
             local replace = (not from_scan and not explicit[seen.name])
@@ -174,7 +206,8 @@ function M.list(path)
 
     f:close()
     for _, d in ipairs(dashed) do
-        if M.find_hypr(d.dir) and not by_real[M.realpath(d.dir)] then
+        local rig = M.resolve(d.dir)
+        if rig and not by_real[M.realpath(rig.path)] then
             problems[#problems + 1] =
                 ('rig "%s": a name can\'t start with "-"; give it another on a line of its own: <name> = %s')
                     :format(d.name, d.dir)
@@ -197,6 +230,7 @@ end
 
 function M.links(rig)
     local out = {}
+    if rig.root == "" then return out end
     local excluded = M.excluded(rig.name)
     local names = capture("ls -1A " .. quote(rig.root) .. " 2>/dev/null") or ""
     for name in names:gmatch("[^\n]+") do

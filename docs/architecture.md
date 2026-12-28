@@ -315,6 +315,14 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   `entry.lua` would load itself. The copy is built in an `.adopt-*` temporary
   and moved into place whole; the registry line is written last, so an add that
   was cut off is finished by running it again.
+- **A config rigger can't find is named, not guessed.** Looking deeper would take lock
+  screens and login screens for desktops. `rigs add` lists every `hyprland.lua` with the
+  command for it (exit 4), and the choice is in the rig's own line: `path/./folder`. One
+  line, so renaming, removing and editing by hand can't part them. An older rigger reads
+  it as a plain path to a folder with `hyprland.lua` at its top. When the named folder
+  can't be used the rig is a problem, and a `rigs =` line over it doesn't bring it back
+  with a guess. `root`, the folder whose subfolders go into `~/.config`, is empty for such
+  a rig, unless the named folder is called `hypr`.
 - **Two registry parsers.** `lib/rigs.sh` and `lib/rigs.lua` both read
   `rigs.conf` and must agree: the set of folders linked into `~/.config`
   comes from them. Change one, change the other.
