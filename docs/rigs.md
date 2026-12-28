@@ -1,6 +1,6 @@
 # Rigs in detail
 
-<!-- Checked against the code at 0.7.3. -->
+<!-- Checked against the code at 0.7.4. -->
 
 [Back to the README](../README.md)
 
@@ -133,4 +133,5 @@ show a notification. **The key is taken from the rig all the same**, and from
 
 It has to be executable (`chmod +x`). `rigger rigs add` and `rigger doctor` say when a
 rig has no `actions` folder in either place. Without a `contract.conf` there are no
-such keys, and nothing to do.
+such keys, and nothing to do. If a line in it can't be read, none of these keys work and
+`rigger doctor` shows the line; the switcher's and the settings window's keys stay.

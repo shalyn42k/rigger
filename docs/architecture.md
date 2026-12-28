@@ -7,7 +7,7 @@ checked against the code.
 The code carries no comments. Why something is done the way it is stands here,
 or in the commit that did it.
 
-Checked against the code at 0.7.3.
+Checked against the code at 0.7.4.
 
 ## Three layers
 

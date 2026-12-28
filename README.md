@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/icon.svg" width="112" alt=""></p>
 <h1 align="center">rigger</h1>
 
-<!-- Checked against the code at 0.7.3. -->
+<!-- Checked against the code at 0.7.4. -->
 
 <p align="center"><b>Switch your whole Hyprland desktop with one key.</b><br>Don't pick one. Keep them all.</p>
 
@@ -127,7 +127,7 @@ Then run `rigger doctor`.
 
 ## Tested on
 
-Hyprland 0.57.2 on Arch, December 2026. The list is from rigger 0.7.0; on 0.7.3 caelestia
+Hyprland 0.57.2 on Arch, December 2026. The list is from rigger 0.7.0; on 0.7.4 caelestia
 and serpantinum were switched again.
 
 - **Every day, on a laptop:** adapted versions of

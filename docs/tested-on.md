@@ -1,10 +1,10 @@
 # Tested on
 
-<!-- Checked against the code at 0.7.3. -->
+<!-- Checked against the code at 0.7.4. -->
 
 [Back to the README](../README.md)
 
-Rigger 0.7.0, December 2026. What was repeated on 0.7.3 is below the table.
+Rigger 0.7.0, December 2026. What was repeated later is below the table.
 
 | Rig | Version | Where | What was checked | What wasn't |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,6 +25,11 @@ Rigger 0.7.0, December 2026. What was repeated on 0.7.3 is below the table.
 **On rigger 0.7.3, in the virtual machine:** switching between caelestia and serpantinum
 both ways with Spotify, a terminal, tmux and vim opened from the rig's menu; installing on
 a clean Arch, updating from 0.7.2 and uninstalling. The other rigs were not repeated.
+
+**On rigger 0.7.4:** switching between caelestia and serpantinum both ways on the laptop.
+In the virtual machine, with rigs that have no shell of their own: installing on a clean
+Arch, logging in, switching, updating from 0.7.3 and uninstalling, and opening the switcher
+and the settings by their keys while `contract.conf` couldn't be read.
 
 **How long a switch takes.** Ten switches between caelestia and serpantinum on the laptop,
 27 December 2026, rigger 0.7.2: 3.0 to 4.0 seconds until the switcher began to fade out.

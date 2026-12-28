@@ -1,6 +1,6 @@
 # Uninstalling
 
-<!-- Checked against the code at 0.7.3. -->
+<!-- Checked against the code at 0.7.4. -->
 
 [Back to the README](../README.md)
 
