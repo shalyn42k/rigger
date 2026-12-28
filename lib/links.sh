@@ -167,6 +167,48 @@ links_preflight() {
     return $rc
 }
 
+LINKS_AFTER="" LINKS_AT=""
+declare -gA LINKS_PLANNED=() LINKS_LISTS=()
+
+links_after() {
+    local rig="$1" path cfg top target link
+    cfg="$(links__config_home)"
+    path="$(realpath -sm -- "$2")"
+    LINKS_AT="$2"
+    [[ "$path" == "$cfg"/* ]] || return 0
+    LINKS_AT="$path"
+
+    if [[ "$LINKS_AFTER" != "$rig" ]]; then
+        links__read
+        LINKS_PLANNED=() LINKS_LISTS=()
+        for link in "${LINKS_LISTED[@]}"; do LINKS_LISTS["$link"]=1; done
+        while IFS=$'\t' read -r target link; do
+            [[ -z "$link" ]] || LINKS_PLANNED["$link"]="$target"
+        done < <(links_plan "$rig")
+        LINKS_PLANNED["$cfg/hypr/hyprland.lua"]="$(links_entry_target)"
+        LINKS_AFTER="$rig"
+    fi
+
+    top="${path#"$cfg"/}"
+    case "$top" in
+        hypr/*) top="${top#hypr/}"; top="hypr/${top%%/*}" ;;
+        *)      top="${top%%/*}" ;;
+    esac
+    link="$cfg/$top"
+    if [[ -n "${LINKS_PLANNED[$link]:-}" ]]; then
+        LINKS_AT="${LINKS_PLANNED[$link]}${path#"$link"}"
+    elif [[ "$top" == hypr ]]; then
+        LINKS_AT="$(rigs_hypr "$rig")"
+    elif [[ "$top" == hypr/* ]] && ! links__hypr_is_ours; then
+        LINKS_AT=""
+    elif [[ "$top" != hypr-shared && -n "${LINKS_OURS[$link]:-}" ]] \
+        || [[ ! -e "$link" && ! -L "$link" && -n "${LINKS_LISTS[$link]:-}" ]]; then
+        LINKS_AT=""
+        if [[ -e "$link.pre-rig" || -L "$link.pre-rig" ]]; then LINKS_AT="$link.pre-rig${path#"$link"}"; fi
+    fi
+    [[ -n "$LINKS_AT" ]]
+}
+
 links__claim() {
     local target="$1" link="$2" backup="$2.pre-rig"
     if [[ ( -e "$link" || -L "$link" ) && -z "${LINKS_OURS[$link]:-}" ]]; then

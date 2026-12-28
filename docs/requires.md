@@ -18,7 +18,9 @@ file ~/.config/quickshell/shell/shell.qml
 
 - `bin` is a command on your `PATH` (a name only, no `/`), `font` a font family,
   `file` a path (`~/` works), and `libs` a folder whose `*.so` files, up to
-  three levels down, must find all their libraries.
+  three levels down, must find all their libraries. A path under `~/.config` is
+  looked for where it will be once the rig is on: in the rig's own folder if the rig
+  brings that one, otherwise in yours, even if the rig before had put it aside.
 - A `!` in front means the rig can't run without it. Anything else is a warning.
 - Lines starting with `#` are comments. A line rigger can't read is reported
   with its line number, and never stops anything.
@@ -26,7 +28,8 @@ file ~/.config/quickshell/shell/shell.qml
 For what a list can't say, add an executable file called `check` next to it.
 Rigger runs it with the rig's folder as its first argument and gives it five
 seconds. Each line it prints as `need <what> | <how> | <effect>` (or `!need ...`
-for a fatal one) is reported; other output is ignored.
+for a fatal one) is reported; other output is ignored. It sees `~/.config` as it is
+now, with the links of the rig that is on.
 
 ![rigger check names what is missing and how to get it](assets/screenshots/check.png)
 

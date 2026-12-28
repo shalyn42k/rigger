@@ -157,6 +157,9 @@ something was not its shell.
 0. **health** — the rig's `requires` and `check` (`lib/health.sh`). A need
    marked `!` stops the switch here, before anything has changed; the rest are
    printed as `need` lines and the switch goes on. `--force` skips the stage.
+   A path under `~/.config` is judged as it will be after the switch
+   (`links_after` in `lib/links.sh`, from the same plan and record that
+   `links_apply` uses): the rig before may cover a folder that is about to come back.
 1. **preflight** — everything the new rig will take in `~/.config` must be
    free, and the rig must not be `~/.config/hypr` itself
    (`rigs_is_riggers_own`, also asked by `rigs add`): its entry point would load
@@ -384,7 +387,9 @@ The tests are sandboxes around the registry, rig art, rig loading, `doctor`,
 the installer, adopting a config, uninstall and the settings models. `entry.lua` has a sandbox test of its
 load order and its error records (`tests/entry_test.sh`, under a stub `hl`, not
 real Hyprland). `lib/links.sh` and uninstall have sandbox tests
-(`tests/links_test.sh`, `tests/uninstall_test.sh`), with no live session.
+(`tests/links_test.sh`, `tests/uninstall_test.sh`), with no live session; what
+`links_after` says is compared with the disk after a real `links_apply`
+(`tests/needs_after_test.sh`).
 `cmd_switch` and its stages (`tests/switch_test.sh`) and stopping and keeping
 daemons (`tests/daemons_stop_test.sh`) run against a fake systemd, so real
 signals and real scopes are not covered; players (`tests/players_test.sh`) run

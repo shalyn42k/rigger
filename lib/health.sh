@@ -53,7 +53,7 @@ health__missing_libs() {
 }
 
 health__test_one() {
-    local lineno="$1" fatal="$2" kind="$3" v="$H_VALUE" detail p
+    local lineno="$1" fatal="$2" kind="$3" name="$4" v="$H_VALUE" detail p at
     case "$kind" in
         bin)
             if [[ "$v" == */* || "$v" == *[[:space:]]* ]]; then
@@ -67,23 +67,25 @@ health__test_one() {
                 || health__emit "$fatal" font "$v" "$H_HOW" "$H_EFFECT" "font \"$v\" is not installed" ;;
         file|libs)
             p="$(health__path "$v")"
+            links_after "$name" "$p" || true
+            at="$LINKS_AT"
             if [[ "$p" != /* ]]; then
                 health__emit 0 requires "requires:$lineno" "" "" \
                     "requires:$lineno: $kind \"$v\" must start with / or ~/"
             elif [[ "$kind" == file ]]; then
-                [[ -e "$p" ]] \
+                [[ -n "$at" && -e "$at" ]] \
                     || health__emit "$fatal" file "$v" "$H_HOW" "$H_EFFECT" "file $v does not exist"
-            elif [[ ! -d "$p" ]]; then
+            elif [[ -z "$at" || ! -d "$at" ]]; then
                 health__emit "$fatal" libs "$v" "$H_HOW" "$H_EFFECT" "folder $v does not exist"
             else
-                detail="$(health__missing_libs "$p" | paste -sd ';' - | sed 's/;/; /g')"
+                detail="$(health__missing_libs "$at" | paste -sd ';' - | sed 's/;/; /g')"
                 [[ -z "$detail" ]] || health__emit "$fatal" libs "$v" "$H_HOW" "$H_EFFECT" "$detail"
             fi ;;
     esac
 }
 
 health__read_requires() {
-    local file="$1" line lineno=0 fatal kind rest
+    local file="$1" name="$2" line lineno=0 fatal kind rest
     while IFS= read -r line || [[ -n "$line" ]]; do
         lineno=$((lineno + 1))
         line="${line%$'\r'}"
@@ -104,7 +106,7 @@ health__read_requires() {
                 "requires:$lineno: expected \"$kind <value> [| how] [| effect]\""
             continue
         fi
-        health__test_one "$lineno" "$fatal" "$kind"
+        health__test_one "$lineno" "$fatal" "$kind" "$name"
     done < "$file"
 }
 
@@ -180,10 +182,9 @@ health__program() {
 }
 
 health_absent() {
-    local name="$1" hypr root cmd path rest list out=""
+    local name="$1" cmd list out=""
     local -A seen=()
-    hypr="$(rigs_hypr "$name")" || return 0
-    root="$(rigs_root "$name")" || root=""
+    rigs_hypr "$name" >/dev/null || return 0
     list="$(mktemp)"
     if ! health__autostart "$name" "$list" || ! IFS= read -r -d '' _ < "$list"; then
         rm -f "$list"
@@ -195,19 +196,11 @@ health_absent() {
         [[ -n "$H_PROGRAM" && -z "${seen[$H_PROGRAM]:-}" ]] || continue
         seen[$H_PROGRAM]=1
         case "$H_PROGRAM" in
-            "~/.config/hypr/"*) path="$hypr/${H_PROGRAM#"~/.config/hypr/"}" ;;
-            "~/.config/"*)
-                rest="${H_PROGRAM#"~/.config/"}"
-                if [[ -n "$root" && -e "$root/${rest%%/*}" ]]; then path="$root/$rest"
-                else path="${XDG_CONFIG_HOME:-$HOME/.config}/$rest"; fi ;;
-            "~/"*)              path="$(health__path "$H_PROGRAM")" ;;
-            *)                  path="" ;;
+            "~/"*)
+                links_after "$name" "$(health__path "$H_PROGRAM")" || true
+                [[ -n "$LINKS_AT" && -e "$LINKS_AT" ]] && continue ;;
+            *)  type -P -- "$H_PROGRAM" >/dev/null 2>&1 && continue ;;
         esac
-        if [[ -n "$path" ]]; then
-            [[ -e "$path" ]] && continue
-        else
-            type -P -- "$H_PROGRAM" >/dev/null 2>&1 && continue
-        fi
         out+="${out:+, }$H_PROGRAM"
     done < <({ IFS= read -r -d '' _ || true; cat; } < "$list")
     rm -f "$list"
@@ -217,7 +210,7 @@ health_absent() {
 health_scan() {
     local name="$1" file
     if file="$(rig_file "$name" requires)" && [[ -f "$file" ]]; then
-        health__read_requires "$file"
+        health__read_requires "$file" "$name"
     fi
     health__run_check "$name"
     return 0
