@@ -17,13 +17,11 @@ Item {
     property string style: "drift"
     property int direction: 1
     property color accent: "#ffffff"
-    property bool relogin: false
-    property bool hasStages: true
     property color failColor: "#ff6666"
 
     readonly property bool framePresent: frameImg.status === Image.Ready
     readonly property bool wallReady: t.wallpaper !== "" && wall.status === Image.Ready
-    readonly property bool arriving: t.finished && !t.failed && !t.relogin
+    readonly property bool arriving: t.finished && !t.failed
     readonly property bool sweeping: t.arriving && t.wallReady
 
     property real raw: 0
@@ -33,8 +31,6 @@ Item {
     property real bornAt: Date.now()
 
     function pace() {
-        if (t.relogin)
-            return t.hasStages ? 1 / t.total : 0;
         const byStages = t.landed / t.total;
         const byTime = 0.97 * (1 - Math.exp(-t.clock / t.tau));
         return Math.min(0.97, Math.max(byStages, byTime));

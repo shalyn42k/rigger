@@ -12,7 +12,6 @@ Item {
     property string style: "drift"
     property int direction: 1
     property color accent: Tokens.c.primary
-    property bool relogin: false
     property bool failed: false
     property bool finished: false
 
@@ -53,8 +52,6 @@ Item {
             style: reveal.style
             direction: reveal.direction
             accent: reveal.accent
-            relogin: reveal.relogin
-            hasStages: reveal.stageOrder.length > 0
             failColor: Tokens.c.onErrorContainer
         }
     }

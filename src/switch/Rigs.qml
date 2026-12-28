@@ -7,7 +7,6 @@ Singleton {
     id: root
     property var list: []
     property string active: ""
-    property string sessionEngine: ""
 
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
     readonly property string bin: configHome + "/hypr-shared/bin/"
@@ -16,12 +15,6 @@ Singleton {
         command: [root.bin + "rig-active"]
         running: true
         stdout: StdioCollector { onStreamFinished: { root.active = this.text.trim(); root.refresh(); } }
-    }
-
-    Process {
-        command: ["sh", "-c", "hyprctl systeminfo 2>/dev/null | awk -F': ' '/configProvider/{print $2}'"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: { root.sessionEngine = this.text.trim(); root.refresh(); } }
     }
 
     Process {
@@ -35,7 +28,7 @@ Singleton {
     function parseScan(t) {
         root.scanned = t.trim().split("\n").filter(l => l).map(l => {
             const p = l.split("\t");
-            return { name: p[0], engine: p[1], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "", current: p[5] === "1",
+            return { name: p[0], wallpaper: p[2] || "", role: p[3] || "", logo: p[4] || "", current: p[5] === "1",
                      palette: p[6] || "", style: p[7] || "", stamp: p[8] || "" };
         });
         root.refresh();
@@ -48,7 +41,6 @@ Singleton {
             name: r.name,
             active: r.name === root.active,
             current: r.current,
-            relogin: root.sessionEngine !== "" && r.engine !== root.sessionEngine,
             wallpaper: r.wallpaper ? "file://" + r.wallpaper : "",
             role: r.role,
             logo: r.logo,

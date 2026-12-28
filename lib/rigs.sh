@@ -305,39 +305,6 @@ rigs_links() {
     done < <(ls -1A "$root" 2>/dev/null | LC_ALL=C sort)
 }
 
-rigs_directive() {
-    local key="$1" conf value
-    conf="$(rigs_config)"
-    [[ -f "$conf" ]] || return 1
-    value="$(awk -F= -v want="$key" '
-        {
-            if (match($0, /(^|[[:space:]])#/)) $0 = substr($0, 1, RSTART - 1)
-            key = $1
-            sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key)
-            if (key != want) next
-            sub(/^[^=]*=[[:space:]]*/, "")
-            sub(/[[:space:]]+$/, "")
-            print; exit
-        }' "$conf")"
-    [[ -n "$value" ]] || return 1
-    echo "${value/#\~/$HOME}"
-}
-
-rigs_active_link() {
-    [[ -n "${RIGS_ACTIVE_LINK:-}" ]] && { echo "$RIGS_ACTIVE_LINK"; return; }
-    local value
-    value="$(rigs_directive active)" \
-        || { echo "rigs: rigs.conf has no \"active = <path>\" line" >&2; return 1; }
-    echo "$value"
-}
-
-rigs_active() {
-    local link
-    link="$(rigs_active_link)"
-    [[ -L "$link" ]] || return 1
-    basename "$(readlink -f "$link")"
-}
-
 rigs_state_dir() {
     echo "${XDG_STATE_HOME:-$HOME/.local/state}/rigswitch"
 }
@@ -388,5 +355,5 @@ rigger_active() {
         name="$(head -1 "$file")"
         [[ -n "$name" ]] && { echo "$name"; return 0; }
     fi
-    rigs_active
+    return 1
 }

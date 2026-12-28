@@ -122,8 +122,8 @@ out="$(r_failing_rename rename gamma Delta)"; code=$?
 mv "$CONF" "$CONF.kept"
 out="$("$REPO/bin/rigger" rigs list 2>&1)"
 [[ "$out" == "[]" ]] && ok "no rigs.conf: an empty list" || bad "no rigs.conf: $out"
-out="$(source "$REPO/lib/rigs.sh"; rigs_config; rigs_names; rigs_directive active || echo none)"
-[[ "$out" == "$CONF"$'\n'none ]] && ok "and in the shell reader too" || bad "shell: $out"
+out="$(source "$REPO/lib/rigs.sh"; rigs_config; rigs_names)"
+[[ "$out" == "$CONF" ]] && ok "and in the shell reader too" || bad "shell: $out"
 [[ ! -e "$CONF" ]] && ok "reading doesn't make one" || bad "a file appeared"
 mv "$CONF.kept" "$CONF"
 

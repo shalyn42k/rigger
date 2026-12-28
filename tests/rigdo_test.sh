@@ -175,13 +175,14 @@ grep -q 'where in alpha failed: no runtime dir' "$TMP/notes.log" && ok "the acti
 [ -s "$TMP/in-state" ] && ok "it is in rigger's state folder" || bad "no folder in the state folder"
 [ -z "$(ls -d "$XDG_STATE_HOME"/rigger/rigdo.* 2>/dev/null)" ] && ok "and gone afterwards" || bad "left: $(ls "$XDG_STATE_HOME/rigger")"
 
-export XDG_STATE_HOME="$TMP/state-file"
-: > "$XDG_STATE_HOME"
-printf 'active = %s\n' "$TMP/active-link" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
-ln -s "$rig" "$TMP/active-link"
+export XDG_STATE_HOME="$TMP/state-read-only"
+mkdir -p "$XDG_STATE_HOME/rigger"
+printf 'alpha\n' > "$XDG_STATE_HOME/rigger/active"
+chmod 555 "$XDG_STATE_HOME/rigger"
 action alone "echo ran > '$TMP/alone.out'; exit 5"
 run alone
 [ "$RC" -eq 5 ] && [ -f "$TMP/alone.out" ] && ok "no folder to be had: the action still runs" || bad "exit $RC: $(cat "$TMP/notes.log")"
+chmod 755 "$XDG_STATE_HOME/rigger"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_RUNTIME_DIR="$saved"
 
 echo "11. the user's own action for a rig, on rigger's side"

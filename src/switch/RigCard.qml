@@ -63,15 +63,9 @@ Rectangle {
     }
 
     Rectangle {
-        visible: row.rig.active && !row.rig.relogin
+        visible: row.rig.active
         width: 8; height: 8; radius: 4
         color: Tokens.c.primary
-        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-    }
-    Rectangle {
-        visible: row.rig.relogin
-        width: 8; height: 8; radius: 4
-        color: Tokens.c.errorContainer
         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
     }
 

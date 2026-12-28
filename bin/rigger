@@ -1019,16 +1019,8 @@ CONF
     ln -sfn "$RIGGER/.config/hypr-shared" "$CONFIG_HOME/hypr-shared"
     echo "installed: $CONFIG_HOME/hypr-shared -> $RIGGER/.config/hypr-shared"
 
-    local old
-    for old in rigswitch rigkbm; do
-        [[ -L "$CONFIG_HOME/quickshell/$old" ]] && rm -f "$CONFIG_HOME/quickshell/$old"
-    done
-
     local name
     name="$(active_name || true)"
-    if ! rigs_path "${name:-}" >/dev/null 2>&1; then
-        name="$(rigs_active 2>/dev/null || true)"
-    fi
     if ! rigs_path "${name:-}" >/dev/null 2>&1; then
         name="$first"
     fi

@@ -33,7 +33,6 @@ ShellRoot {
     property string phase: "picker"
     property string target: ""
     property string fromName: ""
-    property bool targetRelogin: false
     property int direction: 1
 
     readonly property var stageOrder: ["preflight", "links", "settings", "animations", "rules", "reload", "theme", "daemons", "hooks"]
@@ -159,7 +158,6 @@ ShellRoot {
         Palettes.frozen = true;
         root.fromName = Rigs.active;
         root.target = name;
-        root.targetRelogin = rig ? rig.relogin : false;
         root.direction = root.computeDirection(root.fromName, root.target);
         root.stageState = {
             preflight: "pending", links: "pending", settings: "pending", animations: "pending",
@@ -188,10 +186,7 @@ ShellRoot {
         tailProc.command = ["timeout", "120", "tail", "-n", "+1", "-F", root.logPath];
         tailProc.running = true;
 
-        if (root.targetRelogin)
-            safetyQuit.start();
-        else
-            watchdog.start();
+        watchdog.start();
     }
 
     function handleLogLine(line) {
@@ -381,7 +376,6 @@ ShellRoot {
 
     Timer { id: settleCeiling; interval: 8000; onTriggered: root.fadeOutAndQuit("ceiling") }
 
-    Timer { id: safetyQuit; interval: 5000; onTriggered: root.requestDismiss() }
     Timer { id: watchdog; interval: 20000; onTriggered: root.requestDismiss("watchdog") }
 
     function requestDismiss(reason) {
@@ -473,7 +467,7 @@ ShellRoot {
                 startedAt: root.switchT0
                 stageState: root.stageState
                 stageOrder: root.stageOrder
-                finished: root.switchDone && !root.anyFailed && !root.targetRelogin
+                finished: root.switchDone && !root.anyFailed
                 output: win.outputName
                 wallpaper: {
                     const r = Rigs.byName(root.target);
@@ -482,7 +476,6 @@ ShellRoot {
                 style: root.toIdentity.style
                 direction: root.direction
                 accent: root.toIdentity.accent
-                relogin: root.targetRelogin
                 failed: root.anyFailed
                 opacity: root.quitting ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: 300 } }
