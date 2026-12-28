@@ -122,6 +122,10 @@ for loads in "" "$BOTH"; do
         || bad "broken contract.conf$who: $(own_keys "$REPO/.config/hypr-shared")"
     [[ "$(err)" == *"contract.conf:1"* ]] && ok "and last-error names the line$who" || bad "last-error$who: $(err)"
 done
+setup ""; printf 'bad = SUPER + NOKEY\nlauncher = SUPER + M\n' > "$CONTRACT"
+sed 's/stub.bind = function(keys, what)/& if keys:find("NOKEY") then error("no such key") end/' <<<"$(declare -f own_keys)" > "$TMP/own.sh"
+got="$(source "$TMP/own.sh"; own_keys "$REPO/.config/hypr-shared")"
+[[ "$got" == $'1\t1\t1' && "$(err)" == *"bad = SUPER + NOKEY"*"no such key"* ]] && ok "a combo Hyprland refuses costs only itself, and last-error names it" || bad "refused combo: $got, $(err)"
 for file in contract-binds.lua contract.lua; do
     rm -rf "$TMP/broken"; cp -r "$REPO/.config/hypr-shared" "$TMP/broken"; echo 'not lua(' > "$TMP/broken/$file"
     setup ""; echo 'launcher = SUPER + M' > "$CONTRACT"

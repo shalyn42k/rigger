@@ -26,8 +26,8 @@ close what it names and choose the rig again, or let rigger close them:
 seconds to the wallpaper of caelestia or serpantinum, in a virtual
 machine about 4 seconds to end-4's and 2.5 to a rig without a shell. A
 heavy shell may draw its bar a little after the wallpaper. A still image of the old desktop gives way to
-the new rig's wallpaper, which stays until the new shell has drawn its own. How it
-looks is your choice: see [Choosing how a switch looks](looks.md#choosing-how-a-switch-looks).
+the new rig's wallpaper, which stays until the new shell has drawn its own. See
+[What a switch looks like](looks.md#what-a-switch-looks-like).
 
 ## The settings window
 

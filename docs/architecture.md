@@ -76,7 +76,7 @@ tools load the same file, so a bind is parsed one way everywhere.
 - `$XDG_RUNTIME_DIR/rigger/` — the still frame shown during a switch, and the list
   of rigs (`scan-<pid>`) that `rigger menu` makes while quickshell starts. The
   switcher finds it by `RIGGER_SCAN` and runs `rigger scan` itself when it isn't
-  there after 2 s. Both go when the switcher closes.
+  there and isn't being written. Both go when the switcher closes.
 - `${XDG_DATA_HOME:-~/.local/share}/rigger-rigs/<name>/`, mode 700 — a user's
   own config, adopted by `rigs add ~/.config/hypr` (`lib/adopt.sh`): `hypr/` is
   the copy (or a link, when `~/.config/hypr` was one) and `.origin` holds the
@@ -255,11 +255,11 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   notification, not a session without keys.
 - **Rigger's own two keys depend on nothing the user edits.** `contract-binds.lua`
   binds the switcher and the settings first, then the shared keys if
-  `contract.conf` can be read, and only then reports the error. If that file or
+  `contract.conf` can be read, each on its own, and only then reports an error. If that file or
   `contract.lua` is broken itself, `entry.lua` binds the two, taking off first what
   a half-done load may have left.
 - **The settings window is started, not checked.** What it needs is looked for only
-  when it exits with an error: the checks cost four starts of python at every opening.
+  when it exits with an error: the checks cost three starts of python at every opening.
 - **A daemon's stop is bounded.** Each scope is started with
   `TimeoutStopSec=4`, so a daemon that is slow to exit after SIGTERM is killed
   by systemd after 4 s. The old rig is still completely gone before the new one

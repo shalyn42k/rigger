@@ -28,6 +28,7 @@ local function remember(keys)
 end
 
 local readable, entries = pcall(contract.read)
+local problem = not readable and entries or nil
 
 if __rig.drop_shared then __rig.drop_shared() end
 
@@ -41,11 +42,15 @@ __rig.own("shared", function()
     applied[#applied + 1] = contract.KBM_KEYS
 
     for _, entry in ipairs(readable and entries or {}) do
-        bind(entry.keys, hl.dsp.exec_cmd(rigdo .. " " .. sh_quote(entry.action)), entry.opts)
-        applied[#applied + 1] = entry.keys
+        local bound, why = pcall(bind, entry.keys, hl.dsp.exec_cmd(rigdo .. " " .. sh_quote(entry.action)), entry.opts)
+        if bound then
+            applied[#applied + 1] = entry.keys
+        else
+            problem = problem or ("contract: %s = %s: %s"):format(entry.action, entry.keys, tostring(why))
+        end
     end
 
     remember(applied)
 end)
 
-if not readable then error(entries, 0) end
+if problem then error(problem, 0) end
