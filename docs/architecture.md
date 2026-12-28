@@ -4,6 +4,9 @@ How rigger is put together, for whoever changes it next. What it does for a
 user is in `README.md` and the other pages of `docs/`. Every claim here was
 checked against the code.
 
+The code carries no comments. Why something is done the way it is stands here,
+or in the commit that did it.
+
 Checked against the code at 0.7.3.
 
 ## Three layers

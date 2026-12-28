@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The commit-msg hook: no co-author and no tool's signature, and an ordinary
-# sentence that has the same words goes through.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,7 +8,6 @@ failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
 
-# try <takes|refuses> <what> <message>
 try() {
     local got=takes
     printf '%b\n' "$3" > "$TMP/msg"

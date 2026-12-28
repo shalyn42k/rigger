@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# What `rigger install` checks for is what install.sh has to bring: every command on
-# that list comes from a package it asks for, or from one every Arch has.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

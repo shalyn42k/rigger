@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# What the registry commands answer: `rigs add`, `remove` and `rename` say what
-# happened and what to do next, a folder that is already a rig is not added
-# twice, and `doctor` names a config that is listed twice.
-#
-# The name of the rig is on stdout only when a program reads it; the text for a
-# person is always on stderr. `script` gives a command a terminal.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,7 +18,6 @@ RIGS="$HOME/my rigs"
 mkrig() { mkdir -p "$RIGS/$1/hypr"; : > "$RIGS/$1/hypr/hyprland.lua"; }
 conf()  { printf '%s\n' "$@" > "$CONF"; }
 r()     { "$REPO/bin/rigger" "$@" > "$TMP/out" 2> "$TMP/err"; CODE=$?; OUT="$(cat "$TMP/out")"; ERR="$(cat "$TMP/err")"; }
-# In a terminal: everything it shows, as one text.
 tty_r() { local q; printf -v q '%q ' "$REPO/bin/rigger" "$@"; SEEN="$(script -qec "$q" /dev/null < /dev/null | tr -d '\r')"; }
 has()   { [[ "$2" == *"$3"* ]] && ok "$1" || bad "$1: no \"$3\" in: $2"; }
 hasnt() { [[ "$2" != *"$3"* ]] && ok "$1" || bad "$1: \"$3\" in: $2"; }
@@ -76,7 +69,6 @@ mkdir "$HOME/twin"; ln -s "$RIGS/beta/hypr" "$HOME/twin/hypr"
 r rigs add "$HOME/twin"
 [[ "$OUT" == beta ]] && ok "another folder around the same hypr: the same rig" || bad "twin: $OUT / $ERR"
 same "links"
-# The running config is a link into a rig of the list: the case of 26.12.
 rm -r "${C:?}/hypr"; ln -s "$RIGS/beta/hypr" "$C/hypr"
 r rigs add "$C/hypr"
 [[ $CODE == 0 && "$OUT" == beta && "$ERR" == *'already the rig "beta"'* ]] && ok "~/.config/hypr that is a rig already: named, not added" || bad "running: $CODE $OUT / $ERR"
@@ -108,13 +100,10 @@ r rigs remove nobody
 code "an unknown name" 1; has "names it" "$ERR" '"nobody"'
 r rigs remove
 code "no name" 1; has "usage" "$ERR" "usage: rigger rigs remove"
-# active says gamma, session still runs alpha's programs: neither can go.
-# The switch writes the rig's folder there, not its name.
 active gamma; printf '%s\n%s\n' "$RIGS/alpha" "$RIGS/alpha/session.sh" > "$S/session"
 r rigs remove alpha; code "the rig whose programs run" 1
 r rigs remove gamma; code "the rig that is active" 1
 rm "$S/session"; active alpha
-# Rigger isn't set up here any more: an old state file doesn't hold a rig.
 rm "$C/hypr/hyprland.lua"
 r rigs remove alpha; code "after uninstall the last rig can go" 0
 conf "alpha = $RIGS/alpha" "gone = $HOME/no such folder" "gamma = $RIGS/gamma"; active alpha
@@ -186,9 +175,7 @@ for sh in bash fish; do
 done
 
 echo "a name from a rig can't get out of its quotes"
-# Inside single quotes fish reads \' and \\, bash doesn't: a backslash has to stay
-# outside them. The expected text is checked too, for a machine without fish.
-is_word() {  # <value> <expected>
+is_word() {
     local got sh
     got="$(source "$REPO/lib/rigs.sh"; shell_word "$1")"
     [[ "$got" == "$2" ]] && ok "$1 is shown as $got" || bad "$1 is shown as $got, not $2"

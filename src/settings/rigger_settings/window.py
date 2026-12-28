@@ -1,5 +1,3 @@
-"""The settings window: a toolbar over a table of binds."""
-
 import json
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
@@ -34,10 +32,6 @@ class Window(Adw.ApplicationWindow):
                        (self.search, "search-changed")):
             w.connect(sig, self._refilter)
         self.search.connect("stop-search", self._stop_search)
-        # Escape from anywhere, not only from the search field: the table keeps
-        # focus after a click, and a window that only closes from one widget
-        # reads as one that doesn't close. The field handles its own Escape
-        # first (stop-search), so this runs only when it didn't.
         esc = Gtk.ShortcutController()
         esc.add_shortcut(Gtk.Shortcut.new(
             Gtk.ShortcutTrigger.parse_string("Escape"),
@@ -46,8 +40,6 @@ class Window(Adw.ApplicationWindow):
         self.search.set_key_capture_widget(self)
 
         header = Adw.HeaderBar()
-        # Close only: a floating settings window has nothing to minimise into,
-        # and maximising it is what the window rule exists to prevent.
         header.set_decoration_layout(":close")
         header.pack_start(self.rig_drop)
         header.pack_start(self.cat_drop)
@@ -82,9 +74,6 @@ class Window(Adw.ApplicationWindow):
         self.table.connect("activate", self._open)
 
         self.stack = Gtk.Stack()
-        # The table as a card inset from the window's edges, with corners of its
-        # own: run edge to edge, its rows and separators went under the
-        # compositor's rounded corners and were cut off along the curve.
         scroll = Gtk.ScrolledWindow(child=self.table, vexpand=True,
                                     margin_start=12, margin_end=12, margin_bottom=12,
                                     overflow=Gtk.Overflow.HIDDEN, css_classes=["card"])
@@ -96,7 +85,6 @@ class Window(Adw.ApplicationWindow):
         retry.connect("clicked", lambda *_: self.reload())
         self.error_page.set_child(retry)
         self.stack.add_named(self.error_page, "error")
-        # A fresh install: nothing is wrong, there is just nothing to show yet.
         add = Gtk.Button(label="Add a rig…", halign=Gtk.Align.CENTER,
                          css_classes=["pill", "suggested-action"])
         add.connect("clicked", lambda *_: self.add_rig())
@@ -119,7 +107,6 @@ class Window(Adw.ApplicationWindow):
 
         self.reload()
 
-    # ── data ──────────────────────────────────────────────────────────────
 
     def reload(self):
         self.stack.set_visible_child_name("loading")
@@ -127,7 +114,6 @@ class Window(Adw.ApplicationWindow):
         commands.run(["rigger", "doctor", "--json"], self._doctored)
 
     def _doctored(self, code, out, err):
-        # doctor exits non-zero when it found something; that is a report, not a failure.
         try:
             self.report, self.report_error = json.loads(out), ""
         except json.JSONDecodeError:
@@ -138,7 +124,6 @@ class Window(Adw.ApplicationWindow):
 
     def _loaded(self, rigs, active, error):
         if error:
-            # StatusPage.description is markup; the error is a command's text.
             self.error_page.set_description(GLib.markup_escape_text(error))
             self.stack.set_visible_child_name("error")
             return
@@ -176,16 +161,12 @@ class Window(Adw.ApplicationWindow):
                 undo.connect("clicked", lambda _b, argv=notice.argv: self.edit(argv))
                 line.append(undo)
             self.notice_box.append(line)
-        # An open map shows what the table shows, after an edit too.
         if self.keyboard is not None:
             self.keyboard.refresh()
 
-        # Out of "loading" by hand: _show_table_or_empty only moves between
-        # table and empty, so that a filter change can't hide an error page.
         self.stack.set_visible_child_name("table")
         self._refilter()
 
-    # ── filters ───────────────────────────────────────────────────────────
 
     def _rig(self):
         item = self.rig_drop.get_selected_item()
@@ -220,10 +201,8 @@ class Window(Adw.ApplicationWindow):
         dialog.present(self)
         dialog._pick_folder()
 
-    # ── the keyboard map ──────────────────────────────────────────────────
 
     def open_keyboard(self):
-        # One map, brought forward on a second click rather than stacked.
         if self.keyboard is None:
             self.keyboard = KeyboardWindow(self)
             self.keyboard.connect("close-request", self._keyboard_closed)
@@ -233,7 +212,6 @@ class Window(Adw.ApplicationWindow):
         self.keyboard = None
         return False
 
-    # ── table ─────────────────────────────────────────────────────────────
 
     def _column(self, title, text_of, expand=False):
         factory = Gtk.SignalListItemFactory()
@@ -257,7 +235,6 @@ class Window(Adw.ApplicationWindow):
         target = self._rig() or self.active
         BindDialog(self, row, self.rigs, target).present(self)
 
-    # ── edits ─────────────────────────────────────────────────────────────
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=5))

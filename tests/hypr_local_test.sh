@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# The keybind map reads this machine's hypr-local after the rig, the way the
-# entry point does: its binds are listed, its unbinds take keys away, and a
-# mistake in it costs none of the rig's binds.
-#
-# Sandboxed: HOME and XDG_* point into a temp dir, exported from inside this
-# script.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,7 +16,6 @@ failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
 
-# alpha is a plain config; beta loads rigger's prelude and contract itself.
 mkdir -p "$TMP/rigs/alpha/hypr" "$TMP/rigs/beta/hypr"
 cat > "$TMP/rigs/alpha/hypr/hyprland.lua" <<'EOF_A'
 hl.bind("SUPER + Q", hl.dsp.window.close())
@@ -39,10 +32,8 @@ hl.bind("SUPER + S", hl.dsp.exec_cmd("rig-s"))
 hl.bind("SUPER + F", hl.dsp.exec_cmd("rig-f"))
 dofile(os.getenv("HOME") .. "/.config/hypr-shared/contract-binds.lua")
 EOF_B
-# A rule for a key only the machine's file binds: live, it does not apply.
 printf 'SUPER + U = SUPER + I\nSUPER + F = SUPER + G\n' > "$XDG_CONFIG_HOME/rigger/rigs/beta/binds"
 
-# One line per bind: keys|owner|submap|dispatcher|action
 dump() {
     "$REPO/bin/rigbinds-dump" "$1" | python3 -c '
 import json, sys
@@ -60,7 +51,6 @@ print(json.dumps(d.get(sys.argv[1], "absent")))' "$2"
 has()   { grep -qF -- "$2" <<< "$1"; }
 count() { grep -cF -- "$2" <<< "$1"; }
 
-# ── no file ─────────────────────────────────────────────────────────────────
 out="$(dump beta)"
 has "$out" "SUPER + S|beta||" && ok "no file: the rig's binds as they are" || bad "no file: $out"
 has "$out" "|machine|" && bad "no file: nothing belongs to the machine" || ok "no file: nothing belongs to the machine"
@@ -69,7 +59,6 @@ has "$out" "|machine|" && bad "no file: nothing belongs to the machine" || ok "n
 has "$(dump alpha)" "escape|unknown|resize|" && ok "a rig's submap binds are listed" \
     || bad "rig submap: $(dump alpha)"
 
-# ── the machine's file ──────────────────────────────────────────────────────
 mkdir -p "$XDG_CONFIG_HOME/hypr-local"
 cat > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua" <<'EOF_L'
 hl.unbind("SUPER + S")
@@ -96,7 +85,6 @@ has "$out" "SUPER + G|beta||exec_cmd(rig-f)" && ok "the rig's own rule still app
     || bad "rig rule: $out"
 has "$out" "SUPER + I|" && bad "a rule must not move a machine bind: $out" \
     || ok "a rule does not move a machine bind"
-# The contract loads after the machine's file and takes its combo back, once.
 [[ "$(count "$out" "SUPER + SHIFT + D|")" == 1 && "$(count "$out" "SUPER + SHIFT + B|")" == 1 ]] \
     && ok "the rig's contract is not listed twice" || bad "contract twice: $out"
 [[ "$(count "$out" "SUPER + M|")" == 1 ]] && has "$out" "SUPER + M|shared||" && has "$out" "|launcher" \
@@ -114,7 +102,6 @@ has "$warn" "this machine's config already holds" && ok "a move onto a machine k
     || bad "remap warning: $warn"
 rm -f "$XDG_CONFIG_HOME/rigger/rigs/alpha/binds"
 
-# ── an inactive rig reads the same file, unredirected ──────────────────────
 ln -sfn "$TMP/rigs/beta/hypr" "$XDG_CONFIG_HOME/hypr"
 : > "$TMP/rigs/beta/hypr/own.lua"
 printf 'machine-note\n' > "$XDG_CONFIG_HOME/note"
@@ -127,7 +114,6 @@ has "$(dump alpha)" "saw-the-active-rig" && ok "inactive rig: the machine's file
     || bad "inactive: $(dump alpha)"
 rm "$XDG_CONFIG_HOME/hypr"
 
-# ── a broken file ──────────────────────────────────────────────────────────
 printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("before"))\nerror("boom-local")\n' \
     > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 out="$(dump beta)"
@@ -141,7 +127,6 @@ has "$out" "SUPER + S|beta||" && has "$out" "exec_cmd(before)" \
 printf 'this is not lua (\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 has "$(dump beta)" "SUPER + S|beta||" && ok "a syntax error costs no rig bind" || bad "syntax: $(dump beta)"
 
-# `kbm set` warns about a combo in use, and says whose it is.
 printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("mine"))\nhl.define_submap("s", function() hl.bind("SUPER + U", hl.dsp.exec_cmd("inside")) end)\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 hits="$(env RIGGER_ROOT="$REPO" lua -e '
     local r = os.getenv("RIGGER_ROOT")
@@ -151,8 +136,6 @@ hits="$(env RIGGER_ROOT="$REPO" lua -e '
 [[ "$(grep -c mine <<< "$hits")" == 1 && "$hits" == "this machine's config"* ]] \
     && ok "a combo of this machine's is reported once, as the machine's" || bad "conflicts: $hits"
 
-# A config that loads the file itself, with the line uninstall gives for it: read
-# once, since the entry point's __rigger is there in this reading too.
 printf 'hl.bind("SUPER + U", hl.dsp.exec_cmd("mine"))\n' > "$XDG_CONFIG_HOME/hypr-local/hyprland.lua"
 cp "$TMP/rigs/alpha/hypr/hyprland.lua" "$TMP/alpha.lua"
 echo 'if not __rigger and not __hypr_local then __hypr_local = true; dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr-local/hyprland.lua") end' >> "$TMP/rigs/alpha/hypr/hyprland.lua"

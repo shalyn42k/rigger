@@ -60,7 +60,6 @@ class Filters(unittest.TestCase):
         self.assertFalse(m.visible(self.rows["SUPER + K"], None, "All", "nothing"))
 
     def test_search_combo_without_spaces(self):
-        # People type combos the way they press them: "super+k", "Super + K".
         self.assertTrue(m.visible(self.rows["SUPER + K"], None, "All", "super+k"))
         self.assertTrue(m.visible(self.rows["SUPER + K"], None, "All", "Super +K"))
 

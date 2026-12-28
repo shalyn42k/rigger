@@ -1,21 +1,8 @@
 #!/usr/bin/env bash
-# rig-active — the active rig's name; with --list, the names of all declared rigs.
-#
-# One command instead of a path smeared across consumers. The switcher's QML and
-# the overlay each asked for the active rig with their own `readlink` on a
-# hard-coded ~/rigger/profiles/active; after the rigs moved, those lines would have
-# had to be hunted down in the markup.
-#
-# Empty output and a non-zero code if there's no active rig: a fresh install
-# before the first switch is a normal state, not an error.
 set -u
-# The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/root.sh"
 source "$RIGGER/lib/rigs.sh"
 
-# --list: the names of all rigs. The kbm surface used to parse rigs.conf itself,
-# with sed and awk on a hard-coded path — i.e. it kept a second implementation of
-# the registry format and a second path to it.
 if [[ "${1:-}" == "--list" ]]; then
     rigs_names
     exit 0

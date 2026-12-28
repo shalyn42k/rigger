@@ -1,10 +1,3 @@
-"""Running rigger's own commands, never on the main thread.
-
-The window knows rigger only through these: `rig-active`, `rigbinds-dump` and
-`kbm`, the same commands the QML surface ran. The repo is found by walking up to
-its marker, as the shell scripts do, so it runs from wherever the repo lives.
-"""
-
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -25,7 +18,6 @@ BIN = _root() / "bin"
 
 
 def run(argv, done):
-    """Run bin/<argv[0]> with the rest as arguments; done(code, out, err) later."""
     flags = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
     try:
         proc = Gio.Subprocess.new([str(BIN / argv[0]), *argv[1:]], flags)
@@ -46,7 +38,6 @@ def run(argv, done):
 
 
 def load(done):
-    """done(rigs, active, error): every rig's dump, or the first thing that failed."""
     state = {"active": "", "rigs": [], "left": 0, "error": ""}
 
     def finish():
@@ -73,7 +64,6 @@ def load(done):
             done([], state["active"], f"rig-active --list: {err.strip() or code}")
             return
         if not names:
-            # Not a failure: a fresh install has no rigs yet.
             done([], state["active"], "")
             return
         state["left"] = len(names)
@@ -88,11 +78,6 @@ def load(done):
 
 
 def edit(argv, done):
-    """Write with kbm, then apply it (model.apply_cmd). done(ok, message).
-
-    A warning from a write that succeeded ("the contract already holds this
-    combo") is kbm's stderr on exit 0 — it is the message, not noise.
-    """
     def applied(code, out, err, warning):
         if code != 0:
             done(False, "written, but not applied: " + (err.strip() or str(code)))
@@ -109,11 +94,9 @@ def edit(argv, done):
 
 
 def write(argv, done):
-    """A write whose own stderr is the message either way. done(ok, message)."""
     run(argv, lambda code, out, err: done(code == 0, (err.strip() or out.strip()
                                                      or ("done" if code == 0 else "failed"))))
 
 
 def detach(argv):
-    """Start and forget: the process outlives this window."""
     Gio.Subprocess.new([str(BIN / argv[0]), *argv[1:]], Gio.SubprocessFlags.NONE)

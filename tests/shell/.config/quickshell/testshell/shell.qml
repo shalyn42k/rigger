@@ -1,19 +1,3 @@
-// A shell that misbehaves on request: a wallpaper and a bar on every monitor,
-// with the knobs listed below. tests/nested.sh switches to it.
-//
-//   T_WALL_MS     the wallpaper comes after this long
-//   T_BAR_MS      the bar's window comes after this long
-//   T_CONTENT_MS  the bar's window is there at once, empty; what is in it comes later
-//   T_DIE_MS      the shell exits after this long
-//   T_NO_WALL=1   no wallpaper
-//   T_LOW_WALL=1  the wallpaper is on the Bottom layer, as end-4 has it
-//   T_WIDGETS=1   a clear window on the Bottom layer over the whole monitor, at once
-//   T_NO_BAR=1    no bar
-//   T_COLOR       the colour of this copy
-//   T_NS          the layer namespace of this copy
-//   T_LOG         where to write "<ms since epoch> wall|bar|content <monitor>"
-//
-// 0 or unset means off.
 pragma ComponentBehavior: Bound
 
 import Quickshell
@@ -41,8 +25,6 @@ ShellRoot {
                                      String(Date.now()), kind, monitor, root.logFile]);
     }
 
-    // Writes its line after the first frame swapped with it in the window: an
-    // object that exists is not yet something a person can see.
     component Shown: Item {
         id: probe
         required property string kind

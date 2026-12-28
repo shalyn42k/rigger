@@ -111,16 +111,15 @@ class Transition(unittest.TestCase):
                 self.assertIsNone(r.transition_file(bad, "/c"))
 
     def test_read(self):
-        self.assertEqual(r.read_transition("a", self.cfg), "")      # no file
+        self.assertEqual(r.read_transition("a", self.cfg), "")
         self.put("a", "# mine\nsnap\n")
         self.assertEqual(r.read_transition("a", self.cfg), "snap")
-        self.assertEqual(r.read_transition("b", self.cfg), "")      # another rig
+        self.assertEqual(r.read_transition("b", self.cfg), "")
         self.put(None, "none\n")
         self.assertEqual(r.read_transition(None, self.cfg), "none")
-        self.assertEqual(r.read_transition("..", self.cfg), "")     # not a folder name
+        self.assertEqual(r.read_transition("..", self.cfg), "")
         self.put("c", "")
         self.assertEqual(r.read_transition("c", self.cfg), "")
-        # A directory where the file should be reads as no choice, not as a crash.
         r.transition_file("d", self.cfg).mkdir(parents=True)
         self.assertEqual(r.read_transition("d", self.cfg), "")
 
@@ -138,7 +137,6 @@ class Transition(unittest.TestCase):
         self.assertEqual(r.transition_index("bogus", names), 0)
 
     def test_written_by_rigger_and_read_back(self):
-        """The window's write command and its read agree, through the real bin."""
         import os, subprocess
         from rigger_settings import commands
         env = {**os.environ, "HOME": self.tmp.name, "XDG_CONFIG_HOME": self.cfg,
@@ -163,8 +161,6 @@ class Transition(unittest.TestCase):
 
 class SwitchButton(unittest.TestCase):
     def test_switch_goes_through_the_switcher(self):
-        # rigs_dialog imports Gtk, so it can't load without a display; read the
-        # source instead, and fail if _switch stops opening the switcher.
         import pathlib
         src = (pathlib.Path(__file__).resolve().parents[2]
                / "src/settings/rigger_settings/rigs_dialog.py").read_text()

@@ -1,8 +1,5 @@
 .pragma library
 
-// The colours of a rig, as pure functions: what a palette JSON says, which
-// accent a wallpaper gives, and the other tokens derived from those.
-
 var tokenKeys = [
     "surface", "surfaceContainer", "surfaceContainerLow",
     "onSurface", "onSurfaceVariant", "primary",
@@ -10,8 +7,6 @@ var tokenKeys = [
     "outline", "outlineVariant", "errorContainer", "onErrorContainer"
 ];
 
-// What the overlay draws itself with when nothing is known about the rig. Its
-// lightness and saturation steps are also those of a derived palette.
 var fallback = {
     surface: "#0a0f0f",
     surfaceContainer: "#131b1a",
@@ -27,9 +22,6 @@ var fallback = {
     onErrorContainer: "#ff9993"
 };
 
-// Catppuccin's name for each of our tokens, matched by meaning: base is darker
-// than mantle, which is darker than surface0; text and subtext0 are the main
-// and the muted text.
 var catppuccin = {
     surface: "base", surfaceContainer: "surface0", surfaceContainerLow: "mantle",
     onSurface: "text", onSurfaceVariant: "subtext0", primary: "blue",
@@ -38,16 +30,12 @@ var catppuccin = {
     errorContainer: "red", onErrorContainer: "maroon"
 };
 
-// "#rrggbb" for six hex digits with or without the hash, "" for anything else.
 function hexValue(v) {
     if (typeof v !== "string" || !/^#?[0-9a-fA-F]{6}$/.test(v))
         return "";
     return v.charAt(0) === "#" ? v : "#" + v;
 }
 
-// The tokens a palette JSON has, or null when its names are not recognised.
-// They are material's (primary, surface, …) or catppuccin's (blue, base, …),
-// at the top level or under "colours" / "colors".
 function recognise(text) {
     var json;
     try {
@@ -80,7 +68,6 @@ function recognise(text) {
     return null;
 }
 
-// {r, g, b} in 0..1, of "#rrggbb" or of a QML color.
 function rgb(c) {
     if (typeof c === "string")
         return { r: parseInt(c.substr(1, 2), 16) / 255,
@@ -89,7 +76,6 @@ function rgb(c) {
     return { r: c.r, g: c.g, b: c.b };
 }
 
-// Hue (0..1), saturation and lightness, and the chroma: s * (1 - |2l - 1|).
 function hsl(c) {
     var p = rgb(c);
     var max = Math.max(p.r, p.g, p.b), min = Math.min(p.r, p.g, p.b);
@@ -117,11 +103,8 @@ function hex(h, s, l) {
     return out;
 }
 
-// Under this chroma a colour is grey, and no hue is made up for it.
 var greyChroma = 0.05;
 
-// The accent of a picture's colours: the one with the most chroma, its hue kept,
-// saturation held to 0.25-0.6, lightness 0.72.
 function chooseAccent(colours) {
     var best = null;
     for (var i = 0; i < colours.length; i++) {
@@ -140,12 +123,10 @@ function luminance(c) {
     return 0.2126 * f(p.r) + 0.7152 * f(p.g) + 0.0722 * f(p.b);
 }
 
-// Is this surface light enough that text on it has to be dark?
 function isLight(c) {
     return luminance(c) > 0.18;
 }
 
-// The lowest contrast of a colour against these backgrounds.
 function contrast(c, grounds) {
     var a = luminance(c);
     return Math.min.apply(null, grounds.map(function (g) {
@@ -154,8 +135,6 @@ function contrast(c, grounds) {
     }));
 }
 
-// This colour if it can be read on these backgrounds, else the nearest lightness
-// of its hue that can, "" when there is none.
 function lift(c, grounds, min) {
     if (contrast(c, grounds) >= min)
         return c;
@@ -170,9 +149,6 @@ function lift(c, grounds, min) {
     return "";
 }
 
-// The palette with what is drawn on its surfaces made readable: the switcher is
-// the way back out of a rig, whatever colours the rig gives. Text needs 4.5:1,
-// the accent 3:1 (marks, frames and one short title).
 function readable(palette) {
     var out = Object.assign({}, palette);
     var lifted = function () {
@@ -190,16 +166,12 @@ function readable(palette) {
         return true;
     };
     if (!lifted()) {
-        // Light and dark surfaces at once: nothing is readable on all of them.
         out.surfaceContainer = out.surfaceContainerLow = out.secondaryContainer = out.surface;
         lifted();
     }
     return out;
 }
 
-// Every token from an accent and, when one was read, a surface: the accent's hue
-// at the fallback's saturation and lightness steps from the surface (downwards
-// from a light one). The error pair is fixed.
 function derive(primary, surface) {
     var accent = hsl(primary);
     var grey = accent.chroma < greyChroma;
@@ -221,14 +193,10 @@ function derive(primary, surface) {
     return out;
 }
 
-// What was recognised, with the missing tokens derived from its primary and
-// surface, and readable.
 function complete(found) {
     return readable(Object.assign(derive(found.primary, found.surface), found));
 }
 
-// A file URL with every part of the path encoded: a name may hold spaces, "#",
-// "%" or any alphabet.
 function fileUrl(path) {
     return "file://" + path.split("/").map(encodeURIComponent).join("/");
 }

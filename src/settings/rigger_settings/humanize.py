@@ -1,14 +1,3 @@
-"""A bind in words.
-
-The dump writes dispatchers the way Hyprland's lua API does —
-`window.move({direction=l})`, `exec_cmd(/home/…/rigdo launcher)`. This is the
-one place that knows what those mean to a person. It imports nothing from GTK,
-so it is tested without a display.
-
-Anything not in the table below is returned as written: an unknown dispatcher
-shown raw is honest, one hidden or guessed at is not.
-"""
-
 import re
 
 CATEGORIES = ["Windows", "Focus", "Workspaces", "Apps & scripts", "Mouse", "Other"]
@@ -25,11 +14,7 @@ _KEYS = {"mouse:272": "Left click", "mouse:273": "Right click",
          "Escape": "Esc", "TAB": "Tab", "Tab": "Tab"}
 
 _CALL = re.compile(r"^([\w.]+)\((.*)\)$", re.S)
-# Any absolute path inside a command, cut to its last component: the person
-# needs `specialcycle.sh`, not the five directories in front of it.
 _PATH = re.compile(r"(?<![\w.])/(?:[^\s'\"/]+/)+([^\s'\"/]+)")
-# A single word in shell quotes, as rigger's own binds write their paths and
-# action names: 'rigger' menu reads as rigger menu.
 _QUOTED = re.compile(r"'([^'\s]+)'")
 
 
@@ -43,7 +28,6 @@ def pretty_key(key):
 
 
 def _args(text):
-    """`{direction=l, x=5}` -> {"direction": "l", "x": "5"}; anything else -> {"": text}."""
     text = text.strip()
     if not (text.startswith("{") and text.endswith("}")):
         return {"": text} if text else {}

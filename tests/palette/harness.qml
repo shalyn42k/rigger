@@ -1,5 +1,3 @@
-// Run 4 of tests/qml_load.sh, in place of shell.qml. The rigs and their files
-// are made by fixtures.py. PAL_QUANT=0: the copy has no ColorQuantizer.
 import Quickshell
 import QtQuick
 import "palette.js" as Colours
@@ -7,10 +5,8 @@ import "palette.js" as Colours
 ShellRoot {
     id: root
     readonly property bool quant: Quickshell.env("PAL_QUANT") === "1"
-    // the first palette each rig was given: it must not be replaced by another
     property var first: ({})
     property var changed: []
-    // the palettes that were there when the list of rigs came
     property var atOnce: ({})
     Connections {
         target: Rigs
@@ -69,7 +65,6 @@ ShellRoot {
     function verify() {
         const P = name => Palettes.paletteFor(name);
         const full = P("json-full");
-        // As in fixtures.py: what is drawn on the surfaces is light.
         const drawn = ["onSurface", "onSurfaceVariant", "primary", "onSecondaryContainer",
                        "text", "subtext0", "blue", "subtext1"];
         root.check("material names at the top, no #", Colours.tokenKeys.every(
@@ -131,7 +126,6 @@ ShellRoot {
         }
         root.check("a rig's palette is set once", root.changed.length === 0, root.changed);
 
-        // A palette somebody else wrote: the names of the rigs stay readable on it.
         const pairs = [["onSurface", "surface", 4.5], ["onSurface", "surfaceContainer", 4.5],
             ["onSurface", "surfaceContainerLow", 4.5], ["onSurfaceVariant", "surfaceContainerLow", 4.5],
             ["onSecondaryContainer", "secondaryContainer", 4.5],
@@ -156,7 +150,6 @@ ShellRoot {
         const kept = Colours.complete(Object.assign({}, fine));
         root.check("a readable palette is left as it is", Object.keys(fine).every(k => kept[k] === fine[k]), kept);
 
-        // the choice of an accent
         const pick = Colours.chooseAccent(["#202020", "#3050d0", "#805040", "#f0f0f0"]);
         root.check("the most chroma wins", root.near(root.hue(pick), root.hue("#3050d0")), pick);
         const dull = Qt.color(Colours.chooseAccent(["#7a7d80", "#101010"]));
@@ -166,7 +159,6 @@ ShellRoot {
             root.readable("hue " + h, Colours.derive(Colours.chooseAccent([String(Qt.hsla(h / 360, 1, 0.5, 1))]), ""));
         root.readable("grey", Colours.derive(Colours.chooseAccent(["#808080"]), ""));
 
-        // layout: the file's word, else a hash of the role or the name
         const styles = ["grid", "serpentine", "drift"];
         const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return styles[h % 3]; };
         const id = (n, role) => RigIdentity.identityFor(n, role);
@@ -180,7 +172,6 @@ ShellRoot {
             ["json-full", "json-cat", "red", "bare"].every(n => root.same(id(n, "").accent, P(n).primary)), id("bare", ""));
         root.check("the window is painted with the active rig's palette",
             root.same(Tokens.c.primary, P("json-full").primary), Tokens.c);
-        // What the last run remembered was there with the list of rigs.
         const again = Quickshell.env("PAL_KEPT") || "";
         if (again !== "") {
             root.check("remembered: the colours come with the list", root.atOnce["odd-path"] === root.first["odd-path"]
@@ -202,7 +193,6 @@ ShellRoot {
         Qt.quit();
     }
 
-    // touching them is what loads them
     property var rigs: Rigs.list
     property var colours: Tokens.c
     Timer { interval: 3000; running: true; onTriggered: root.verify() }

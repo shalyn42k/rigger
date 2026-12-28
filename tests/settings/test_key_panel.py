@@ -1,5 +1,3 @@
-"""What the key panel says and does, and how the keyboard map shares its room."""
-
 import unittest
 
 from rigger_settings import model as m
@@ -15,7 +13,6 @@ def rig(name, binds, remaps=()):
 
 
 def state(rigs, keys, rig_filter=None, active="a"):
-    """The panel's lines and what each offers: what KeyPanel draws."""
     by_keys = m.index(m.build_rows(rigs))
     lines = m.panel_lines(by_keys, rigs, keys, rig_filter)
     if lines is None:
@@ -50,7 +47,6 @@ class Lines(unittest.TestCase):
         self.assertEqual(len(m.rig_lines(m.build_rows(rigs)[0], ["a", "b"])), 2)
 
     def test_functions_are_never_called_the_same(self):
-        # The dump says only "function": two of them may do different things.
         rigs = [rig("a", [b(K, "function")]), rig("b", [b(K, "function", owner="b")])]
         self.assertEqual([x.rigs for x in m.rig_lines(m.build_rows(rigs)[0], ["a", "b"])],
                          [["a"], ["b"]])
@@ -125,8 +121,6 @@ class Offers(unittest.TestCase):
 
 
 class AfterAnEdit(unittest.TestCase):
-    """The panel is rebuilt from the same combo; nothing of the old state stays."""
-
     def test_the_combo_is_gone(self):
         self.assertIsNone(state([rig("a", [])], K))
 
@@ -148,13 +142,12 @@ class AfterAnEdit(unittest.TestCase):
         does = state(was, K)[0][1].offers[0].does
         self.assertIsNotNone(offer(was, does))
         self.assertIsNone(offer([rig("a", [b(K, "y")])], does))
-        # Two functions read alike; where the bind came from tells them apart.
         was = [rig("a", [b(K, "function")])]
         does = state(was, K)[0][1].offers[0].does
         self.assertIsNotNone(offer(was, does))
         moved = [{"from": "SUPER + P", "to": K, "applied": True}]
         self.assertIsNone(offer([rig("a", [b(K, "function")], moved)], does))
-        # A shared key: the other action must not be the one that changes.
+
         def shared(action):
             return [rig("a", [b(K, "z", owner="shared", source="contract", action=action)])]
         does = state(shared("menu"), K)[0][1].offers[0].does
@@ -188,7 +181,6 @@ class Room(unittest.TestCase):
         self.assertTrue(m.arrange(480, 400)[0])
 
     def test_the_panel_goes_where_the_keys_are_larger(self):
-        # Heights are the body's: the window less its header.
         for size, below in (((960, 1030), True), ((700, 850), True), ((1050, 370), False),
                             ((2560, 1000), False), ((1920, 1030), False), ((2560, 1390), False)):
             self.assertEqual(m.arrange(*size)[0], below, size)
@@ -198,7 +190,7 @@ class Room(unittest.TestCase):
     def test_below_the_panel_keeps_a_third_of_the_height(self):
         self.assertEqual(m.below_panel(900), 300)
         self.assertEqual(m.below_panel(300), 160)
-        below, u = m.arrange(1000, 930)      # here the height limits the keys
+        below, u = m.arrange(1000, 930)
         self.assertTrue(below)
         left = 930 - 2 * m.margin(1000) - 2 * m.GAP - m.foot_reserve(u) - m.KEY_ROWS * u
         self.assertGreaterEqual(left, m.below_panel(930) - 1)
@@ -219,7 +211,6 @@ class Room(unittest.TestCase):
         self.assertEqual(m.panel_font(140), 26)
         self.assertEqual(m.panel_width(2560), 640)
         self.assertGreaterEqual(m.panel_font(90), 20)
-        # The header follows the window more gently, and not at all when small.
         self.assertEqual(m.header_font(1050), 0)
         self.assertTrue(14 < m.header_font(1920) < m.header_font(2560) <= 20)
 

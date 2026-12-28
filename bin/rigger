@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/root.sh"
 source "$RIGGER/lib/rigs.sh"
 source "$RIGGER/lib/links.sh"
@@ -67,11 +66,6 @@ HELP
     exit 1
 }
 
-# Rigger's own data about a rig — actions, session.sh, logo, runtime chunks.
-#
-# Looked up in rigger's config first, then inside the rig. That order is what lets
-# someone use a rig they don't own: whatever rigger needs can live on rigger's
-# side, and a rig that already carries it (the author's two do) keeps working.
 rig_file() {
     local name="$1" rel="$2" path
     if [[ -e "$RIGGER_CONFIG/rigs/$name/$rel" ]]; then
@@ -83,39 +77,26 @@ rig_file() {
     echo "$path/$rel"
 }
 
-# The git submodules under a rig that were never checked out, one path per line.
-# Only those inside the rig's own folder: a rig kept in a bigger repository
-# (profiles/serpantinum in ~/dotfiles) must not answer for its neighbours.
 rig_empty_submodules() {
     local path="$1"
     git -C "$path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
     local sub
-    # "-" is git's "not initialised", which also covers a submodule whose files
-    # are all there and only `git submodule init` was skipped. An empty
-    # directory is what actually breaks the rig.
     while IFS= read -r sub; do
         [[ -d "$path/$sub" && -z "$(ls -A "$path/$sub" 2>/dev/null)" ]] && echo "$sub"
     done < <(git -C "$path" submodule status --recursive -- . 2>/dev/null | awk '/^-/ { print $2 }')
     return 0
 }
 
-# Is there a compositor to talk to? Without one the layers that live in the
-# running session simply aren't there to apply.
 have_session() {
     [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null
 }
 
-# Is the Hyprland of this session running, whether or not it answers?
 hyprland_lives() {
     local pid=""
     read -r pid 2>/dev/null < "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" || true
     [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
 }
 
-# Must the session be left alone because its screen is locked? True also when
-# Hyprland is there and doesn't say: the lock screen may be a program about to be
-# stopped. LOCK_SAYS is the reason, for a person. No session, a dead one and an
-# older Hyprland that doesn't know the question are a no.
 LOCK_SAYS=""
 screen_locked() {
     have_session || return 1
@@ -123,21 +104,15 @@ screen_locked() {
     LOCK_SAYS="the screen is locked: unlock it first"
     for try in 1 2 3; do
         rc=0
-        # -k: the limit holds for one that ignores being asked to end, too.
         out="$(timeout -k 0.2 1 hyprctl locked -j 2>/dev/null)" || rc=$?
         [[ "$out" =~ \"locked\"[[:space:]]*:[[:space:]]*true ]] && return 0
         (( rc )) || return 1
     done
-    # 124 and 137: it ran out of time, so something is there and keeps silent.
     if (( rc != 124 && rc != 137 )); then hyprland_lives || return 1; fi
     LOCK_SAYS="couldn't tell whether the screen is locked: Hyprland doesn't answer"
     return 0
 }
 
-# ── the switch ─────────────────────────────────────────────────────────────
-
-# One stage. Prints `stage <name> ok|fail` — the contract with the overlay, which
-# animates the rig assembling itself from real events rather than a timer.
 SWITCH_FAILED=0
 stage() {
     local name="$1" t0; shift
@@ -152,32 +127,20 @@ stage() {
     fi
 }
 
-# A runtime chunk the rig may or may not have. Missing is normal: the rig simply
-# doesn't have that layer, and the stage has nothing to do.
 apply_chunk() {
     local name="$1" chunk
     chunk="$(rig_file "$name" "$2")" || return 0
     have_session || return 0
-    # The path goes into Lua source: backslashes and quotes escaped, so a rig
-    # folder with a ' in its name is still a path and never code.
     chunk="${chunk//\\/\\\\}"; chunk="${chunk//\'/\\\'}"
     hyprctl eval "dofile('$chunk')" >/dev/null
 }
 
-# Re-read the whole config. This is what actually switches the rig: Hyprland runs
-# rigger's entry point again, in a fresh lua state, and the entry point loads the
-# newly active rig. Binds, settings and rules all come from that single re-read —
-# measured on 0.56.2, nothing stacks and no module cache survives.
 apply_reload() {
     have_session || return 0
-    # What is there after the reload was written by this load.
     rm -f -- "$(rigger_state_dir)/last-error"
     hyprctl reload >/dev/null
 }
 
-# What went wrong at this config load, on one line, or nothing. The text quotes
-# the rig, so control characters become spaces: it can't add a line the overlay
-# would take for ours, or talk to the terminal.
 load_problem() {
     have_session || return 0
     local err
@@ -186,17 +149,10 @@ load_problem() {
     printf '%s' "${err:0:300}"
 }
 
-# Whose session.sh is running, in $XDG_STATE_HOME/rigger/session: the rig's folder
-# once its start succeeded (empty until then), and the script to stop it with.
-# `active` can't answer that: it is written before the daemons stage, so after a
-# switch that was cut off it names a rig that never started.
 session_mark() {
     { printf '%s\n%s\n' "$1" "$2" > "$(rigger_state_dir)/session"; } 2>/dev/null || true
 }
 
-# Did this rig fail to load, with nothing of its own to start? Stopping the
-# programs of the rig before would then leave an empty screen. The list also has
-# what hypr-local starts, so the rig alone is read when the list isn't empty.
 starts_nothing() {
     local name="$1" list own rc=1
     list="$(rigger_state_dir)/autostart"
@@ -204,27 +160,15 @@ starts_nothing() {
     ! rig_file "$name" session.sh >/dev/null || return 1
     [[ -s "$list" ]] || return 0
     own="$(mktemp)" || return 1
-    # Two NULs would be a command: see health__autostart.
     RIGGER_STARTS_TIMEOUT=2 health__autostart "$name" "$own" \
         && [[ "$(tr -dc '\0' < "$own" | wc -c)" == 1 ]] && rc=0
     rm -f "$own"
     return $rc
 }
 
-# Ask the entry point for the new rig's autostart, then bring the running set in
-# line with it. The collection has to happen inside the compositor, because that's
-# where the rig's config was read.
 apply_daemons() {
     local old="$1" new="$2" script t0 path ran_path="" ran_stop="" mark
-    # A switch from a TTY or over ssh: the links have moved, and the next login
-    # starts the new rig's daemons. Nothing failed — like the runtime chunks,
-    # this stage simply has no session to act on.
     [[ -n "${WAYLAND_DISPLAY:-}" ]] || return 0
-    # Asked again: the screen may have locked since cmd_switch asked, and
-    # stopping the old rig now would take its lock screen with it. state/session
-    # is left as it is, so choosing the rig again finishes the job. Not inside
-    # daemons_sync: login calls that, and a rig that locks at start would come up
-    # with no shell.
     if screen_locked; then
         echo "daemons: $LOCK_SAYS; nothing stopped or started: unlock and choose the rig again"
         return 1
@@ -237,44 +181,30 @@ apply_daemons() {
     mark="$(rigger_state_dir)/session"
     if [[ -f "$mark" ]]; then
         { read -r ran_path; read -r ran_stop; } < "$mark" || true
-        # `rigs rename` moves the script when it is kept on rigger's side.
         if [[ -n "$old" && -n "$ran_stop" && ! -e "$ran_stop" ]]; then
             ran_stop="$(rig_file "$old" session.sh || true)"
         fi
     fi
 
-    # state/session says whether the rig really changes: only then does its
-    # notification service go.
     local leaving=leaving
     [[ -n "$path" && "$ran_path" == "$path" ]] && leaving=""
-    # No name there: this rig's session.sh had failed, or nothing ran before.
     [[ -z "$ran_path" && "$old" == "$new" ]] && leaving=""
-    # state/session is not moved, so going back is a refresh and choosing this rig
-    # again finishes the switch.
     if starts_nothing "$new"; then
         echo "daemons: $new failed to load and starts nothing: what was running is left running"
         return 0
     fi
     daemons_sync ask switch $leaving || return 1
 
-    # The rig that is already running: daemons_sync left its shell alone and
-    # started what was missing. Its session.sh stop would kill that shell with
-    # nothing to start it again, and start alone could make a second copy of one.
     if [[ -n "$path" && "$ran_path" == "$path" ]]; then
         sw_now
         sw_span session.stop skip "$SW_NOW"
         sw_span session.start skip "$SW_NOW"
-        # For the switcher: this rig's shell never left, so none will appear. Not
-        # when something had to stop: then another rig's programs were here.
         (( DAEMONS_STOPPED )) || echo "kept"
         return 0
     fi
 
-    # A rig may still carry a session.sh for what its autostart doesn't cover
-    # (seeding a shell's colors on a first run, for example).
     sw_now; t0=$SW_NOW
     if [[ -n "$ran_stop" && -x "$ran_stop" ]]; then
-        # Stopping the programs can take seconds.
         if screen_locked; then
             echo "daemons: $LOCK_SAYS; session.sh is left alone: unlock and choose the rig again"
             return 1
@@ -287,7 +217,6 @@ apply_daemons() {
     sw_now; t0=$SW_NOW
     if script="$(rig_file "$new" session.sh)" && [[ -x "$script" ]]; then
         session_mark "" "$script"
-        # Its stderr is kept for the log line and still forwarded as before.
         local errf rc=0 last
         errf="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/rigger-session.XXXXXX")" || errf=/dev/null
         "$script" start 2>"$errf" || rc=$?
@@ -307,19 +236,11 @@ apply_daemons() {
     else
         session_mark "$path" ""
         sw_span session.start skip "$t0"
-        # It starts nothing: the switcher has no shell to wait for.
         [[ -s "$(rigger_state_dir)/autostart" ]] || echo "bare"
     fi
     return 0
 }
 
-# The rig's own theming step, and then the refreshes that belong to nobody.
-#
-# A rig paints the apps it ships: it knows where its wallpaper is, which generator
-# renders its colors and which files those colors go into. That knowledge belongs
-# with the rig, so whoever takes the rig gets the theme with it — rigger only runs
-# the step. theme/apply is looked up like every other rig file, rigger's side
-# first, so a rig you don't own can be given one without touching it.
 apply_theme() {
     local name="$1" script rc=0
     if script="$(rig_file "$name" theme/apply)" && [[ -x "$script" ]]; then
@@ -329,14 +250,8 @@ apply_theme() {
     return $rc
 }
 
-# The theme name owed back to the GTK setting, or empty when nothing is owed.
-#
-# gsettings has no "re-read the cascade" call, so the name is set AWAY and back,
-# and for that moment the setting is empty — a desktop with no GTK theme at all.
 SAVED_GTK_THEME=""
 
-# Put it back, once. The trap and the ordinary path both call this, and whichever
-# gets there first is the one that restores: the second finds nothing owed.
 restore_gtk_theme() {
     [[ -n "$SAVED_GTK_THEME" ]] || return 0
     local name="$SAVED_GTK_THEME"
@@ -344,29 +259,11 @@ restore_gtk_theme() {
     gsettings set org.gnome.desktop.interface gtk-theme "$name" 2>/dev/null || true
 }
 
-# What swapping config files doesn't reach: programs that read their config once,
-# at startup, and otherwise keep the previous rig's look until they're restarted.
-#
-# Only the standard, rig-agnostic nudges live here. Everything else is the rig's
-# theme/apply or the user's hook — rigger has no business knowing about anyone's
-# applications.
 refresh_running_apps() {
-    # GTK3/4 re-parse the cascade when the theme name changes: set it away and back.
     if command -v gsettings >/dev/null; then
         local theme
         theme="$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null | tr -d "'")"
         if [[ -n "$theme" ]]; then
-            # Interrupting a switch is an ordinary thing to do, and between these
-            # two calls the cost of it is a permanently themeless desktop — the
-            # name is gone from the setting and nothing on the way out knows what
-            # it was. The trap carries it across any exit from that window.
-            #
-            # INT/TERM/HUP restore and then RE-RAISE with the handler cleared:
-            # a trap that merely returned would swallow the Ctrl+C and carry on
-            # switching, which is not what the person pressing it asked for.
-            #
-            # Cleared outright afterwards — this is the only trap bin/rigger sets,
-            # so there is nothing else for `trap -` to take with it.
             SAVED_GTK_THEME="$theme"
             trap 'restore_gtk_theme' EXIT
             trap 'restore_gtk_theme; trap - INT;  kill -INT  $$' INT
@@ -377,15 +274,12 @@ refresh_running_apps() {
             trap - EXIT INT TERM HUP
         fi
     fi
-    # kitty re-reads its config on SIGUSR1.
     if command -v pkill >/dev/null; then
         pkill -SIGUSR1 -x kitty 2>/dev/null || true
     fi
     return 0
 }
 
-# The user's own hook: everything that belongs to a person rather than to rigger —
-# themes for apps rigger knows nothing about, a banner, a wallpaper pipeline.
 run_hook() {
     local name="$1" path="$2" hook="$RIGGER_CONFIG/hooks/post-switch"
     [[ -x "$hook" ]] || return 0
@@ -397,14 +291,6 @@ active_name() {
     [[ -f "$file" ]] && head -1 "$file"
 }
 
-# One switch at a time: a second one waits for the first, or the two leave the
-# links of one rig under the shell of the other. The switch runs as a child of
-# `flock -o`, which keeps the lock to itself: a daemon started by the switch would
-# inherit it and hold it for as long as it lives. The variable marks that child
-# and is gone before anything else is started.
-# With no lock to be had (no flock, a state folder that can't be written, a switch
-# stuck for 20 s) it goes ahead: a stuck switch must not take away the way out.
-# A login waits its turn too: it starts the same programs.
 in_turn() {
     local cmd="$1" lock rc=0
     shift
@@ -413,23 +299,18 @@ in_turn() {
         unset RIGGER_SWITCH_LOCKED
     elif command -v flock >/dev/null && mkdir -p "$(rigger_state_dir)" 2>/dev/null && { : >> "$lock"; } 2>/dev/null; then
         RIGGER_SWITCH_LOCKED=1 flock -o -w "${RIGGER_SWITCH_WAIT:-20}" -E 75 "$lock" "$BASH" "$RIGGER/bin/rigger" "$cmd" "$@" || rc=$?
-        # 64 to 78 are flock's own: it gave up waiting, or could not lock at all.
         (( rc >= 64 && rc <= 78 )) || exit "$rc"
         echo "rigger: could not wait for another switch to end; going ahead" >&2
     fi
     "cmd_$cmd" "$@"
 }
 
-# The rig a switch refreshes because it is already on, or empty. Called at every
-# failing end of a switch. Not an EXIT trap: refresh_running_apps clears those.
 REFRESHING=""
 refresh_failed() {
     [[ -n "$REFRESHING" ]] && command -v notify-send >/dev/null || return 0
-    # Not for long: the one who would show it may hang.
     timeout -k 0.2 2 notify-send "rigger: $REFRESHING wasn't refreshed" "rigger switch $REFRESHING in a terminal says why" || true
 }
 
-# Set by --close-programs: stop the old rig without moving anything out first.
 CLOSE_PROGRAMS=""
 
 cmd_switch() {
@@ -451,41 +332,28 @@ cmd_switch() {
     local old old_path="" t0
     old="$(active_name || true)"
     [[ -z "$old" ]] || old_path="$(sed -n 2p "$(rigger_state_dir)/active")"
-    # The switcher closes at once when asked for the rig that is on, so a failure
-    # has to be said some other way.
     if [[ "$old" == "$name" && "$old_path" == "$(rigs_path "$name")" ]]; then
         REFRESHING="$name"
     fi
     sw_begin "${old:-<none>}" "$name"
 
-    # The lock screen is a program of the rig that is on: the daemons stage would
-    # kill it and leave Hyprland locked, with only another tty as the way back.
-    # --force does not lift this: the switcher passes it itself.
     if screen_locked; then
         sw_now; sw_span lock fail "$SW_NOW"; sw_end "${old:-<none>}"
         echo "stage lock fail"
         echo "rigger: $LOCK_SAYS" >&2
         refresh_failed
-        echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+        echo "active: ${old:-<none>}"
         exit 1
     fi
 
-    # Later, before the old rig's programs are stopped, Hyprland and the tray have to
-    # say which are the person's. If they don't answer now, don't begin. Not without
-    # WAYLAND_DISPLAY: then that stage stops nothing. Nor for the rig that is on, where
-    # there is usually nothing to stop.
     if [[ -z "$CLOSE_PROGRAMS$REFRESHING" && -n "${WAYLAND_DISPLAY:-}" && -n "$(daemons_running)" ]] && ! programs_can_tell; then
         sw_now; sw_span programs fail "$SW_NOW"; sw_end "${old:-<none>}"
         echo "stage programs fail"
         programs_say_refused "nothing was changed" "choose $name again" "rigger switch $(shell_word "$name") --close-programs"
-        echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+        echo "active: ${old:-<none>}"
         exit 1
     fi
 
-    # What the rig says it needs (rigger check), before anything else and before
-    # anything moves. health_scan always succeeds: a broken requires file or a
-    # failing check comes back as a warning, so only a need the rig itself marked
-    # with "!" can stop the switch. --force skips this stage and prints nothing.
     if (( force )); then
         sw_now; sw_span health skip "$SW_NOW"
     else
@@ -505,7 +373,7 @@ cmd_switch() {
             printf '%s\n' "${needlines[@]}"
             echo "rigger: nothing was changed" >&2
             refresh_failed
-            echo "active: ${old:-<none>}"   # same reason as the preflight exit below
+            echo "active: ${old:-<none>}"
             exit 1
         elif (( total )); then
             sw_span health warn "$t0"
@@ -517,20 +385,11 @@ cmd_switch() {
         fi
     fi
 
-    # Everything the new rig will take has to be free BEFORE anything moves: a
-    # switch that stops halfway leaves a desktop assembled from two rigs.
     sw_now; t0=$SW_NOW
     if ! links_preflight "$name"; then
         sw_span preflight fail "$t0"; sw_end "${old:-<none>}"
         echo "stage preflight fail"
         echo "rigger: nothing was changed" >&2
-        # The overlay ends its transition on `active:` and on nothing else. Without
-        # this line the two most likely real failures — this one and the links one
-        # below — would leave it sitting on its 20 s watchdog with the boundary
-        # frozen at the stage that failed. It is not a consolation line for the
-        # overlay's benefit: nothing moved, so the rig named here really is the one
-        # this session is still on, which is what a person in a terminal wants to
-        # read after "nothing was changed" too.
         refresh_failed
         echo "active: ${old:-<none>}"
         exit 1
@@ -538,8 +397,6 @@ cmd_switch() {
     sw_span preflight ok "$t0"
     echo "stage preflight ok"
 
-    # The last switch was made by a rigger that kept no session file: write down who
-    # is running now, before `active` changes. Its programs' scopes tell.
     if [[ -n "$old" && ! -f "$(rigger_state_dir)/session" ]]; then
         session_mark "$([[ -z "$(daemons_running)" ]] || echo "$old_path")" "$(rig_file "$old" session.sh || true)"
     fi
@@ -548,7 +405,7 @@ cmd_switch() {
         echo "rigger: the layout couldn't be applied; the session is unchanged" >&2
         sw_end "${old:-<none>}"
         refresh_failed
-        echo "active: ${old:-<none>}"   # same reason as the preflight exit above
+        echo "active: ${old:-<none>}"
         exit 1
     fi
 
@@ -565,8 +422,6 @@ cmd_switch() {
     sw_end "$name"
     if [[ -n "$REFRESHING" ]] && (( ! SWITCH_FAILED )); then
         echo "$name is already on; refreshed"
-        # The switcher has closed and the desktop looks the same: say it worked.
-        # Not over the notification of an error: entry.lua has sent that one.
         [[ -z "$problem" ]] && command -v notify-send >/dev/null && timeout -k 0.2 2 notify-send "rigger: $name is already on" "refreshed" || true
     fi
     (( ! SWITCH_FAILED )) || refresh_failed
@@ -575,30 +430,18 @@ cmd_switch() {
     return $SWITCH_FAILED
 }
 
-# The links, and `active`: three lines the entry point reads at every config load
-# (the rig's name, its folder, its hypr directory), so that it never has to scan
-# anything.
 links_and_state() {
     local name="$1" state path hypr old=""
     state="$(rigger_state_dir)"
     path="$(rigs_path "$name")" && hypr="$(rigs_hypr "$name")" || return 1
     [[ ! -f "$state/active" ]] || old="$(sed -n '1,2p' "$state/active")"
-    # Written beside the old file before anything moves, so that a full disk
-    # stops here; the rename afterwards needs no room.
     mkdir -p "$state" && state_new "$state/active" <<<"$name"$'\n'"$path"$'\n'"$hypr" \
         || { links__unwritable; return 1; }
     links_apply "$name" || { rm -f -- "$state/active.new"; return 1; }
     mv -T -- "$state/active.new" "$state/active" || return 1
-    # What the rig that was on asked to have started. Another rig must not get
-    # it if its own list can't be written.
     [[ "$old" == "$name"$'\n'"$path" ]] || rm -f -- "$state/autostart" "$state/env"
 }
 
-# ── login ──────────────────────────────────────────────────────────────────
-#
-# Called by rigger's own hyprland.start subscription. The entry point has already
-# collected what the rig wants started; this puts it in place and runs the hook,
-# so a fresh session and a switch end up in the same state.
 cmd_login() {
     local name path
     name="$(active_name || true)"
@@ -626,20 +469,7 @@ cmd_daemons() {
     daemons_sync ask
 }
 
-# ── what the overlay reads ─────────────────────────────────────────────────
-#
-# name<TAB>engine<TAB>wallpaper<TAB>role<TAB>logo<TAB>current<TAB>palette<TAB>style,
-# one line per rig. A value of a rig's with a control character in it (a tab or
-# a newline would shift the columns) is left empty.
-# palette is the colour file the rig's `palette` names, style its layout word.
-# current is 1 for the folder state/active names, compared as cmd_switch does: a
-# rig moved to another path under the same name is not the one that is on.
-# There are no rig names in here and there mustn't be: what a rig looks like is answered by the
-# rig, and where its wallpaper is by its own executable.
 cmd_scan() {
-    # The registry is read ONCE. Looking every rig up by name again (rigs_path,
-    # rig_file) re-parsed the whole registry and re-walked every rig per lookup:
-    # 0.8 s for 5 rigs, 11 s for 20 — and the switcher waits for this to open.
     local name path hypr root role logo wallpaper current stamp on=""
     [[ ! -f "$(rigger_state_dir)/active" ]] || on="$(sed -n 2p "$(rigger_state_dir)/active")"
     while IFS=$'\t' read -r name path hypr root; do
@@ -655,8 +485,6 @@ cmd_scan() {
         [[ "$wallpaper" != *[[:cntrl:]]* ]] || wallpaper=""
         [[ "$role" != *[[:cntrl:]]* ]] || role=""
         [[ "$logo" != *[[:cntrl:]]* ]] || logo=""
-        # Which picture it is, not only where: a shell may write every new
-        # wallpaper to the same path.
         stamp=""
         [[ -z "$wallpaper" ]] || stamp="$(stat -Lc '%i:%.Y:%s' -- "$wallpaper" 2>/dev/null || true)"
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -664,43 +492,24 @@ cmd_scan() {
     done < <(rigs_entries 2>/dev/null)
 }
 
-# ── the surfaces ───────────────────────────────────────────────────────────
-#
-# Started by path, not by a name in ~/.config/quickshell: that directory belongs
-# to the rigs, and rigger has no business taking a name inside it.
 surface() {
     local dir="$1" pattern="$2" before="${3:-}" to="${4:-}"
     [[ -x /usr/bin/qs ]] || { echo "rigger: quickshell (qs) not found" >&2; exit 1; }
     if pgrep -f "$pattern" >/dev/null; then
-        # Asked for a particular rig: an open switcher stays open, not toggled off.
         [[ -n "$to" ]] || pkill -f "$pattern"
         exit 0
     fi
-    # Only the name given now reaches qs, never one left in our environment.
     unset RIGGER_SWITCH_TO
     [[ -z "$to" ]] || export RIGGER_SWITCH_TO="$to"
-    # Anything that has to happen while OUR window is not yet on screen goes here,
-    # after the toggle check so that closing the surface doesn't pay for it.
-    #
-    # Spelled out rather than `[[ -n "$before" ]] && "$before"`: under `set -e` the
-    # command after a final && is NOT exempt, so a hook that has lost its
-    # executable bit would abort this function before `exec qs` and take the menu
-    # with it. A missing hook costs the transition its frame; it may not cost the
-    # way out.
     if [[ -x "$before" ]]; then
         "$before" || true
     fi
     /usr/bin/qs -p "$dir" || true
-    # The photographs of the desktop the switcher swept away go as soon as it
-    # closes: they are screenshots of whatever was on screen, and nothing needs
-    # them after the menu is gone.
     rm -f "${XDG_RUNTIME_DIR:-/nonexistent}"/rigger/frame-*.png 2>/dev/null || true
 }
 
 cmd_menu()     { surface "$RIGGER/src/switch" "qs -p $RIGGER/src/switch" "$RIGGER/bin/rigframe" "${1:-}"; }
 
-# What the settings window needs that isn't there, or nothing. One name, the
-# first missing, because each later check needs the earlier one to pass.
 settings_missing() {
     command -v python3 >/dev/null || { echo python; return; }
     python3 -c 'import gi' 2>/dev/null || { echo python-gobject; return; }
@@ -710,8 +519,6 @@ settings_missing() {
         2>/dev/null || echo libadwaita
 }
 
-# The settings window is a GTK app now, not a Quickshell surface — but it keeps
-# the surfaces' toggle: the bind that opened it closes it.
 cmd_settings() {
     local missing
     missing="$(settings_missing)"
@@ -728,16 +535,6 @@ cmd_settings() {
     PYTHONPATH="$RIGGER/src/settings${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m rigger_settings
 }
 
-# ── the registry ───────────────────────────────────────────────────────────
-#
-# The only commands that WRITE rigs.conf. lib/rigreg.lua does the work — the
-# surface and this command shell out to the same library, so there is one idea of
-# what a valid write is rather than two that drift.
-#
-# lua rather than the bash registry in lib/rigs.sh: that one exists because rigdo
-# runs on every contract combo press and starting an interpreter there is a
-# noticeable delay. Nothing on this path is hot, and the safe write is already
-# written once in lua.
 rigs__lua() {
     env RIGGER_ROOT="$RIGGER" RIGS_ARG1="${1:-}" RIGS_ARG2="${2:-}" lua -e "
         package.path = os.getenv('RIGGER_ROOT') .. '/lib/?.lua;' .. package.path
@@ -745,8 +542,6 @@ rigs__lua() {
     "
 }
 
-# A refusal is a line written for a person, not a traceback: the Rigs pane shows
-# whatever comes back on stderr exactly as it arrives.
 RIGS_GUARD='
     local function refuse(err)
         io.stderr:write("rigger: " .. tostring(err):gsub("^.-:%d+: ", "") .. "\n")
@@ -759,17 +554,10 @@ cmd_rigs() {
     case "$sub" in
         add)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs add <path>" >&2; exit 1; }
-            # The running config can't be a rig where it is: it is copied and
-            # the copy added (lib/adopt.sh). Links in the path are kept: going
-            # through ~/.config/hypr is what is looked for. A rig deeper inside
-            # that folder and a copy of rigger's own folder are refused; exit 3
-            # tells install.sh to ask for another folder.
             local path="$2" hypr
             [[ "$path" == "~" || "$path" == "~/"* ]] && path="$HOME${path:1}"
             [[ "$path" == /* ]] || path="$PWD/$path"
             hypr="$(rigs__find_hypr "$path")" || hypr="$path"
-            # ~/.config/hypr with no hyprland.lua of its own: a rig kept deeper
-            # inside it must not become the answer. Adopting says what is missing.
             [[ "$path" -ef "$CONFIG_HOME/hypr" && ! -e "$path/hyprland.lua" ]] && hypr="$path"
             if [[ "$hypr" -ef "$CONFIG_HOME/hypr" ]] && rigs_through_hypr "$hypr"; then
                 adopt_config "$2"
@@ -784,7 +572,6 @@ cmd_rigs() {
                 say_known "$known"
                 return
             fi
-            # A "~" the shell left as it was means the home folder here too.
             [[ "$2" == "~" || "$2" == "~/"* ]] || path="$2"
             local name
             name="$(rigs__lua "$path" "" "$RIGS_GUARD"'
@@ -797,9 +584,6 @@ cmd_rigs() {
             ;;
         remove)
             [[ -n "${2:-}" ]] || { echo "usage: rigger rigs remove <rig>" >&2; exit 1; }
-            # On: the active rig, or the one whose programs still run after a
-            # switch that was cut off (`session` has its folder, not its name).
-            # Without rigger's entry point neither is.
             local running="" at
             at="$(rigs_path "$2" 2>/dev/null)" || at=""
             [[ ! -f "$(rigger_state_dir)/session" ]] || read -r running < "$(rigger_state_dir)/session" || true
@@ -867,7 +651,6 @@ cmd_rigs() {
     esac
 }
 
-# ── status and doctor ──────────────────────────────────────────────────────
 cmd_status() {
     local name link
     name="$(active_name || true)"
@@ -883,30 +666,16 @@ cmd_status() {
     done < "$(links_manifest)"
 }
 
-# Every fact `doctor` knows, one tab-separated record per line.
-#
-# Split out from the printing because the Health pane needs the same walk as
-# JSON, and a second walk is how a surface and a terminal start disagreeing
-# about whether something is wrong. The renderers below are the only things that
-# know about layout; this function is the only thing that knows about facts.
 doctor__gather() {
     local json="${1:-0}" name path hypr problems link stray need absent drop
 
     printf 'config\t%s\n' "$(rigs_config)"
 
-    # A declared folder that isn't a rig, or a syntax error in rigs.conf itself.
-    # rigs_entries writes these to stderr and the rig table to stdout, so the
-    # table is discarded here. Only the first kind carries a "problem: " prefix
-    # (see rigs_entries and rigs__field's callers) — a syntax error's own message
-    # never did, and the old code's `sed 's/^problem: /  /'` left an unprefixed
-    # line exactly as rigs_entries wrote it, unindented. That distinction has to
-    # survive into the record, or the text renderer indents a line that never was.
     problems="$(rigs_entries 2>&1 >/dev/null || true)"
     if [[ -n "$problems" ]]; then
         while IFS= read -r line; do
             [[ -n "$line" ]] || continue
             if [[ "$line" == "problem: "* ]]; then
-                # The folder is gone or was never a rig: how to be rid of the line.
                 if [[ "$line" =~ ^'problem: rig "'(.*)'": no hypr/hyprland.lua' ]]; then
                     line+="; if it's gone for good: rigger rigs remove $(shell_word "${BASH_REMATCH[1]}")"
                 fi
@@ -930,8 +699,6 @@ doctor__gather() {
             [[ -n "$link" ]] || continue
             printf 'riglink\t%s\t%s\n' "$name" "$link"
         done < <(rigs_links "$name")
-        # One config under two names: the later one is told, and the one to drop
-        # is never the one that is on.
         real="$(readlink -f -- "$hypr")"
         twin="${by_real[$real]:-}"
         if [[ -n "$twin" ]]; then
@@ -945,14 +712,10 @@ doctor__gather() {
         if ! rig_file "$name" theme/apply >/dev/null && [[ -d "$path/matugen" ]]; then
             printf 'rigwarn\t%s\t%s\n' "$name" "ships matugen but has no theme/apply — its colors are never re-rendered on a switch"
         fi
-        # A plain `git clone` leaves submodules empty. end-4's shell then fails
-        # on a missing module and the rig looks broken for no visible reason.
         while IFS= read -r sub; do
             [[ -n "$sub" ]] || continue
             printf 'rigwarn\t%s\t%s\n' "$name" "submodule $sub is not checked out — the rig is incomplete; run: git -C $(shell_path "$path") submodule update --init --recursive"
         done < <(rig_empty_submodules "$path")
-        # What the rig says it needs and the machine lacks. Text first (what the
-        # terminal shows), then the parts, which the JSON keeps apart.
         while IFS= read -r need; do
             [[ -n "$need" ]] || continue
             health_unpack "$need"
@@ -960,8 +723,6 @@ doctor__gather() {
                 "$(health_text "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL")" \
                 "$N_KIND" "$N_VALUE" "$N_HOW" "$N_EFFECT" "$N_DETAIL"
         done < <(health_scan "$name")
-        # For the terminal only: the settings window reads the JSON, and its
-        # Health icon is for what a rig declares.
         if (( ! json )); then
             absent="$(health_absent "$name")"
             [[ -z "$absent" ]] || printf 'rigwarn\t%s\t%s\n' "$name" "$absent"
@@ -976,43 +737,21 @@ doctor__gather() {
         printf 'hypr\ttheirs\n'
     fi
 
-    # One line for the terminal, whatever the error holds: a record is a line.
     local err
     err="$(doctor__last_error)"
     [[ -z "$err" ]] || printf 'lasterror\t%s\n' "${err//[$'\t\n\r']/ }"
 
-    # Files a rig created at the top of ~/.config/hypr: they land on rigger's side
-    # rather than in the rig, so they'd be invisible after a switch.
-    #
-    # Deliberately not what the pre-refactor code did: it printed these with
-    # `printf '  %s\n' $stray`, an unquoted expansion of a find(1) result, so a
-    # filename with a space in it was word-split across several garbled lines.
-    # Reading one path per line here, and printing one `stray` record per path,
-    # fixes that — the golden file never exercised it because this machine has
-    # no such file, so the diff stayed silent about the difference.
     while IFS= read -r stray; do
         [[ -n "$stray" ]] || continue
         printf 'stray\t%s\n' "$stray"
     done < <(find "$CONFIG_HOME/hypr" -maxdepth 1 -mindepth 1 ! -type l ! -name hyprland.lua 2>/dev/null || true)
 }
 
-# Today's output, unchanged. The column widths, the blank line before the
-# ~/.config/hypr verdict and the trailing space after the last link are all
-# what a person reading a terminal is used to.
 doctor__text() {
     local kind rest tail a b c
     local links="" in_rig=0 strays=""
 
-    # Only `kind` is split off by `read`; everything after its tab lands in
-    # `rest` exactly as written, tabs included. A value (a stray filename, a
-    # rig path) can itself contain a tab, and splitting eagerly into fixed
-    # fields — the way this used to work — silently drops everything after the
-    # first embedded one. Each case below peels off only as many leading fields
-    # as it has, by hand, and lets the last one keep whatever tabs remain.
     while IFS=$'\t' read -r kind rest; do
-        # A rig's links arrive as one record each but print as a single line,
-        # between the config line and the warnings — so they are held until the
-        # next record that is not a link.
         if [[ "$kind" != riglink ]] && (( in_rig )); then
             printf '%-16s   links:  %s\n' "" "$links"
             links=""; in_rig=0
@@ -1020,10 +759,6 @@ doctor__text() {
 
         case "$kind" in
             config)  printf 'config: %s\n' "$rest" ;;
-            # `a` is "1" when rigs_entries prefixed this with "problem: " (a
-            # declared folder that isn't a rig) and "0" when it didn't (a syntax
-            # error in rigs.conf itself) — the old `sed 's/^problem: /  /'` only
-            # indented the former, and left the latter flush against the margin.
             problem) a="${rest%%$'\t'*}"; b="${rest#*$'\t'}"
                      if [[ "$a" == 1 ]]; then
                          printf '  %s\n' "$b"
@@ -1036,11 +771,8 @@ doctor__text() {
                      printf '%-16s %s\n' "$a" "$b"
                      printf '%-16s   config: %s\n' "" "$c"
                      in_rig=1 ;;
-            # The trailing space is deliberate: the line this replaces was built
-            # with `tr '\n' ' '`, which left one, and the golden file has it.
             riglink) b="${rest#*$'\t'}"; links+="$b " ;;
             rigwarn) b="${rest#*$'\t'}"; printf '%-16s   %s\n' "" "$b" ;;
-            # name, fatal, text; the parts after the text are for the JSON.
             rigneed) tail="${rest#*$'\t'}"; a="${tail%%$'\t'*}"; b="${tail#*$'\t'}"
                      b="${b%%$'\t'*}"
                      if [[ "$a" == 1 ]]; then
@@ -1055,8 +787,6 @@ doctor__text() {
                          echo "~/.config/hypr: NOT rigger's — run rigger install"
                      fi ;;
             lasterror) echo "the last config load had an error: $rest" ;;
-            # A single field, so nothing to split — `rest` is the whole path,
-            # tabs and all.
             stray)   strays+="  $rest"$'\n' ;;
         esac
     done
@@ -1067,9 +797,6 @@ doctor__text() {
     fi
 }
 
-# The same records as the text, encoded. lib/json.lua does the escaping: a rig
-# path or a lua traceback can contain quotes, newlines and control characters,
-# and hand-rolled JSON in bash is how those become a parse error in the surface.
 doctor__json() {
     env RIGGER_ROOT="$RIGGER" DOCTOR_LAST_ERROR="$(doctor__last_error)" lua -e '
         local home = os.getenv("RIGGER_ROOT") .. "/"
@@ -1080,13 +807,6 @@ doctor__json() {
         local out = { problems = {}, rigs = {}, stray = {} }
         local by_name = {}
 
-        -- Split off one field and leave the rest untouched, tabs included. A
-        -- value (a stray filename, a rig path) can itself contain a tab, and
-        -- the fixed four-capture match this replaced split eagerly into every
-        -- field up front — so a value with an embedded tab silently lost
-        -- everything after it. Each record kind below calls this only as many
-        -- times as it has leading fields, so the last one keeps whatever
-        -- tabs remain.
         local function split1(s)
             return s:match("^([^\t]*)\t(.*)$")
         end
@@ -1096,9 +816,6 @@ doctor__json() {
             if kind == "config" then
                 out.config = rest
             elseif kind == "problem" then
-                -- The leading "1"/"0" (was this "problem: "-prefixed?) is only
-                -- for the text renderer to decide indentation; only the
-                -- message itself goes in the array here.
                 local _, text = split1(rest)
                 out.problems[#out.problems + 1] = text
             elseif kind == "norigs" then
@@ -1118,8 +835,6 @@ doctor__json() {
                 local rig = by_name[name]
                 if rig then rig.warnings[#rig.warnings + 1] = text end
             elseif kind == "rigneed" then
-                -- name, fatal, text, then the six parts; the text is only for
-                -- the terminal, so it is skipped here.
                 local f = health.fields(rest)
                 local rig = by_name[f[1]]
                 if rig then rig.needs[#rig.needs + 1] = health.need({ f[2], f[4], f[5], f[6], f[7], f[8] }, 1) end
@@ -1137,8 +852,6 @@ doctor__json() {
     '
 }
 
-# The last thing that went wrong at config load, or empty. As it is in the file:
-# the JSON takes it whole, the text gets it as one line from doctor__gather.
 doctor__last_error() {
     local f
     f="$(rigger_state_dir)/last-error"
@@ -1152,11 +865,8 @@ cmd_doctor() {
     local facts rc=0
     facts="$(doctor__gather "$json")"
 
-    # One rule for the status, read off the facts rather than set while printing,
-    # so `doctor` and `doctor --json` can never disagree about it.
     grep -q $'^problem\t' <<< "$facts" && rc=1
     grep -q $'^norigs\t'  <<< "$facts" && rc=1
-    # A fatal need: the rig cannot start on this machine.
     grep -q $'^rigneed\t[^\t]*\t1\t' <<< "$facts" && rc=1
     grep -qx $'hypr\ttheirs' <<< "$facts" && rc=1
 
@@ -1168,12 +878,6 @@ cmd_doctor() {
     return $rc
 }
 
-# ── check ──────────────────────────────────────────────────────────────────
-
-# What a rig asks for that this machine doesn't have. Reads and runs the rig's
-# own `requires` and `check`; installs nothing and never runs the "fix" text.
-# Exit 0: nothing missing. 1: warnings only. 2: something the rig can't start
-# without.
 cmd_check() {
     local name="" json=0 arg
     for arg in "$@"; do
@@ -1240,10 +944,6 @@ cmd_check() {
     return 0
 }
 
-# The look for a switch to <rig> and how long such a switch usually takes. One
-# line on stdout, "<name> <expected_ms>"; a value that is not the name of a
-# transition file is reported on stderr and replaced by sweep (exit 0): a typo in
-# a settings file must never stand in the way of a switch.
 cmd_transition() {
     local name="${1:-}"
     [[ -n "$name" && $# -eq 1 && "$name" != -* ]] || usage
@@ -1253,8 +953,6 @@ cmd_transition() {
         exit 1
     }
 
-    # Where the user's own choice for this rig lives, then the rig author's (read
-    # in the rig's folder, never written), then the user's global one.
     local file value="" found=0 chosen=""
     for file in "$RIGGER_CONFIG/rigs/$name/transition" "$path/transition" "$RIGGER_CONFIG/transition"; do
         [[ -e "$file" ]] || continue
@@ -1268,8 +966,6 @@ cmd_transition() {
 
     local result="sweep"
     if (( found )); then
-        # Not `transition_names | grep -q`: under pipefail grep's early exit would
-        # fail the pipeline even on a match.
         local known
         known="$(transition_names)"
         if [[ -n "$value" ]] && grep -qxF -- "$value" <<< "$known"; then
@@ -1282,7 +978,6 @@ cmd_transition() {
     printf '%s %s\n' "$result" "$(transition_expected_ms "$name")"
 }
 
-# ── install and uninstall ──────────────────────────────────────────────────
 cmd_install() {
     local missing=() tool
     for tool in hyprctl lua systemd-run systemctl notify-send sha1sum pgrep; do
@@ -1313,23 +1008,17 @@ CONF
     fi
 
     local first
-    # Not `head -1`: it leaves early, and under pipefail the SIGPIPE that kills
-    # rigs_names would fail this line and, with set -e, the whole install.
     first="$(rigs_names | awk 'NR == 1')"
     if [[ -z "$first" ]]; then
         echo "no rigs in $RIGGER_CONFIG/rigs.conf yet; add one and run this again: rigger rigs add <folder>" >&2
         exit 1
     fi
 
-    # The shared modules at their stable path. Rig entry points written before
-    # rigger owned the entry point still dofile them from there.
     if [[ -e "$CONFIG_HOME/hypr-shared" && ! -L "$CONFIG_HOME/hypr-shared" ]]; then
         echo "rigger: $CONFIG_HOME/hypr-shared is a real directory, not a symlink." >&2
         echo "  move it aside yourself — I don't touch other people's files." >&2
         exit 1
     fi
-    # Set up before? Say which rigger it was: a second copy takes over from the
-    # first without a question, and nobody should have to find that out later.
     local before="" from
     if [[ -L "$CONFIG_HOME/hypr-shared" ]] && links__hypr_is_ours; then
         before="$(readlink -m -- "$CONFIG_HOME/hypr-shared")"
@@ -1345,16 +1034,11 @@ CONF
     ln -sfn "$RIGGER/.config/hypr-shared" "$CONFIG_HOME/hypr-shared"
     echo "installed: $CONFIG_HOME/hypr-shared -> $RIGGER/.config/hypr-shared"
 
-    # The surfaces are started by path now, so the old name-based links in
-    # ~/.config/quickshell are ours to take back — that directory belongs to rigs.
     local old
     for old in rigswitch rigkbm; do
         [[ -L "$CONFIG_HOME/quickshell/$old" ]] && rm -f "$CONFIG_HOME/quickshell/$old"
     done
 
-    # Which rig to start with. Rigger's own state wins; then the rig the old
-    # layout was on, so installing over an existing setup doesn't silently switch
-    # the desktop to whichever rig happens to sort first; then the first declared.
     local name
     name="$(active_name || true)"
     if ! rigs_path "${name:-}" >/dev/null 2>&1; then
@@ -1367,7 +1051,6 @@ CONF
     links_and_state "$name" || exit 1
     echo "active rig: $name"
     echo
-    # install.sh leaves out everything from "done." on and says it in its own words.
     if [[ -n "$before" ]]; then
         echo "done. What changed applies at your next login."
     else
@@ -1377,11 +1060,7 @@ CONF
     echo "  another rig: rigger rigs add <folder>"
 }
 
-# The lines of a config that need rigger's own files while it loads, "<file>:<n>"
-# each. Not a comment, not a line that has pcall (it survives a missing file), and
-# not a command in hypr-shared/bin (that key goes quiet, the config still loads).
-# Reads the text only, so a path put together from pieces is not seen.
-needs_rigger() {  # <hypr dir>
+needs_rigger() {
     local file
     while IFS= read -r -d '' file; do
         awk '
@@ -1393,16 +1072,11 @@ needs_rigger() {  # <hypr dir>
     return 0
 }
 
-# Will ~/.config/hypr load once rigger's files are gone? Said before anything is
-# changed, with a way on: an answer in a terminal, --force without one. A check
-# that fails for any reason of its own never stands in the way.
-uninstall_may_go_on() {  # <force: 0 or 1>
+uninstall_may_go_on() {
     local shared="$CONFIG_HOME/hypr-shared" dir answer="" line n=0
     local -a lines=()
-    # Only when hypr-shared really goes, and nothing of the user's takes its place.
     [[ -L "$shared" ]] && [[ ! -e "$shared" || "$shared" -ef "$RIGGER/.config/hypr-shared" ]] || return 0
     [[ ! -e "$shared.pre-rig" && ! -L "$shared.pre-rig" ]] || return 0
-    # It answers 1 when that config is in place already; the question is the same.
     dir="$(links_returning)" || true
     [[ -n "$dir" ]] || return 0
     mapfile -t lines < <(needs_rigger "$dir")
@@ -1431,9 +1105,6 @@ uninstall_may_go_on() {  # <force: 0 or 1>
     return 1
 }
 
-# Where rigger itself is and how to be rid of it: uninstall doesn't delete the
-# program that is running. A command is given only when nothing of the user's can
-# go with it: rigger's usual place, and no work of their own in the clone.
 say_program() {
     local usual="${XDG_DATA_HOME:-$HOME/.local/share}/rigger" link="$HOME/.local/bin/rigger" own=1
     if [[ "$RIGGER" == /usr/* ]]; then
@@ -1452,11 +1123,6 @@ say_program() {
     fi
 }
 
-# What the user wrote for rigger and nothing will read any more, looked at before
-# uninstall changes anything and said to them then: afterwards the screen may be dark.
-# UNREAD is the files in rigger's own folder. LOCAL_STOPS is about hypr-local: empty
-# when there is none or the config about to come back loads it itself, `lua` or
-# `other` by what that config is written in. Never fails.
 UNREAD=()
 LOCAL_STOPS=""
 unread_look() {
@@ -1548,9 +1214,6 @@ cmd_uninstall() {
         } >&2
         exit 1
     fi
-    # hypr-shared goes last, and only when everything else is done: until then
-    # the session and a second run still need it. Only rigger's own: a link that
-    # leads here, or nowhere.
     if [[ -L "$shared" ]] && [[ ! -e "$shared" || "$shared" -ef "$RIGGER/.config/hypr-shared" ]]; then
         rm -f "$shared" || exit 1
     fi

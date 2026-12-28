@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# `rigger switch` end to end in a sandbox: every step prints its stage line, the
-# last line is always `active: <rig>` (the overlay ends its transition on it), and
-# a failed health check, preflight or reload leaves the session on the rig it was on.
-#
-# This runs on a real laptop inside a live session, so the sandbox comes first and
-# a guard checks that every program that could reach the session is a stub that
-# only writes its arguments to a log. No rigger code runs before the guard passes.
-# Everything is exported from INSIDE this script, never as a `HOME=x cmd` prefix.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,12 +7,9 @@ failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
 
-# ── sandbox ────────────────────────────────────────────────────────────────
 REAL_HOME="$HOME"
 real_snapshot() {
     { readlink "$REAL_HOME/.config/hypr/hyprland.lua" 2>/dev/null || echo "(no entry link)"
-      # No ~/.config at all (a fresh CI user) is a valid state, not a failure:
-      # under pipefail a failing find would end the test before its first line.
       { find "$REAL_HOME/.config" -maxdepth 1 -printf '%p -> %l\n' 2>/dev/null || true; } | LC_ALL=C sort
     }
 }
@@ -42,17 +31,11 @@ for s in $STUBS; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\nexit 0\n' "$s" "$TMP" > "$FAKEBIN/$s"
     chmod +x "$FAKEBIN/$s"
 done
-# hyprctl fails on `reload` while the flag file exists. Asked to collect, it
-# writes an (empty) autostart list as entry.lua would: in a session, a switch
-# without one is a failed daemons stage. The no-collect flag plays that case.
-# `locked -j` is answered by the shell snippet in $TMP/lock, when there is one.
 printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.log"\nif [ "$1" = locked ]; then [ ! -e "%s/lock" ] || . "%s/lock"; exit 0; fi\n[ "$1" != clients ] || echo "[]"; [ "$1" != layers ] || echo "{}"\n[ "$1" = reload ] && [ -e "%s/fail-reload" ] && exit 1\nif [ "$1" = reload ] && [ -e "%s/reload" ]; then . "%s/reload"; fi\ncase "$*" in *__rigger.collect*) [ -e "%s/no-collect" ] || if [ -e "%s/wanted" ]; then cat "%s/wanted"; fi > "$XDG_STATE_HOME/rigger/autostart" ;; esac\nexit 0\n' "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$FAKEBIN/hyprctl"
-# No tray on the bus.
 printf '#!/bin/sh\necho "busctl $*" >> "%s/calls.log"\ncase "$*" in *NameHasOwner*) echo "b false" ;; esac\n' "$TMP" > "$FAKEBIN/busctl"
 export PATH="$FAKEBIN:$PATH"
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 
-# The guard: if any of these resolves outside the fakebin, nothing below may run.
 for s in $STUBS; do
     if [ "$(command -v "$s")" != "$FAKEBIN/$s" ]; then
         echo "FAIL guard: $s not stubbed"
@@ -61,8 +44,6 @@ for s in $STUBS; do
 done
 ok "guard: every program that could reach the session is a stub"
 
-
-# ── fake rigs ──────────────────────────────────────────────────────────────
 mkdir -p "$TMP/rigs/alpha/hypr" "$TMP/rigs/alpha/kitty" "$TMP/rigs/alpha/foot" "$TMP/rigs/beta/hypr" "$TMP/rigs/beta/kitty"
 : > "$TMP/rigs/alpha/hypr/hyprland.lua"
 : > "$TMP/rigs/alpha/hypr/extra.conf"
@@ -77,7 +58,6 @@ run() { RC=0; OUT="$("$REPO/bin/rigger" switch "$1" 2>&1)" || RC=$?; }
 last() { printf '%s\n' "$OUT" | tail -n 1; }
 points_into() { [ -L "$1" ] && case "$(readlink "$1")" in "$2"/*) true ;; *) false ;; esac; }
 
-# ── 1. from nothing ────────────────────────────────────────────────────────
 echo "1. switch alpha from nothing"
 run alpha
 [ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
@@ -87,7 +67,6 @@ printf '%s\n' "$OUT" | grep -qx 'stage health ok' && ok "stage health ok (the ri
 [ "$(head -1 "$state" 2>/dev/null)" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state" 2>/dev/null)"
 points_into "$cfg/kitty" "$alpha" && ok "kitty links into alpha" || bad "kitty not linked into alpha"
 
-# ── 2. to the other rig ────────────────────────────────────────────────────
 echo "2. switch beta"
 run beta
 [ "$RC" -eq 0 ] && ok "exit 0" || bad "exit $RC: $OUT"
@@ -95,7 +74,6 @@ run beta
 [ ! -e "$cfg/foot" ] && [ ! -L "$cfg/foot" ] && ok "foot (alpha only) is gone" || bad "foot is still there"
 [ "$(head -1 "$state")" = beta ] && ok "state says beta" || bad "state: $(cat "$state")"
 
-# ── 3. preflight failure ───────────────────────────────────────────────────
 echo "3. preflight failure"
 mkdir -p "$cfg/foot" "$cfg/foot.pre-rig"
 manifest_before="$(cat "$XDG_STATE_HOME/rigger/links")"
@@ -109,10 +87,6 @@ printf '%s\n' "$OUT" | grep -qx 'stage preflight fail' && ok "stage preflight fa
 [ "$(find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort)" = "$listing_before" ] && ok "nothing on disk moved" || bad "the listing changed"
 rm -rf "$cfg/foot" "$cfg/foot.pre-rig"
 
-# ── 3b. what a rig says it needs ───────────────────────────────────────────
-# Rigs for this section: sick (a fatal need), soft (a warning), bad (a malformed
-# "!" line), slow (a check past its timeout), good (all there). alpha and beta
-# declare nothing.
 echo "3b. the health stage"
 for r in sick soft bad slow good; do
     mkdir -p "$TMP/rigs/$r/hypr"
@@ -181,7 +155,6 @@ printf '%s\n' "$OUT" | grep -q '^stage health' && bad "--force printed a health 
 [ "$(head -1 "$state")" = sick ] && ok "state says sick" || bad "state: $(cat "$state")"
 unset RIGGER_CHECK_TIMEOUT
 
-# ── 4. reload failure ──────────────────────────────────────────────────────
 echo "4. reload failure"
 : > "$TMP/fail-reload"
 : > "$TMP/calls.log"
@@ -194,7 +167,6 @@ printf '%s\n' "$OUT" | grep -qx 'stage reload fail' && ok "stage reload fail" ||
 [ "$(head -1 "$state")" = alpha ] && ok "state says alpha" || bad "state: $(cat "$state")"
 grep -qx 'hyprctl reload' "$TMP/calls.log" && ok "hyprctl reload went to the stub" || bad "calls.log: $(cat "$TMP/calls.log")"
 
-# ── 4b. a failing session.sh start ─────────────────────────────────────────
 echo "4b. session.sh start fails"
 mkdir -p "$TMP/rigs/gamma/hypr"
 : > "$TMP/rigs/gamma/hypr/hyprland.lua"
@@ -209,16 +181,12 @@ printf '%s\n' "$OUT" | grep -A1 -x 'daemons: session.sh start exited 3: boom' | 
     && ok "stage daemons fail follows it" || bad "order: $OUT"
 [ "$(last)" = "active: gamma" ] && ok "the last line is 'active: gamma'" || bad "last line: $(last)"
 
-# A silent failure: no stderr, so the line has no reason after the code, and
-# an empty grep under pipefail must not end the switch early.
 printf '#!/bin/sh\n[ "$1" = start ] || exit 0\nexit 5\n' > "$TMP/rigs/gamma/session.sh"
-"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true   # leave gamma, so the next switch is a real one
+"$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
 OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" switch gamma 2>&1)" || true
 printf '%s\n' "$OUT" | grep -qx 'daemons: session.sh start exited 5' && ok "a silent failure still gets its line" || bad "silent: $OUT"
 [ "$(last)" = "active: gamma" ] && ok "and the last line is still 'active: gamma'" || bad "silent last line: $(last)"
 
-# ── 4b2. the rig that is already on ────────────────────────────────────────
-# Its session.sh stop would kill the shell that daemons_sync has just left running.
 echo "4b2. switch to the same rig"
 for r in one two; do
     mkdir -p "$TMP/rigs/$r/hypr"
@@ -242,15 +210,12 @@ grep -qx 'notify-send rigger: two is already on refreshed' "$TMP/calls.log" && o
 [ "$(last)" = "active: two" ] && ok "the last line is 'active: two'" || bad "last line: $(last)"
 printf '%s\n' "$OUT" | grep -qx 'stage reload ok' && ok "the config is read again" || bad "no reload: $OUT"
 
-# `active` is written before the daemons stage: a switch cut off there names a
-# rig that never started, and asking again has to finish the job.
 mkdir -p "$XDG_STATE_HOME/rigger"
-OUT="$("$REPO/bin/rigger" switch one 2>&1)"      # no WAYLAND_DISPLAY: no daemons
+OUT="$("$REPO/bin/rigger" switch one 2>&1)"
 [ "$(head -1 "$state")" = one ] && ok "a switch with no session moves the links" || bad "state: $(cat "$state")"
 wrun one
 [ "$(session)" = "two stop,one start," ] && ok "asked again in a session: the switch is finished" || bad "calls: $(session)"
 
-# A start that failed is tried again, after a stop.
 printf '[ "$1" = stop ] || [ ! -e "$0.fail" ] || exit 4\n' >> "$TMP/rigs/two/session.sh"
 : > "$TMP/rigs/two/session.sh.fail"; : > "$TMP/calls.log"
 wrun two
@@ -266,21 +231,18 @@ wrun two
 rm "$TMP/rigs/two/requires" "$TMP/rigs/two/session.sh.fail"; wrun two; wrun two
 [ "$(session)" = "" ] && ok "started at last: left alone from then on" || bad "calls: $(session)"
 
-# The same name, now another folder: another rig.
 cp -r "$TMP/rigs/two" "$TMP/rigs/two-b"; sed -i 's/echo "two /echo "two-b /' "$TMP/rigs/two-b/session.sh"
 sed -i "s#^two = .*#two = $TMP/rigs/two-b#" "$XDG_CONFIG_HOME/rigger/rigs.conf"
 wrun two
 [ "$(session)" = "two stop,two-b start," ] && ok "the same name in another folder is another rig" || bad "calls: $(session)"
 
-# The state an older rigger left: no session file, the rig is running.
-# "Is running" is told by its scopes, so systemctl lists one here.
 cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
 printf '#!/bin/sh\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
 rm -f "$XDG_STATE_HOME/rigger/session"
 wrun two
 [ "$(session)" = "" ] && ok "no session file, its programs run: left alone" || bad "calls: $(session)"
 rm -f "$XDG_STATE_HOME/rigger/session"
-"$REPO/bin/rigger" switch one >/dev/null 2>&1      # cut off: the daemons stage is not reached
+"$REPO/bin/rigger" switch one >/dev/null 2>&1
 wrun one
 [ "$(session)" = "two-b stop,one start," ] && ok "no session file and a switch cut off: asked again, it is finished" || bad "calls: $(session)"
 wrun two
@@ -289,7 +251,6 @@ rm -f "$XDG_STATE_HOME/rigger/session"
 wrun two
 [ "$(session)" = "two-b stop,two-b start," ] && ok "no session file, nothing runs: started" || bad "calls: $(session)"
 
-# session.sh on rigger's side moves with `rigs rename`; the old rig is still stopped.
 mkdir -p "$XDG_CONFIG_HOME/rigger/rigs/two"
 printf '#!/bin/sh\necho "side $1" >> "%s/session.log"\n' "$TMP" > "$XDG_CONFIG_HOME/rigger/rigs/two/session.sh"
 chmod +x "$XDG_CONFIG_HOME/rigger/rigs/two/session.sh"
@@ -299,7 +260,6 @@ wrun one
 [ "$(session)" = "side stop,one start," ] && ok "a renamed rig is still stopped" || bad "calls: $(session)"
 "$REPO/bin/rigger" rigs rename moved two >/dev/null 2>&1; rm -r "$XDG_CONFIG_HOME/rigger/rigs/two"
 
-# Login starts the rig and leaves the same mark a switch does.
 wrun two; rm -f "$XDG_STATE_HOME/rigger/session"; : > "$TMP/session.log"
 WAYLAND_DISPLAY=test "$REPO/bin/rigger" login >/dev/null 2>&1 || true
 [ "$(session)" = "two-b start," ] && ok "login starts the rig" || bad "calls: $(session)"
@@ -310,9 +270,6 @@ rm -f "$XDG_STATE_HOME/rigger/active" "$XDG_STATE_HOME/rigger/session"
 wrun two
 [ "$(session)" = "two-b start," ] && ok "no rig on yet: start only" || bad "calls: $(session)"
 
-# ── 4b3. two switches at once ──────────────────────────────────────────────
-# one's session.sh is slow and leaves a daemon behind; the second switch waits for
-# the first to end, and the daemon does not keep the lock.
 echo "4b3. two switches at once"
 wrun two
 printf '#!/bin/sh\necho "one $1" >> "%s/session.log"\n[ "$1" = stop ] && exit 0\nsleep 5 >/dev/null 2>&1 &\nsleep 1\necho "one started" >> "%s/session.log"\n' "$TMP" "$TMP" > "$TMP/rigs/one/session.sh"
@@ -326,7 +283,6 @@ took=$(( ($(date +%s%N) - t0) / 1000000 ))
 wait "$first" || true
 [ "$(session)" = "two-b stop,one start,one started,one stop,two-b start," ] && ok "the second waits for the first, then stops its rig" || bad "calls: $(session)"
 [ "$(head -1 "$state")" = two ] && [ "$RC" -eq 0 ] && ok "the one asked for last is on" || bad "exit $RC, state: $(cat "$state")"
-# A switch that is stuck does not take away the way out; nor does a login skip the queue.
 flock "$XDG_STATE_HOME/rigger/switch.lock" sleep 6 & holder=$!
 sleep 0.2; RIGGER_SWITCH_WAIT=1 wrun one
 [ "$(last)" = "active: one" ] && ok "a lock held too long: the switch goes ahead" || bad "last line: $(last)"
@@ -336,7 +292,6 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 wrun two
 [ "$took" -lt 4000 ] && ok "a daemon the first one started does not hold the lock" || bad "waited $took ms"
 
-# ── 4c. the timing file ────────────────────────────────────────────────────
 echo "4c. last-switch"
 ls_file="$XDG_STATE_HOME/rigger/last-switch"
 "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
@@ -358,13 +313,10 @@ printf '%s\n' "$OUT" | grep -q '^stage daemons ok$' && ! printf '%s\n' "$OUT" | 
 "$REPO/bin/rigger" switch alpha --force >/dev/null 2>&1 || true
 grep -q '^health skip ' "$ls_file" && ok "--force: health skip" || bad "no health skip"
 
-# History: the switch before this one is last-switch.1 and names its own pair.
 head -n 1 "$ls_file.1" | grep -Eq '^switch alpha -> beta ' && ok "last-switch.1 is the previous switch" || bad "history: $(head -n 1 "$ls_file.1")"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true; "$REPO/bin/rigger" switch beta >/dev/null 2>&1 || true; done
 [ -f "$ls_file.9" ] && [ ! -e "$ls_file.10" ] && ok "ten timing files are kept, no more" || bad "history length: $(ls "$ls_file"*)"
 
-# A timing file that cannot be written: the switch must still finish. (A whole
-# state folder that cannot be written stops it: see 4d.)
 rm -f "$ls_file"; mkdir "$ls_file"
 RC=0
 OUT="$("$REPO/bin/rigger" switch beta 2>&1)" || RC=$?
@@ -372,10 +324,6 @@ OUT="$("$REPO/bin/rigger" switch beta 2>&1)" || RC=$?
 [ "$(last)" = "active: beta" ] && ok "unwritable timing file: last line is 'active: beta'" || bad "last: $(last)"
 rm -rf "$ls_file"
 
-# ── 4d. a state folder that can't be written ───────────────────────────────
-# A full disk must leave the session as it was: nothing under ~/.config moves and
-# the old state files stay whole. /dev/full behind a .new name is a full disk.
-# links.to is left out: it is written first and may already be the wider one.
 echo "4d. a full disk"
 S="$XDG_STATE_HOME/rigger"
 snapshot() { find "$cfg" -mindepth 1 -printf '%P -> %l\n' | LC_ALL=C sort; cat "$S/active" "$S/links" 2>/dev/null || true; }
@@ -394,14 +342,12 @@ done
 run beta
 [ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = beta ] && ok "with room again the switch works" || bad "exit $RC: $OUT"
 
-# autostart and env belong to the rig they were collected from.
 printf 'old\0' > "$S/autostart"; printf 'A=1\0' > "$S/env"
 "$REPO/bin/rigger" switch beta >/dev/null 2>&1 || true
 [ -e "$S/autostart" ] && [ -e "$S/env" ] && ok "a refresh keeps autostart and env" || bad "gone on a refresh"
 "$REPO/bin/rigger" switch alpha >/dev/null 2>&1 || true
 [ ! -e "$S/autostart" ] && [ ! -e "$S/env" ] && ok "another rig: the old one's lists are gone" || bad "they stayed"
 
-# No list in a session (the collect failed): nothing is stopped or started.
 cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
 printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
 wrun one
@@ -413,7 +359,6 @@ grep -qE '^systemctl --user (stop|kill)|^systemd-run' "$TMP/calls.log" && bad "s
 [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "session.sh and the session file are left alone" || bad "calls: $(session)"
 rm "$TMP/no-collect"; cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
-# A rename rewrites `active`: whole, or the old one stays.
 wrun one
 before="$(cat "$S/active")"
 ln -s /dev/full "$S/active.rigreg-new"
@@ -422,9 +367,6 @@ ln -s /dev/full "$S/active.rigreg-new"
 rm -f "$S/active.rigreg-new"
 "$REPO/bin/rigger" rigs rename uno one >/dev/null 2>&1 || true
 
-# ── 4e. a locked screen ────────────────────────────────────────────────────
-# The lock screen belongs to the rig that is on: stopping the rig kills it and
-# leaves Hyprland locked.
 echo "4e. a locked screen"
 cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
 printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) [ -e "%s/no-scopes" ] || echo "%sabc.scope loaded active running x";; esac\nexit 0\n' "$TMP" "$TMP" "$RIGGER_UNIT_PREFIX" > "$FAKEBIN/systemctl"
@@ -448,7 +390,6 @@ done
 wrun one
 grep -q "^notify-send rigger: one wasn't refreshed" "$TMP/calls.log" && ok "locked: a refused refresh is notified" || bad "calls: $(cat "$TMP/calls.log")"
 
-# Anything but a clear yes goes on as before.
 for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo \"Couldn't connect\"; exit 4"; do
     printf '%s\n' "$answer" > "$TMP/lock"
     wrun one
@@ -457,7 +398,6 @@ for answer in "echo '{\"locked\": false}'" "echo 'unknown request'" "echo \"Coul
         && ok "hyprctl says: $answer: the switch goes on" || bad "$answer: exit $RC: $OUT"
 done
 
-# No answer is not a no: the lock screen may be there. Asked three times.
 mkdir -p "$XDG_RUNTIME_DIR/hypr/test"
 refused() {
     rm -f "$TMP/lock"; wrun one; printf '%s\n' "$2" > "$TMP/lock"; : > "$TMP/calls.log"
@@ -477,7 +417,6 @@ rm -f "$TMP/asked"; wrun two
 [ "$RC" -eq 0 ] && [ "$(head -1 "$S/active")" = two ] && ok "one missed answer is asked again" || bad "exit $RC: $OUT"
 rm -f "$TMP/asked"
 
-# Locked while the switch is on its way: asked again before anything is stopped.
 rm -f "$TMP/lock"; wrun one; mark="$(cat "$S/session")"
 printf 'if [ -e "%s/asked" ]; then echo %s; else : > "%s/asked"; echo %s; fi\n' \
     "$TMP" "'{\"locked\": true}'" "$TMP" "'{\"locked\": false}'" > "$TMP/lock"
@@ -491,7 +430,6 @@ grep -q '__rigger.collect' "$TMP/calls.log" && bad "the autostart list was colle
 rm -f "$TMP/lock" "$TMP/asked"
 wrun two
 [ "$RC" -eq 0 ] && [ "$(session)" = "one stop,two-b start," ] && ok "unlocked, chosen again: the switch is finished" || bad "exit $RC, calls: $(session)"
-# The same, later: <n> answers of "no" and then "yes".
 locks_after() {
     rm -f "$TMP/lock"; wrun one; : > "$TMP/asked"; : > "$TMP/calls.log"
     printf 'echo x >> "%s/asked"; if [ "$(wc -l < "%s/asked")" -gt %s ]; then echo %s; else echo %s; fi\n' \
@@ -503,7 +441,6 @@ locks_after 2
 locks_after 3
 [ "$RC" -ne 0 ] && signalled && [ "$(session)" = "" ] && [ "$(cat "$S/session")" = "$mark" ] && ok "locked while they were stopping: session.sh is left alone" || bad "exit $RC, calls: $(session); $(cat "$TMP/calls.log")"
 rm -f "$TMP/lock"; wrun two
-# Back to one instead: its programs had been stopped by then.
 wrun one
 ! printf '%s\n' "$OUT" | grep -qx kept && ok "back to a rig that was stopped halfway: not called kept" || bad "$OUT"
 wrun two
@@ -515,7 +452,6 @@ WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons
 grep -q '^hyprctl locked' "$TMP/calls.log" && bad "login asked" || ok "login does not ask"
 rm -f "$TMP/lock" "$TMP/asked"
 
-# A rig that failed to load and starts nothing: the desktop before it stays.
 mkdir -p "$TMP/rigs/empty/hypr"; : > "$TMP/rigs/empty/hypr/hyprland.lua"
 printf 'empty = %s/rigs/empty\n' "$TMP" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"
 wrun one; mark="$(cat "$S/session")"; : > "$TMP/calls.log"
@@ -525,7 +461,6 @@ wrun empty
 [[ "$OUT" == *"left running"* && "$OUT" == *"problem: broken here"* && "$(last)" == "active: empty" ]] && ok "and it is said" || bad "$OUT"
 : > "$TMP/calls.log"; WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" daemons >/dev/null 2>&1 || true
 ! signalled && ok "rigger daemons leaves them too" || bad "calls: $(cat "$TMP/calls.log")"
-# What hypr-local starts is in the list too, and is not the rig's.
 wrun one; printf 'from-hypr-local\0' > "$TMP/wanted"; : > "$TMP/calls.log"
 wrun empty
 ! signalled && [[ "$OUT" == *"left running"* ]] && ok "also when hypr-local starts something" || bad "$OUT; $(cat "$TMP/calls.log")"
@@ -544,10 +479,6 @@ rm -f "$TMP/reload" "$S/last-error"
 sed -i '/^empty = /d' "$XDG_CONFIG_HOME/rigger/rigs.conf"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
-
-# ── 4f. the notification daemon ────────────────────────────────────────────
-# D-Bus starts it as a user service, outside rigger's scopes, so it stayed with
-# the rig before. $TMP/owner is the unit of whoever owns the name.
 echo "4f. the notification daemon"
 cp "$FAKEBIN/systemctl" "$TMP/systemctl.plain"
 cat > "$FAKEBIN/busctl" <<FAKE
@@ -565,7 +496,6 @@ FAKE
 printf '#!/bin/sh\necho "systemctl $*" >> "%s/calls.log"\ncase "$*" in *list-units*) echo "%sabc.scope loaded active running x";; *"stop -- "*) [ ! -e "%s/stop-hangs" ] || { trap "" TERM; exec sleep 8; } ;; esac\nexit 0\n' "$TMP" "$RIGGER_UNIT_PREFIX" "$TMP" > "$FAKEBIN/systemctl"
 printf 'new-shell\0' > "$TMP/wanted"
 stops() { grep -E '^systemctl --user (stop|kill)' "$TMP/calls.log" | grep -v "$RIGGER_UNIT_PREFIX" || true; }
-# A switch to the other rig of one and two, with <unit> owning the name.
 other() { printf '%s' "$1" > "$TMP/owner"; wrun one; : > "$TMP/calls.log"; wrun two; sleep 0.3; }
 
 for unit in mako.service swaync.service dunst.service 'dbus-:1.2-org.freedesktop.Notifications@0.service'; do
@@ -589,7 +519,6 @@ rm -f "$TMP/owner"; wrun one; : > "$TMP/calls.log"; wrun two
 
 printf 'mako.service' > "$TMP/owner"; : > "$TMP/calls.log"; wrun two
 [ -z "$(stops)" ] && ! grep -q Notifications "$TMP/calls.log" && ok "the rig that is on keeps its notifications" || bad "$(cat "$TMP/calls.log")"
-# session.sh start failed: the rig is on, but state/session names none.
 SESSION="$(find "$TMP" -path '*rigger/session' | head -n 1)"; cp "$SESSION" "$TMP/session.kept"
 printf '\n\n' > "$SESSION"; : > "$TMP/calls.log"; wrun two
 [ -z "$(stops)" ] && ok "also when its session.sh had failed" || bad "$(stops)"
@@ -600,16 +529,12 @@ cp "$TMP/session.kept" "$SESSION"
 for hang in bus-hangs stop-hangs; do
     : > "$TMP/$hang"
     started="$(date +%s)"; other mako.service; took=$(( $(date +%s) - started ))
-    # Two switches in whole seconds: under 8 means neither sat out the hang.
     [ "$RC" -eq 0 ] && [ "$took" -lt 8 ] && ok "$hang: the switch goes on" || bad "$hang: exit $RC after ${took}s: $OUT"
     rm "$TMP/$hang"
 done
 rm -f "$TMP/owner" "$TMP/wanted"
 cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 
-# ── 4g. what the person opened from the old rig's menu ─────────────────────
-# The unit abc has a panel (10) and a program with a window (50). StartTransientUnit
-# is a stub: it takes the program out of the unit, unless told to refuse.
 echo "4g. the person's programs"
 cp "$FAKEBIN/hyprctl" "$TMP/hyprctl.plain"; cp "$FAKEBIN/busctl" "$TMP/busctl.plain"
 export RIGGER_PROC="$TMP/proc" RIGGER_CGROUPS="$TMP/cg"
@@ -647,7 +572,6 @@ OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" 
     && ok "rigger daemons: the same, and it doesn't speak of a switch" || bad "daemons: exit $RC: $OUT"
 rm -f "$TMP/refuse"; unset PROGRAMS_LIMIT
 
-# A second unit, that the next rig wants too: nobody looks into it or stops it.
 common="$( . "$REPO/lib/daemons.sh"; daemons_unit "applet")"
 both; wrun one; both; printf 'applet\0' > "$TMP/wanted"; cp "$FAKEBIN/systemctl" "$TMP/systemctl.one"
 sed -i "s|echo \"$scope loaded active running x\"|echo \"$scope loaded active running x\"; echo \"$common.scope loaded active running x\"|" "$FAKEBIN/systemctl"
@@ -666,17 +590,13 @@ for force in "" --force; do
         && ok "Hyprland doesn't say which windows there are${force:+, $force}: nothing begins" || bad "exit $RC: $OUT"
 done
 printf '%s\n' "$OUT" | grep -q '^refused: .*rigger switch two --close-programs$' && ok "the switcher gets the reason and the way out, on one line" || bad "refused: $OUT"
-# The notification daemon may be the very panel that hangs.
 printf '#!/bin/sh\ntrap "" TERM; exec sleep 25\n' > "$FAKEBIN/notify-send"; started="$(date +%s)"; wrun two
 [ "$RC" -eq 1 ] && [ "$(last)" = "active: one" ] && [ "$(( $(date +%s) - started ))" -lt 5 ] && ok "a notification nobody takes doesn't hold the switch" || bad "after $(( $(date +%s) - started )) s: $OUT"
-# The rig that is on, chosen again: usually nothing has to stop, so it isn't asked first.
 started="$(date +%s)"; wrun one
 printf '%s\n' "$OUT" | grep -qx 'stage links ok' && ok "the rig that is on: only the daemons stage asks" || bad "refresh: exit $RC: $OUT"
 [ "$RC" -eq 1 ] && [ "$(( $(date +%s) - started ))" -lt 9 ] && ok "and its notifications don't hold it either" || bad "exit $RC after $(( $(date +%s) - started )) s"
 printf '#!/bin/sh\necho "notify-send $*" >> "%s/calls.log"\n' "$TMP" > "$FAKEBIN/notify-send"
 rm -f "$TMP/silent" "$XDG_RUNTIME_DIR/hypr/test/hyprland.lock"
-# A shell with no name of the session in it: refused before the first step, not in
-# the middle.
 : > "$TMP/calls.log"; RC=0; OUT="$(WAYLAND_DISPLAY=test "$REPO/bin/rigger" switch two 2>&1)" || RC=$?
 [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qx 'stage programs fail' && [ "$(cat "$S/active")" = "$active_before" ] && ! signalled \
     && ok "no session to ask: nothing begins" || bad "no session: exit $RC: $OUT"
@@ -685,9 +605,6 @@ grep -q '^clients' "$TMP/calls.log" && bad "login looked for programs" || ok "lo
 cp "$TMP/hyprctl.plain" "$FAKEBIN/hyprctl"; cp "$TMP/busctl.plain" "$FAKEBIN/busctl"; cp "$TMP/systemctl.plain" "$FAKEBIN/systemctl"
 unset RIGGER_PROC RIGGER_CGROUPS
 
-
-# ── 4g. a rig that loads with an error ─────────────────────────────────────
-# entry.lua writes last-error while Hyprland reloads; the switch passes it on.
 echo "4g. an error at load"
 cat > "$TMP/reload" <<FAKE
 printf 'rig.lua:3: boom\\n\\033[31mactive: evil\\r\\tend\\n' > "$S/last-error"
@@ -709,7 +626,6 @@ OUT="$("$REPO/bin/rigger" switch one 2>&1)"
 [ -z "$(problems)" ] && [ -e "$S/last-error" ] && ok "no session: nothing is read or removed" || bad "$OUT"
 rm -f "$S/last-error"
 
-# ── 5. nothing escaped ─────────────────────────────────────────────────────
 echo "5. stubs"
 grep -q '^gsettings ' "$TMP/calls.log" && ok "gsettings (theme refresh) went to the stub" || bad "gsettings never called: $(cat "$TMP/calls.log")"
 stray="$(grep -vE '^(hyprctl|gsettings|pkill|systemctl|systemd-run|notify-send|grim|kitty|busctl)( |$)' "$TMP/calls.log" || true)"

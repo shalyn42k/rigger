@@ -5,31 +5,15 @@ import QtQuick
 import QtQml
 import "palette.js" as Colours
 
-// The palettes of ALL rigs, not just the active one.
-//
-// Why all at once. The overlay draws itself with the active rig's palette, but the
-// target rig's card and assembly animation have to be in ITS colors — otherwise
-// the transition looks the same no matter where you're going, and "the switcher
-// takes its theme from the rig" is only half true.
-//
-// Where a rig's colours come from, first found wins:
-//   1. the JSON its `palette` file names, when its keys are recognised;
-//   2. its wallpaper, through quickshell's colour quantizer;
-//   3. the fallback.
-// `rigger scan` says which files those are; no rig is known here by name.
 Singleton {
     id: root
 
     readonly property var fallback: Colours.fallback
 
-    // What a rig is painted with while its own colours are not known: no accent,
-    // so that nothing on screen claims to be the rig's.
     readonly property var neutral: Colours.derive(Colours.chooseAccent(["#808080"]), "")
 
-    // Set when a transition starts: nothing on screen changes its colours after.
     property bool frozen: false
 
-    // name -> palette in our tokens
     property var byRig: ({})
 
     function paletteFor(name) {
@@ -49,10 +33,6 @@ Singleton {
         root.byRig = next;
     }
 
-    // The accents taken from wallpapers before: reading a big picture takes about
-    // 0.1 s, which is seen when the switcher opens. rig -> { stamp, accent }, the
-    // stamp being the path and the state of the file. A cache: losing it, or not
-    // being able to write it, costs that 0.1 s.
     readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/rigger/accents.json"
     readonly property FileView cacheFile: FileView {
         path: root.statePath
@@ -75,7 +55,6 @@ Singleton {
     function remember(rig, accent) {
         if (rig.stamp === "" || root.remembered(rig) === accent)
             return;
-        // Rigs that are no longer in the registry are dropped here.
         const next = {};
         for (const r of Rigs.scanned)
             if (root.accents[r.name]) next[r.name] = root.accents[r.name];
@@ -84,11 +63,8 @@ Singleton {
         root.cacheFile.setText(JSON.stringify(next) + "\n");
     }
 
-    // In error where there is no ColorQuantizer: rigs then keep the fallback.
     readonly property Component quantizer: Qt.createComponent(Qt.resolvedUrl("Quantizer.qml"))
 
-    // One per rig. An Instantiator rather than a Repeater: the singleton isn't
-    // visual, and a Repeater wants an Item parent.
     Instantiator {
         model: Rigs.scanned
         delegate: QtObject {
@@ -96,7 +72,6 @@ Singleton {
             required property var modelData
             property var sampler: null
 
-            // At most 256 KiB of the JSON is read; a longer one does not parse.
             readonly property Process reader: Process {
                 command: ["head", "-c", "262144", "--", rig.modelData.palette]
                 running: rig.modelData.palette !== ""

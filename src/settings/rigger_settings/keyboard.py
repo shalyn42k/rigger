@@ -1,6 +1,3 @@
-"""The drawn keyboard: what's free, what's taken, one key's details, and
-picking a new key."""
-
 from dataclasses import dataclass
 
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango
@@ -29,8 +26,8 @@ _CSS = """
 .kp-small { font-size: 0.85em; }
 .kp .heading { font-size: 1em; }
 """
-# One class per size the keys and the panel can take, so that a resize only
-# swaps a class. Corners and the outline grow with the type.
+
+
 def _sizes(size):
     return range(size(model.UNIT_MIN), size(model.UNIT_MAX) + 1)
 
@@ -41,7 +38,6 @@ _CSS += "".join(f".kb-f{n} {{ font-size: {n}px; border-radius: {max(6, n // 2)}p
 _CSS += "".join(f".kp-f{n} {{ font-size: {n}px; }}\n"
                 f".kb-panel.kp-r{n} {{ border-radius: {n}px; }}\n"
                 for n in _sizes(model.panel_font))
-# The header only in large windows, and by less.
 _CSS += "".join(f".kh-f{n} {{ font-size: {n}px; }}\n" for n in range(15, 21))
 _STATES = ("kb-taken", "kb-differs", "kb-d1", "kb-d2", "kb-d3", "kb-d4")
 _css_loaded = False
@@ -59,7 +55,6 @@ def load_css():
 
 
 def _place(widget, x, y, width, height):
-    # GTK wants a child measured before it is given a place.
     widget.measure(Gtk.Orientation.HORIZONTAL, -1)
     widget.measure(Gtk.Orientation.VERTICAL, width)
     box = Gdk.Rectangle()
@@ -68,13 +63,10 @@ def _place(widget, x, y, width, height):
 
 
 def _size(widget, orientation, for_size=-1):
-    """(minimum, natural)"""
     return widget.measure(orientation, for_size)[:2]
 
 
 class _Arranged(Gtk.Widget):
-    """A widget that places its own children and lets go of them."""
-
     def __init__(self, *children, **kw):
         super().__init__(**kw)
         self._children = [c for c in children if c is not None]
@@ -89,9 +81,6 @@ class _Arranged(Gtk.Widget):
 
 
 class KeyGrid(_Arranged):
-    """The keys, as large as the width it is given allows. What it asks for is
-    fixed: a minimum that followed the keys' size would grow the window."""
-
     def __init__(self, on_unit):
         self.buttons, self.places = {}, []
         for y, row in enumerate(model.LAYOUT):
@@ -122,7 +111,6 @@ class KeyGrid(_Arranged):
         self.unit = u
         if not self._queued:
             self._queued = True
-            # Styles must not change while GTK is placing widgets.
             GLib.idle_add(self._restyle)
 
     def _restyle(self):
@@ -139,14 +127,11 @@ class KeyGrid(_Arranged):
 
 
 class MapBody(_Arranged):
-    """The keys with their legend, and the panel beside them or below them,
-    whichever leaves the keys larger (model.arrange)."""
-
     def __init__(self, grid, foot, panel=None, on_arranged=None):
         super().__init__(grid, foot, panel)
         self.grid, self.foot, self.panel = grid, foot, panel
         self.on_arranged = on_arranged
-        self.arranged = None          # (below, narrow)
+        self.arranged = None
 
     def do_get_request_mode(self):
         return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
@@ -157,8 +142,6 @@ class MapBody(_Arranged):
             least = keys_w + 2 * model.margin(0)
             return least, least, -1, -1
         width = for_size if for_size > 0 else keys_w + 2 * model.margin(0)
-        # Reckoned from the width and the smallest unit only: nothing here may
-        # follow the size the keys happen to have now.
         least = (round(model.KEY_ROWS * model.UNIT_MIN) + model.GAP
                  + 2 * model.foot_reserve(model.UNIT_MIN) + 2 * model.margin(width))
         if self.panel is not None and model.narrow(width):
@@ -177,11 +160,9 @@ class MapBody(_Arranged):
         x = (width - keys_w - (m + side if side else 0)) // 2
         y = m if below else max(m, (height - block) // 2)
         _place(self.grid, x, y, keys_w, keys_h)
-        # The legend may be wider than small keys, so it gets the whole column.
         _place(self.foot, x - (room - keys_w) // 2, y + keys_h + model.GAP, room, foot_h)
 
         if below:
-            # Everything that is left.
             top = y + block + model.GAP
             wide = max(keys_w, min(width - 2 * m, 640))
             _place(self.panel, (width - wide) // 2, top, wide, height - m - top)
@@ -190,7 +171,6 @@ class MapBody(_Arranged):
         state = (below, model.narrow(width))
         if self.panel is not None and state != self.arranged:
             self.arranged = state
-            # Not while GTK is placing widgets.
             GLib.idle_add(self._tell)
 
     def _tell(self):
@@ -199,11 +179,8 @@ class MapBody(_Arranged):
 
 
 class TopBar(_Arranged):
-    """Modifiers, title and tools in one row, or modifiers on a row of their
-    own when the window is too narrow: a header bar would cut them off."""
-
     PAD, GAP = 8, 6
-    TITLE = 180          # the most room a title is owed before it gives way
+    TITLE = 180
 
     def __init__(self, mods, title, tools):
         super().__init__(mods, title, tools)
@@ -243,7 +220,6 @@ class TopBar(_Arranged):
         return GLib.SOURCE_REMOVE
 
     def do_size_allocate(self, width, height, baseline):
-        # By the width alone, which the header's own size cannot change.
         if model.header_font(width) != self._font:
             GLib.idle_add(self._restyle, model.header_font(width))
         pad, gap, row = self.PAD, self.GAP, self._height()
@@ -263,14 +239,12 @@ class TopBar(_Arranged):
         if not self.title.get_visible():
             return
         title = max(title_min, min(title, right - left))
-        # In the middle of the window when nothing is in the way there.
         x = max(left, min((width - title) // 2, right - title))
         _place(self.title, x, pad, title, row)
 
 
 @dataclass
 class Move:
-    """A move started from the panel, waiting for the new key."""
     keys: str
     rig: str | None
     kind: str
@@ -279,20 +253,15 @@ class Move:
 
 
 class Pick:
-    """What pick mode is choosing a key for."""
-
     def __init__(self, what, own, rig, on_pick):
-        self.what = what          # shown in the title: "Move window left in serpantinum"
-        self.own = own            # the combo the bind sits on now
-        self.rig = rig            # the rig whose keys count as taken; None = every rig
-        self.on_pick = on_pick    # on_pick(combo)
+        self.what = what
+        self.own = own
+        self.rig = rig
+        self.on_pick = on_pick
 
 
 class KeyboardWindow(Adw.Window):
     def __init__(self, win, pick=None):
-        # The map opens wide enough for the panel; picking a key has none.
-        # Not added to the application on purpose: its class then stays
-        # python3, so entry.lua's rule does not force 960x680 on it.
         super().__init__(transient_for=win, modal=pick is not None,
                          default_width=730 if pick else 1050,
                          default_height=390 if pick else 420,
@@ -301,7 +270,7 @@ class KeyboardWindow(Adw.Window):
         self.win, self.pick = win, pick
         self.by_keys = model.index(model.build_rows(win.rigs))
         self.mods = set(humanize.split_combo(pick.own)[0].split(" + ")) - {""} if pick else {"SUPER"}
-        self.selected = None          # the key whose details the panel shows
+        self.selected = None
         self.moving = None
         self._shown = None
 
@@ -340,9 +309,6 @@ class KeyboardWindow(Adw.Window):
         for name, btn in self.keys.items():
             btn.connect("clicked", self._clicked, name)
 
-        # The colours mean nothing until something says what they are.
-        # Built once, worded by _paint: what "taken" means depends on whether
-        # one rig or all of them are being looked at.
         self.legend_box = legend = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, halign=Gtk.Align.CENTER,
                              max_children_per_line=3, column_spacing=12)
         self.legend = {}
@@ -367,15 +333,12 @@ class KeyboardWindow(Adw.Window):
                                   css_classes=["dim-label"], ellipsize=Pango.EllipsizeMode.END))
         else:
             self.panel = KeyPanel(on_run=self.win.edit, on_pick=self._start_move)
-            # A scrollbar that stays while there is more below: a row cut at
-            # the edge must not look like the last one.
             scroll = Gtk.ScrolledWindow(child=self.panel, css_classes=["kb-panel"],
                                         hscrollbar_policy=Gtk.PolicyType.NEVER,
                                         overlay_scrolling=False,
                                         overflow=Gtk.Overflow.HIDDEN)
         self.scroll = scroll
         self.body = MapBody(self.grid, foot, scroll, self._arranged)
-        # Scrolls only when the window is smaller than the smallest layout.
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.body, vexpand=True))
         view.add_top_bar(bar)
         self.toasts = Adw.ToastOverlay(child=view)
@@ -397,9 +360,7 @@ class KeyboardWindow(Adw.Window):
         return factory
 
     def _arranged(self, below, narrow):
-        """The panel is beside or below the keys; the header is short or not."""
         self.panel.set_wide(below)
-        # One short row of header, to leave the height to the panel.
         self.title_widget.set_visible(not narrow)
         (self.mods_box.add_css_class if narrow else self.mods_box.remove_css_class)("kb-compact")
         if narrow:
@@ -421,10 +382,8 @@ class KeyboardWindow(Adw.Window):
                     self.scroll.remove_css_class(c)
             self.scroll.add_css_class(f"kp-r{font}")
 
-    # ── state ─────────────────────────────────────────────────────────────
 
     def _rig(self):
-        """The rig whose keys count; None = every rig."""
         if self.pick:
             return self.pick.rig
         if self.moving:
@@ -437,10 +396,8 @@ class KeyboardWindow(Adw.Window):
         return self._rig() or self.win.active
 
     def refresh(self):
-        """Re-read the binds from the main window, after it reloaded them."""
         self.by_keys = model.index(model.build_rows(self.win.rigs))
         if not self.pick and self.names != self.win.names:
-            # A rig renamed or added while the map was open.
             item = self.rig_drop.get_selected_item()
             keep = item.get_string() if item else None
             self.names = list(self.win.names)
@@ -458,7 +415,6 @@ class KeyboardWindow(Adw.Window):
     def _paint(self):
         rig = self._rig()
         if not self.pick:
-            # A long name is shortened on the button.
             item = self.rig_drop.get_selected_item()
             self.rig_drop.set_tooltip_text(item.get_string() if item else None)
         self._word_legend(rig)
@@ -499,7 +455,6 @@ class KeyboardWindow(Adw.Window):
         if keys != self._shown:
             self._shown = keys
             self.panel.get_parent().get_parent().get_vadjustment().set_value(0)
-        # The button that had the focus is gone with the old panel.
         if had_focus:
             self.keys[self.selected].grab_focus()
 
@@ -525,7 +480,6 @@ class KeyboardWindow(Adw.Window):
     def _say(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False))
 
-    # ── moving from the panel ─────────────────────────────────────────────
 
     def _start_move(self, offer, row, line):
         self.moving = Move(row.keys, offer.rig, offer.kind, pick_title(offer, row, line),
@@ -544,8 +498,6 @@ class KeyboardWindow(Adw.Window):
         keys, self.moving = self.moving.keys, None
         self.rig_drop.set_sensitive(True)
         self.density.set_sensitive(True)
-        # Modifiers were free to change while choosing; the panel goes back to
-        # the combo it was showing.
         before = set(humanize.split_combo(keys)[0].split(" + "))
         for name, button in self.mod_buttons.items():
             button.set_active(name in before)
@@ -562,7 +514,6 @@ class KeyboardWindow(Adw.Window):
             self.close()
         return True
 
-    # ── clicks ────────────────────────────────────────────────────────────
 
     def _clicked(self, _btn, name):
         keys = model.combo(self.mods, name)
@@ -597,7 +548,6 @@ class KeyboardWindow(Adw.Window):
             self.close()
             self.pick.on_pick(keys)
             return
-        # A reload may have cancelled the move while the question was open.
         if not self.moving:
             return
         offer = self._moving_offer()

@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# `rigger install` then `rigger uninstall`, in a sandbox: ~/.config comes back
-# exactly as it was (apart from rigger's own folder), and the output says
-# plainly what stays behind instead of promising a full undo. Then everything
-# that can be in the way: files rigger didn't make, places that can't be given
-# back, and runs cut off halfway. Nothing with content is ever lost.
-#
-# hyprctl, notify-send, systemd-run, systemctl, pkill and gsettings are
-# stand-ins that only record their calls; nothing here talks to a real session.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +20,6 @@ for tool in hyprctl notify-send systemd-run systemctl pkill gsettings; do
 done
 export PATH="$TMP/fakebin:$PATH"
 
-# The user's own Hyprland config, and a rig with hypr/ and kitty/.
 printf 'monitor=,preferred,auto,1\n' > "$XDG_CONFIG_HOME/hypr/hyprland.conf"
 mkdir -p "$TMP/rigs/alpha/hypr" "$TMP/rigs/alpha/kitty"
 : > "$TMP/rigs/alpha/hypr/hyprland.lua"
@@ -55,7 +46,6 @@ fi
 cmp -s "$TMP/user-hyprland.conf" "$XDG_CONFIG_HOME/hypr/hyprland.conf" \
     && ok "the user's hyprland.conf is back with its content" || bad "hyprland.conf not restored"
 
-# What the output must say.
 say() { [[ "$out" == *"$1"* ]] && ok "output says: $1" || bad "output lacks: $1"; }
 say "$XDG_CONFIG_HOME/rigger"
 say "$XDG_STATE_HOME/rigger"
@@ -64,9 +54,6 @@ say "until you log out"
 say "theme"
 say "restored"
 
-
-# ── the harder cases ────────────────────────────────────────────────────────
-# Every case starts from a fresh HOME with a space in its name.
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 export XDG_RUNTIME_DIR="$TMP/runtime" RIGGER_UNIT_PREFIX="rigger-test-$$-"
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -75,8 +62,6 @@ realmv="$(command -v mv)"; realrm="$(command -v rm)"
 RIGGER="$REPO/bin/rigger"
 n=0
 
-# <kind>: what ~/.config/hypr was before rigger: a folder (pre), a link into
-# dotfiles (link), or nothing (none). `sandbox` stops before install.
 sandbox() {
     n=$((n + 1)); T="$TMP/c$n"
     export HOME="$T/my home"
@@ -116,7 +101,6 @@ fp() {
      find . -printf '%p|%y|%m|%l\0' | LC_ALL=C sort -z
      find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -z) | sha256sum
 }
-# The content of every file there is now, so that none may disappear.
 keep() { SUMS="$(find "$T" -type f ! -path "$S/*" -exec sha256sum {} + | awk '{print $1}' | sort -u)"; }
 kept() {
     local now lost
@@ -124,7 +108,7 @@ kept() {
     lost="$(comm -23 <(echo "$SUMS") <(echo "$now"))"
     [[ -z "$lost" ]] && ok "$1: every file is still somewhere" || bad "$1: files lost: $lost"
 }
-un() {  # CODE, OUT, ERR
+un() {
     "$RIGGER" uninstall > "$TMP/out" 2> "$TMP/err"; CODE=$?
     OUT="$(cat "$TMP/out")"; ERR="$(cat "$TMP/err")"
 }
@@ -135,7 +119,7 @@ is()   { local label="$1"; shift; if "$@"; then ok "$label"; else bad "$label"; 
 gone() { [[ ! -e "$1" && ! -L "$1" ]]; }
 no_work_folders() { [[ -z "$(find "$C/" -maxdepth 1 -name '.hypr-rigger-*')" ]]; }
 ours() { [[ -d "$H" && ! -L "$H" && -L "$H/hyprland.lua" && -e "$H/hyprland.lua" ]]; }
-back() {  # <label> <kind>: the user's config is where it was
+back() {
     if [[ $2 == link ]]; then
         [[ -L "$H" && "$(readlink "$H")" == "$HOME/dot files/hypr" && "$(fp "$HOME/dot files/hypr")" == "$USERFP" ]] \
             && ok "$1: the link and its folder are back as they were" || bad "$1: link: $(ls -la "$H" 2>&1)"
@@ -144,13 +128,12 @@ back() {  # <label> <kind>: the user's config is where it was
             && ok "$1: the config is back, content and modes" || bad "$1: config: $(ls -lA "$H" "$P" 2>&1)"
     fi
 }
-done_fully() {  # <label>
+done_fully() {
     is "$1: the manifest is empty" test ! -s "$M"
     is "$1: hypr-shared is gone" gone "$C/hypr-shared"
     is "$1: no work folder is left" no_work_folders
 }
 
-# ── files rigger didn't make ────────────────────────────────────────────────
 for kind in pre link; do
     start $kind; mkdir -p "$H/backups"; echo old > "$H/backups/hyprland.lua.1"; keep
     before="$(fp "$H/backups")"
@@ -180,7 +163,6 @@ kept "own files and links"
 start pre; mv "$S/active" "$T/active"; un; code "no active file" 0; back "no active file" pre
 is "no active file: the rig's links are kept, not deleted" test -L "$L/extra.conf"
 
-# A link with a manifest name in the restored config is the user's.
 start pre; ln -s /etc/hostname "$P/extra.conf"; USERFP="$(fp "$P")"
 un; code "a manifest name in the restored config" 0; back "a manifest name in the restored config" pre
 is "that link is untouched" test "$(readlink "$H/extra.conf")" = /etc/hostname
@@ -197,7 +179,6 @@ is "the old one is as it was" test "$(ls -A "$L")" = a
 has "and the output names -2" "$OUT" "~/.config/hypr.leftover-2"
 kept "hypr.leftover is taken"
 
-# ── no config before install ────────────────────────────────────────────────
 start none; un; code "no config before" 0
 is "no config before: hypr is gone" gone "$H"
 has "no config before: says so" "$OUT" "there was none before rigger"
@@ -221,8 +202,7 @@ is "W was set aside" test "$(cat "$W.old" 2>/dev/null)" = "$T/old target"
 sandbox pre; mkdir -p "$S"; echo "$T/old target" > "$W"; USERFP="$(fp "$H")"; inst
 un; code "stale W, a real hypr since" 0; back "stale W, a real hypr since" pre
 
-# ── what the old bug left ───────────────────────────────────────────────────
-aftermath() {  # <kind>: hyprland.lua gone, the manifest empty, the config not back
+aftermath() {
     start "$1"; mkdir -p "$H/backups"; echo b > "$H/backups/b"
     rm "${H:?}/hyprland.lua" "${H:?}/extra.conf" "${H:?}/hyprlock.conf" "${C:?}/kitty"; : > "$M"; keep
 }
@@ -244,7 +224,6 @@ un; code "hypr is missing" 0; back "hypr is missing" pre
 start link; mv "$H" "$T/riggers"
 un; code "hypr is missing, was a link" 0; back "hypr is missing, was a link" link
 
-# ── a config the user made since ────────────────────────────────────────────
 start pre; mv "$H" "$T/riggers"; mkdir "$H"; echo new > "$H/hyprland.conf"; keep
 man="$(cat "$M")"; new="$(fp "$H")"
 un; code "a new config and hypr.pre-rig" 1
@@ -267,7 +246,6 @@ is "it is untouched" test "$(fp "$H")" = "$new"
 done_fully "a new config and only W"; kept "a new config and only W"
 is "W was set aside" gone "$W"
 
-# ── places that can't be given back ─────────────────────────────────────────
 sandbox pre; mkdir -p "$C/kitty"; echo mine > "$C/kitty/kitty.conf"; USERFP="$(fp "$H")"; inst
 rm "${C:?}/kitty"; mkdir "$C/kitty"; echo newer > "$C/kitty/kitty.conf"; keep
 un; code "kitty and kitty.pre-rig" 1
@@ -284,22 +262,19 @@ un; code "after moving it away" 0
 is "the old kitty is back" test "$(cat "$C/kitty/kitty.conf")" = mine
 done_fully "after moving it away"; kept "after moving it away"
 
-# A link to a target that is gone is put back anyway.
 start link; mv "$HOME/dot files" "$HOME/moved"; keep
 un; code "W's target is gone" 0
 is "the link is back" test "$(readlink "$H")" = "$HOME/dot files/hypr"
 has "and it is said" "$OUT" "nothing is there"
 done_fully "W's target is gone"; kept "W's target is gone"
 
-# ~/.config is itself a link.
 sandbox none; mv "$C" "$HOME/real config"; ln -s "real config" "$C"; userconf "$H"
 USERFP="$(fp "$H")"; inst; echo extra > "$H/own"; keep
 un; code "~/.config is a link" 0; back "~/.config is a link" pre
 is "~/.config is still a link" test -L "$C"
 kept "~/.config is a link"
 
-# ── stand-ins for mv and rm ─────────────────────────────────────────────────
-standin() {  # <tool> <body>: each call gets a folder of its own
+standin() {
     n=$((n + 1)); mkdir -p "$TMP/cut$n"
     printf '#!/bin/bash\n%s\n' "$2" > "$TMP/cut$n/$1"; chmod +x "$TMP/cut$n/$1"
     export PATH="$TMP/cut$n:$BASE_PATH"
@@ -332,9 +307,7 @@ is "rigger's folder is back in place (link)" ours
 is "W is untouched" test -s "$W"
 un; code "the run after it (link)" 0; back "the run after it (link)" link
 
-# ── cut off ─────────────────────────────────────────────────────────────────
-# The stand-in kills rigger, its parent, before or after the real command.
-kill_at() {  # <tool> <bash condition on the arguments> <before|after> [no-exchange]
+kill_at() {
     local real="$realmv" body=""
     [[ $1 == rm ]] && real="$realrm"
     [[ -n "${4:-}" ]] && body="$no_exchange"$'\n'
@@ -352,7 +325,7 @@ drop_entry='[[ "${@: -1}" == */.hypr-rigger-old*/hyprland.lua ]]'
 drop_kitty='[[ "${@: -1}" == */.config/kitty ]]'
 from_h='[[ "${@: -2:1}" == */.config/hypr ]]'
 
-cut_off() {  # <label> <kind> <tool> <condition> <before|after> <H at the cut> [no-exchange]
+cut_off() {
     local label="$1 ($2)" kind=$2
     start "$kind"; echo own > "$H/own"; keep
     kill_at "$3" "$4" "$5" "${7:-}"
@@ -380,18 +353,14 @@ for kind in pre link; do
     cut_off "between two renames"  $kind mv "$from_h"      after  missing no-exchange
 done
 
-# Cut off in the old bug's aftermath, between its renames.
 aftermath pre; kill_at mv "$from_h" after
 un; plain; code "aftermath cut off" 137
 un; code "aftermath, the next run" 0; back "aftermath cut off" pre; kept "aftermath cut off"
 
-# The W case cut off after the exchange, then install and uninstall again.
 start link; kill_at mv "$exch" after; un; plain
 inst; keep; un; code "cut off, install, uninstall" 0; back "cut off, install, uninstall" link
 done_fully "cut off, install, uninstall"; kept "cut off, install, uninstall"
 
-# ~/.config/hypr was a link, and an older hypr.pre-rig happened to be there: the
-# link is what the user ran last.
 sandbox link; USERFP="$(fp "$HOME/dot files/hypr")"; mkdir "$P"; echo 'monitor=old' > "$P/hyprland.conf"
 inst; keep; un; code "a link, with an older hypr.pre-rig" 0
 back "a link, with an older hypr.pre-rig" link
@@ -402,16 +371,11 @@ un; code "the same, a second run" 0; back "the same, a second run" link
 inst; kill_at mv "$exch" after; un; plain; un; code "the same, cut off" 0
 back "the same, cut off" link; kept "a link, with an older hypr.pre-rig"
 
-# In older versions the record of a link outlived a later install that took a folder:
-# with no word on which is newer, the folder comes back, as it always did.
 start pre; echo "$HOME/gone/hypr" > "$W"; keep
 un; code "a stale record from an older rigger" 0; back "a stale record from an older rigger" pre
 done_fully "a stale record from an older rigger"; kept "a stale record from an older rigger"
 
-# ── links somebody else put at a listed path ────────────────────────────────
-# What an older rigger left: paths only, no record.
 unmarked() { sed -i '/^#/d' "$M"; rm -f "$S/links.to"; }
-# The user's stow link at ~/.config/kitty before rigger.
 stowed() {
     sandbox pre; USERFP="$(fp "$H")"
     mkdir -p "$HOME/dots/kitty"; echo stow > "$HOME/dots/kitty/a"; ln -s "$HOME/dots/kitty" "$C/kitty"
@@ -430,7 +394,6 @@ for record in new older; do
     back "cut off after the link came back ($record)" pre
 done
 
-# Put over rigger's later: theirs, and left alone.
 start pre; ln -sfnT "$HOME/dots" "$C/kitty"; mkdir -p "$HOME/dots"
 un; code "a link put over rigger's" 0; back "a link put over rigger's" pre
 is "it stays" test "$(readlink "$C/kitty")" = "$HOME/dots"
@@ -443,8 +406,6 @@ is "and the kept one" test "$(readlink "$C/kitty.pre-rig")" = "$HOME/dots/kitty"
 has "the message names both" "$ERR" "not done: ~/.config/kitty: "
 has "and the other" "$ERR" "~/.config/kitty.pre-rig"
 
-# ── hypr-shared ─────────────────────────────────────────────────────────────
-# Listed by 0.5.0: it must not go with the other links, only at the very end.
 sandbox pre; mkdir -p "$C/kitty"; inst
 rm "${C:?}/kitty"; mkdir "$C/kitty"; echo "$C/hypr-shared" >> "$M"
 un; code "hypr-shared listed, another link failing" 1
@@ -459,12 +420,10 @@ un; code "hypr-shared.pre-rig" 0
 is "it comes back" test "$(readlink "$C/hypr-shared")" = "$HOME/my shared"
 is "and nothing is left aside" gone "$C/hypr-shared.pre-rig"
 
-# ── a full disk ─────────────────────────────────────────────────────────────
 start pre; chmod 555 "$S"; un; chmod 755 "$S"
 back "a state folder that can't be written" pre
 is "a state folder that can't be written: the rig's links are gone" gone "$C/kitty"
 
-# The first install with no room: the user's config isn't even moved.
 for full in links.to.new links.new active.new; do
     sandbox pre; USERFP="$(fp "$H")"; mkdir -p "$S"; ln -s /dev/full "$S/$full"
     "$RIGGER" install > /dev/null 2>&1 && bad "install, $full full: exit 0" || ok "install, $full full: fails"
@@ -472,7 +431,6 @@ for full in links.to.new links.new active.new; do
     is "install, $full full: kitty was not linked" gone "$C/kitty"
 done
 
-# ── killed at every mv ──────────────────────────────────────────────────────
 for record in new older; do
     for when in before after; do
         kills=0
@@ -480,22 +438,18 @@ for record in new older; do
             stowed; [[ $record == new ]] || unmarked; keep
             kill_at mv "{ echo >> '$T/mvs'; (( \$(wc -l < '$T/mvs') == $at )); }" $when
             un; plain
-            [[ $CODE == 137 ]] || break     # fewer mv calls than that
+            [[ $CODE == 137 ]] || break
             label="killed $when mv $at ($record)"
             kills=$((kills + 1))
             un; code "$label: the next run" 0; back "$label" pre; stow_back "$label"; kept "$label"
         done
-        # A loop that never kills would pass without a single case.
         (( kills )) && ok "killed $when mv ($record): $kills cuts" || bad "killed $when mv ($record): no kill happened"
     done
 done
 
-# ── the user's own config needs rigger's files ──────────────────────────────
-# ~/.config/hypr was a link into a rig whose hyprland.lua runs a file of
-# hypr-shared: without it Hyprland stops there, with no keys and no shell.
 leans() { printf '%s\n' '-- hypr-shared in a comment' 'dofile(os.getenv("HOME") .. "/.config/hypr-shared/rigbinds.lua")' >> "$1/hyprland.lua"; }
 whole() { (cd "$T" && find . -printf '%p %y %l %s\n' | LC_ALL=C sort); }
-refused() {  # <label>
+refused() {
     code "$1" 1; has "$1: names the file and the line" "$ERR" "hyprland.lua:2"
     has "$1: says nothing was changed" "$ERR" "nothing was changed"
     [[ "$(whole)" == "$WHOLE" ]] && ok "$1: and nothing was" || bad "$1: something changed"
@@ -518,41 +472,32 @@ done
 sandbox link; leans "$HOME/dot files/hypr"; inst
 printf 'y\n' | script -qec "$(printf '%q uninstall' "$RIGGER")" /dev/null > "$TMP/tty"
 is "leans: yes in a terminal goes on" test -L "$H" -a ! -e "$C/hypr-shared"
-# A relative link, as stow makes them.
 sandbox none; userconf "$HOME/dot files/hypr"; leans "$HOME/dot files/hypr"; ln -s "../dot files/hypr" "$H"; inst; WHOLE="$(whole)"
 un < /dev/null; refused "leans (a relative link)"
-# hypr is the user's own already: put there by hand, or by a run that was cut
-# off. It is asked all the same, and --force finishes.
 sandbox link; leans "$HOME/dot files/hypr"; inst
 rm -r "${H:?}"; ln -s "$HOME/dot files/hypr" "$H"; WHOLE="$(whole)"
 un < /dev/null; refused "leans, hypr is the user's already"
 "$RIGGER" uninstall --force > /dev/null 2>&1 < /dev/null; CODE=$?; code "and --force finishes" 0
 is "with hypr-shared gone" gone "$C/hypr-shared"
-# An uninstall that couldn't finish: the advice keeps the --force it was given.
 sandbox pre; leans "$H"; mkdir "$C/kitty"; echo mine > "$C/kitty/x"; inst
 [[ -L "$C/kitty" ]] && rm "$C/kitty" && mkdir "$C/kitty" && echo new > "$C/kitty/y"
 "$RIGGER" uninstall --force > /dev/null 2> "$TMP/err" < /dev/null; CODE=$?; ERR="$(cat "$TMP/err")"
 code "in the way" 1; has "in the way: the advice has --force" "$ERR" "run \`rigger uninstall --force\` again"
-# hypr is an empty folder now: what comes back is hypr.pre-rig.
 sandbox pre; leans "$H"; inst; rm -r "${H:?}"; mkdir "$H"; WHOLE="$(whole)"
 un < /dev/null; refused "leans (hypr.pre-rig, hypr is empty)"
-# Nothing to warn about: a comment, pcall, a command on a key; a hypr-shared that stays.
 sandbox pre
 printf '%s\n' '  -- hypr-shared' 'pcall(dofile, "/x/.config/hypr-shared/groupbar.lua")' 'local r = "/x/.config/hypr-shared/bin/rigdo "' > "$H/hyprland.lua"
 inst; un < /dev/null; code "a comment, pcall and a command don't stop it" 0
 hasnt "and nothing is said" "$ERR" "needs files"
 sandbox pre; leans "$H"; inst; rm "$C/hypr-shared"; mkdir "$C/hypr-shared"
 un < /dev/null; code "a hypr-shared that isn't rigger's stays: no question" 0
-# An older rigger's own folder in hypr.pre-rig is not the user's config.
 sandbox link; inst; mkdir "$P"; ln -s "$REPO/.config/hypr-shared/entry.lua" "$P/hyprland.lua"; ln -s "$REPO/.config/hypr-shared" "$P/shared"
 un < /dev/null; code "rigger's own hypr.pre-rig doesn't count" 0
 sandbox pre; inst; WHOLE="$(whole)"
 "$RIGGER" uninstall --froce > /dev/null 2>&1; CODE=$?; code "an unknown word" 1
 [[ "$(whole)" == "$WHOLE" ]] && ok "and nothing was changed" || bad "--froce changed something"
 
-# links_returning and links__restore_hypr have the same branches: what the first
-# says is what the second leaves, in every state above and in these.
-agree() {  # <label>
+agree() {
     local said now
     said="$(source "$REPO/lib/rigs.sh"; source "$REPO/lib/links.sh"; links_returning)"
     said="$( [[ -n "$said" ]] && cd "$said" 2>/dev/null && pwd -P && ls -A)"
@@ -570,9 +515,6 @@ start pre;  rm -r "${H:?}"; agree "a folder, hypr is missing"
 start link; rm -r "${H:?}"; mkdir "$H"; agree "a link, hypr is empty"
 start link; rm -r "${H:?}"; userconf "$H"; agree "a config of the user's is there already"
 
-# ── what stops working ──────────────────────────────────────────────────────
-# Without rigger nothing reads these files. Uninstall names those there are, says
-# that they stay, and gives the line that loads hypr-local from the user's config.
 mine() { mkdir -p "$C/hypr-local"; printf 'hl.monitor({ output = "DP-1" })\nhl.bind("SUPER + U", 1)\n' > "$C/hypr-local/hyprland.lua"; }
 luaconf() { USERFP=""; rm "$P/hyprland.conf"; printf '%s\n' "${1:--- mine}" > "$P/hyprland.lua"; }
 start pre; un
@@ -592,7 +534,6 @@ has "a monitor is spoken of before anything is changed" "$ERR" "a monitor may go
 has "and the keys too" "$ERR" "your own keys kept with rigger stop working after this"
 has "what to do with the rest" "$OUT" "the keys in the others work only through rigger"
 is "the files are still there" test -s "$C/hypr-local/hyprland.lua" -a -s "$C/rigger/contract.conf"
-# The line itself, as printed, in a real lua.
 line="$(grep -o 'if not __rigger and .*' <<< "$OUT")"
 echo 'print("read")' > "$C/hypr-local/hyprland.lua"
 [[ -n "$line" && "$(lua -e "$line")" == read ]] && ok "the line loads the file" || bad "the line: '$line'"
@@ -619,7 +560,6 @@ hasnt "a config that loads it by itself: not said" "$OUT$ERR" "hypr-local"
 start pre; luaconf '-- see hypr-local'; mine; un
 has "a comment about it doesn't count" "$OUT" "if not __rigger"
 
-# ── the program itself ──────────────────────────────────────────────────────
 sandbox pre
 prog="$XDG_DATA_HOME/rigger"; mkdir -p "$XDG_DATA_HOME" "$HOME/.local/bin"
 git clone -q "$REPO" "$prog" 2>/dev/null
@@ -640,7 +580,6 @@ hasnt "a clone with changes of yours: no command to delete it" "$OUT" "rm -rf"
 has "only where it is" "$OUT" "rigger itself: ~/.local/share/rigger"
 RIGGER="$REPO/bin/rigger"
 
-# ── the repository moved ────────────────────────────────────────────────────
 sandbox pre; USERFP="$(fp "$H")"
 mkdir "$T/repo-a"; cp -a "$REPO/bin" "$REPO/lib" "$REPO/.config" "$REPO/src" "$T/repo-a/"
 "$T/repo-a/bin/rigger" install > /dev/null 2>&1 || bad "moved: install"

@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# bin/riglayers reads the plain `hyprctl layers` text. The switcher compares its
-# output between samples, so the format matters: this runs it against a fake
-# hyprctl that prints a fixed sample (two monitors with background layers, our
-# own overlay that must never be counted, and a monitor with no background layer).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-export LC_ALL=C   # sort order of the expected lines
+export LC_ALL=C
 failed=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; failed=1; }
@@ -62,7 +58,6 @@ eDP-1 563dcc111111:619891 563dcc777777:619893:bottom 563dcc999750:619890"
 [ "$got" = "$want" ] && ok "--background: level 0, and level 1 that fills the output (scaled, turned), not a clock" \
     || { bad "--background output"; printf '%s\n' "$got"; }
 
-# Without hyprctl the probe prints nothing and still exits 0.
 out="$(PATH="/nonexistent" "$BASH" "$REPO/bin/riglayers" --background; echo "rc=$?")"
 [ "$out" = "rc=0" ] && ok "no hyprctl: empty answer, exit 0" || bad "no hyprctl: '$out'"
 

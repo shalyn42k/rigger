@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# A rig name with a leading dash: `rigger switch -x` reads it as an option, so no
-# parser lists such a rig and `rigs add` and `rigs rename` refuse the name. Both
-# registry parsers, lib/rigs.sh and lib/rigs.lua, are asked and must agree.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +15,6 @@ source "$REPO/lib/rigs.sh"
 
 mkrig() { mkdir -p "$1/hypr"; : > "$1/hypr/hyprland.lua"; }
 
-# "<name> <path>" lines on stdout, problems on stderr.
 ask_sh()  { rigs_entries | awk -F'\t' '{ print $1, $2 }'; }
 ask_lua() {
     RIGGER_ROOT="$REPO" lua -e '
@@ -28,7 +24,6 @@ ask_lua() {
         for _, p in ipairs(problems) do io.stderr:write("problem: " .. p .. "\n") end
     '
 }
-# <label> <rigs listed> <number of problems>
 both() {
     local side got said
     for side in sh lua; do

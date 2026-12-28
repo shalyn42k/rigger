@@ -1,5 +1,3 @@
-"""What `rigger doctor` found."""
-
 from gi.repository import Adw, GLib
 
 from . import registry
@@ -40,8 +38,6 @@ class HealthDialog(Adw.Dialog):
             page.add(g)
 
         for rig in (report or {}).get("rigs") or []:
-            # A group's title and description are markup; a rig's name and
-            # path are not, and "&" in either would blank the line.
             g = Adw.PreferencesGroup(title=GLib.markup_escape_text(rig["name"]),
                                      description=GLib.markup_escape_text(rig.get("path", "")))
             g.add(_row("config", rig.get("hypr", "")))
@@ -49,7 +45,6 @@ class HealthDialog(Adw.Dialog):
             for w in rig.get("warnings") or []:
                 g.add(_row("warning", w))
             for n in rig.get("needs") or []:
-                # What is missing, then what breaks and how to get it.
                 title = "needs (blocks a switch)" if n.get("fatal") else "needs"
                 parts = [n.get("effect"), "fix: " + n["how"] if n.get("how") else ""]
                 head = n.get("detail", "")

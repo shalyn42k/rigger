@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# A rig's logo and wallpaper: found where dotfiles usually keep them, and
-# overridable from rigger's side without touching the rig.
-#
-# Sandboxed: HOME and XDG_* point into a temp dir, exported from inside this
-# script — never as a `HOME=x cmd` prefix.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +15,6 @@ ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; fail=1; }
 expect() { [[ "$2" == "$3" ]] && ok "$1" || bad "$1: got '$2', want '$3'"; }
 
-# A rig: <dir>/<hypr location>/hyprland.lua, registered under a name.
 mkrig() {
     local name="$1" hypr="$2"
     mkdir -p "$TMP/rigs/$name/$hypr"
@@ -28,13 +22,11 @@ mkrig() {
     printf '%s = %s\n' "$name" "$TMP/rigs/$name" >> "$CONF"
 }
 img() { mkdir -p "$(dirname "$1")"; printf 'x' > "$1"; }
-# One field of `rigger scan`: 3 is the wallpaper, 5 the logo.
 scan() { "$REPO/bin/rigger" scan | awk -F'\t' -v n="$1" -v f="$2" '$1 == n { print $f }'; }
 r() { "$REPO/bin/rigger" rigs "$@" 2>&1; }
 
 : > "$CONF"
 
-# ── logo ────────────────────────────────────────────────────────────────────
 mkrig plain hypr
 expect "no logo anywhere: empty" "$(scan plain 5)" ""
 
@@ -58,8 +50,6 @@ svg "$TMP/rigs/project/.github/assets/illogical-impulse.svg" 100 100
 expect "the one square svg in .github/assets, whatever it is called" \
     "$(scan project 5)" "$TMP/rigs/project/.github/assets/illogical-impulse.svg"
 
-# end-4: a wordmark (logo + name, 6885x1824) in .github/assets, the square
-# mark installed as an icon. The wordmark is unreadable in a square slot.
 mkrig wordmark dots/.config/hypr
 svg "$TMP/rigs/wordmark/.github/assets/illogical-impulse.svg" 6884.9998 1824
 svg "$TMP/rigs/wordmark/dots/.local/share/icons/illogical-impulse.svg" 1635 1635
@@ -70,7 +60,6 @@ mkrig onlywide hypr
 svg "$TMP/rigs/onlywide/assets/banner.svg" 1200 300
 expect "a wordmark alone is not taken for a logo" "$(scan onlywide 5)" ""
 
-# ── wallpaper ───────────────────────────────────────────────────────────────
 expect "no wallpaper anywhere: empty" "$(scan plain 3)" ""
 
 mkrig paper .config/hypr
@@ -109,7 +98,6 @@ mkrig broken hypr
 printf 'wallpaper = ,/nowhere/at/all.png\n' > "$TMP/rigs/broken/hypr/hyprpaper.conf"
 expect "a hyprpaper path that doesn't exist is not reported" "$(scan broken 3)" ""
 
-# ── chosen from rigger's side ───────────────────────────────────────────────
 img "$TMP/pick/mine.png"
 before="$(find "$TMP/rigs/rootsvg" -type f | sort | sha1sum)"
 r logo rootsvg "$TMP/pick/mine.png" >/dev/null
@@ -136,10 +124,6 @@ out="$(r logo plain "$TMP/pick/doc.pdf")" && bad "a non-image must be refused" \
 out="$(r logo ghost "$TMP/pick/mine.png")" && bad "an unknown rig must be refused" \
     || ok "an unknown rig is refused: $out"
 
-# ── a registry long enough to fill a pipe ───────────────────────────────────
-# rigs__field read the registry through `| awk … exit`: awk left at the first
-# match, the writer died of SIGPIPE, and under pipefail the lookup failed — so
-# with more than a few rigs, random ones went missing from every command.
 for i in $(seq 1 12); do mkrig "many$i" hypr; done
 want="$(grep -c ' = ' "$CONF")"
 lost=0
@@ -153,8 +137,6 @@ for i in 1 6 12; do
         || bad "many$i is found by name: $out"
 done
 
-# ── a theme/wallpaper script that misbehaves ───────────────────────────────
-# The switcher waits for `scan`, so a rig's script gets a time limit.
 script() {
     mkrig "$1" hypr
     img "$TMP/rigs/$1/walls/fallback.png"
@@ -185,7 +167,6 @@ expect "a script that reads stdin gets nothing" "$(wall reads)" "$TMP/rigs/reads
 expect "a failing script: the other ways are tried" "$(wall fails)" "$TMP/rigs/fails/walls/fallback.png"
 expect "and the rig after it is still listed" "$(cut -f1 <<< "$out" | grep -cx after)" "1"
 
-# Anything but a positive integer means the usual 2 s.
 : > "$CONF"
 script slow "sleep 1; echo '$TMP/pick/live.png'"
 for bad_value in 0 abc -1 0.1; do
@@ -194,10 +175,6 @@ for bad_value in 0 abc -1 0.1; do
 done
 unset RIGGER_ART_TIMEOUT
 
-# ── the sixth field: the folder that is on ──────────────────────────────────
-# The switcher closes without a transition when asked for the rig that is on. A
-# rig whose path changed under the same name is not that rig (cmd_switch compares
-# the same two strings).
 : > "$CONF"
 mkrig here hypr
 mkrig there hypr
@@ -209,9 +186,6 @@ expect "the same name on another path is not" "$(scan here 6)" ""
 rm "$XDG_STATE_HOME/rigger/active"
 expect "no state/active: nothing is on" "$(scan here 6)" ""
 
-# ── the seventh and eighth fields: a rig's palette file ─────────────────────
-# `palette` is looked up like `requires`: rigger's side, then the rig's root.
-# One line is the path to a JSON, another may be `style <word>`.
 : > "$CONF"
 img "$TMP/pick/colours.json"
 img "$HOME/state/c olours #1 %.json"
@@ -263,7 +237,6 @@ pal escaped "$TMP/pick/a\033b.json\n"
 expect "a tab in the path: dropped" "$(scan tabbed 7)|$(scan tabbed 8)" "|"
 expect "a control character in the path: dropped" "$(scan escaped 7)" ""
 
-# Nothing else a rig says may shift the columns either.
 pal noisy "$TMP/pick/colours.json\n"
 printf 'work\t/etc/passwd\n' > "$TMP/rigs/noisy/role"
 expect "a tab in role: the value is dropped, the columns stay" \
@@ -288,7 +261,6 @@ started="$(date +%s)"; got="$(timeout 10 "$REPO/bin/rigger" scan | grep -c .)"
 rm -f "$TMP/rigs/endless/palette"
 expect "a huge junk palette file: empty columns" "$(scan binary 7)|$(scan binary 8)" "|"
 
-# The ninth column says which picture it is, for the colours taken from it.
 mkrig stamped hypr
 expect "no wallpaper: no stamp" "$(scan stamped 9)" ""
 img "$TMP/rigs/stamped/wallpapers/a.png"

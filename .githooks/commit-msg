@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Commits carry the author's name only: no co-author lines, no signature of a tool.
-# git's own comments and the diff under a scissors line are not the message.
 text="$(sed '/^# -* >8 -*/,$d;/^#/d;/^[[:space:]]*$/d' "$1")"
 if grep -iE '^[[:space:]]*co-authored-by:' <<< "$text" >&2 || tail -n 1 <<< "$text" | grep -iE '^[^[:alnum:]]*generated (with|by) ' >&2; then
     echo "commit-msg: take the line above out of the message" >&2

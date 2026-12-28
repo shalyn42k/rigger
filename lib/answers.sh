@@ -1,16 +1,7 @@
-# What rigger says after a registry command: what happened, and what to do next.
-# Loaded with source, by bin/rigger.
-#
-# The text is for a person and always goes to stderr. The bare name of the rig
-# goes to stdout for the programs that read it (install.sh, the tests, a script
-# of yours), and is left out in a terminal, where it would only be a stray word.
 
 answers__name() { [[ -t 1 ]] || printf '%s\n' "$1"; }
 
-# A rig that was just put on the list. For the user's own config there is nothing
-# to look up: it runs here already. install.sh sets RIGGER_INSTALLING: it does the
-# next steps itself, so they are left out.
-say_added() {  # <name> [own]
+say_added() {
     local name="$1" own="${2:-}" word path
     word="$(shell_word "$name")"
     path="$(rigs_path "$name")" || path=""
@@ -29,18 +20,16 @@ say_added() {  # <name> [own]
     } >&2
 }
 
-# A folder that is on the list already.
-say_known() {  # <name>
+say_known() {
     answers__name "$1"
     printf 'this is already the rig "%s"; nothing was added\n' "$1" >&2
 }
 
-say_renamed() {  # <old> <new>
+say_renamed() {
     printf '"%s" is called "%s" now; its folder and its settings are the same\n' "$1" "$2" >&2
 }
 
-# The line is gone from rigs.conf. Nothing on the disk is: say what stays, where.
-say_removed() {  # <name> <the rig's folder>
+say_removed() {
     local name="$1" path="$2" settings="$RIGGER_CONFIG/rigs/$1"
     answers__name "$name"
     {
@@ -58,8 +47,7 @@ say_removed() {  # <name> <the rig's folder>
     } >&2
 }
 
-# Why a rig can't be taken off the list: it is on.
-say_is_on() {  # <name>
+say_is_on() {
     local name="$1" other
     {
         printf 'rigger: "%s" is on now, so it stays on the list.\n' "$name"
@@ -72,8 +60,6 @@ say_is_on() {  # <name>
     } >&2
 }
 
-# The combos of the user's own contract.conf, "A, B, C". Empty without one: it
-# ships empty, and most people never write it.
 shared_keys() {
     env RIGGER_ROOT="$RIGGER" lua -e '
         package.path = os.getenv("RIGGER_ROOT") .. "/.config/hypr-shared/?.lua;" .. package.path
@@ -84,9 +70,7 @@ shared_keys() {
     ' 2>/dev/null || true
 }
 
-# A rig with no actions/ has nothing to run for the shared keys, and they are
-# taken from the rig all the same. Nothing is said when there are no shared keys.
-say_shared_keys() {  # <name>
+say_shared_keys() {
     local keys
     rig_file "$1" actions >/dev/null && return 0
     keys="$(shared_keys)"
@@ -97,8 +81,7 @@ say_shared_keys() {  # <name>
     echo "    a keyboard layout and new keys for every rig go to $(shell_path "$CONFIG_HOME/hypr-local/hyprland.lua")"
 }
 
-# `rigger check` for a rig that declares nothing: rigger can't know, and says so.
-say_undeclared() {  # <name>
+say_undeclared() {
     local path file readme=""
     path="$(rigs_path "$1")" || path=""
     printf "%s doesn't say what it needs, so rigger can't tell whether anything is missing\n" "$1"
@@ -107,7 +90,6 @@ say_undeclared() {  # <name>
     done
     if [[ -n "$readme" ]]; then
         printf '  its author may say it in %s\n' "$(shell_path "$readme")"
-        # ~/.config is links while rigger is on, and a copy goes through them.
         echo "  install the packages it names, but don't let its installer copy configs while rigger is on:"
         echo "  it would write over rigger's own files"
     else

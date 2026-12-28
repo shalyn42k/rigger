@@ -1,6 +1,3 @@
-"""The rigs rigger knows about: add one, rename it, choose what it hands over,
-and give it a logo and a wallpaper for the switcher."""
-
 import json
 import os
 import threading
@@ -25,22 +22,14 @@ _NONE = {
 }
 
 
-# Decoded thumbnails by (path, size, mtime). The dialog is rebuilt on every
-# open and after every write, and a changed file has a new mtime, so a cached
-# one is never stale.
 _thumbs = {}
 
 
 def _thumbnail(widget, path, w, h):
-    """Show a small copy of the image once it's decoded, off the main thread.
-
-    Decoding on the main thread, even from an idle callback, froze the window
-    for the whole of it: 166 ms for one 4K PNG wallpaper, ~250 ms for the
-    dialog with two rigs, right during its opening animation."""
     try:
         key = (path, w, h, os.stat(path).st_mtime_ns)
     except OSError:
-        return   # a missing file keeps the placeholder; the path is shown anyway
+        return
     if key in _thumbs:
         widget.set_from_paintable(_thumbs[key])
         return
@@ -52,10 +41,9 @@ def _thumbnail(widget, path, w, h):
 
     def decode():
         try:
-            # Twice the size it is shown at, for a scale-2 screen.
             pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, w * 2, h * 2, True)
         except GLib.Error:
-            return   # an unreadable file keeps the placeholder
+            return
         GLib.idle_add(show, pix)
 
     threading.Thread(target=decode, daemon=True).start()
@@ -77,13 +65,7 @@ class RigsDialog(Adw.Dialog):
         self.group = None
         self.global_group = None
         self.names = registry.transition_names(commands._root())
-        # Writes run one at a time, in the order they were asked for: five
-        # quick clicks on one switch are five include/exclude commands, and run
-        # side by side they finish in any order and leave the state of
-        # whichever came last, not of the last click.
         self.queue, self.busy, self.wrote = [], False, False
-        # Which rigs are open survives a redraw; otherwise every toggle
-        # collapsed the rig it was made in.
         self.expanded = set()
         self.reload()
 
@@ -91,13 +73,11 @@ class RigsDialog(Adw.Dialog):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=5))
 
     def tell(self, heading, text):
-        """For what has to be read to the end: a toast is one line, cut off."""
         dialog = Adw.AlertDialog(heading=heading, body=text)
         dialog.add_response("ok", "OK")
         dialog.present(self)
 
     def reload(self):
-        # The list first, then what scan found for each rig's logo and wallpaper.
         def listed(code, out, err):
             commands.run(["rigger", "scan"], lambda c, o, _e: self._listed(
                 code, out, err, registry.parse_scan(o) if c == 0 else {}))
@@ -147,8 +127,6 @@ class RigsDialog(Adw.Dialog):
             go.connect("clicked", lambda *_: self._switch(name))
             row.add_suffix(go)
 
-        # Gtk.Image, not Gtk.Picture: a picture asks for its file's own size and
-        # ignores a requested one; an image keeps to pixel_size.
         logo = Gtk.Image(pixel_size=32, valign=Gtk.Align.CENTER,
                          icon_name="image-missing-symbolic")
         if art.get("logo"):
@@ -173,8 +151,6 @@ class RigsDialog(Adw.Dialog):
         return row
 
     def _transition_row(self, rig):
-        """The look of the switch: for one rig, or with rig=None for all of them.
-        "Default" removes the file, so the next one down the line decides."""
         row = _plain(Adw.ComboRow())
         row.set_title("Transition" if rig else "Transition for every rig")
         row.set_subtitle(_TRANSITION_HELP if rig else "Default: sweep")
@@ -230,7 +206,7 @@ class RigsDialog(Adw.Dialog):
         def picked(d, result):
             try:
                 f = d.open_finish(result)
-            except GLib.Error:   # cancelled
+            except GLib.Error:
                 return
             if f and f.get_path():
                 self._write(registry.art_cmd(name, kind, f.get_path()),
@@ -244,7 +220,7 @@ class RigsDialog(Adw.Dialog):
     def _picked(self, dialog, result):
         try:
             folder = dialog.select_folder_finish(result)
-        except Exception:  # cancelled
+        except Exception:
             return
         if folder and folder.get_path():
             self._write(registry.add_cmd(folder.get_path()))
@@ -265,8 +241,6 @@ class RigsDialog(Adw.Dialog):
                     f"{d} {'goes to' if on else 'no longer goes to'} ~/.config in {rig}")
 
     def _write(self, argv, said=None):
-        """Queue a write; `said` replaces the command's own output on success
-        (an exclude prints the list it now holds, which means nothing here)."""
         self.queue.append((argv, said))
         self._pump()
 
@@ -295,8 +269,5 @@ class RigsDialog(Adw.Dialog):
         commands.write(argv, done)
 
     def _switch(self, name):
-        # Through the switcher, pointed at this rig: it asks about what the rig
-        # needs, shows the overlay and reports a failure. Detached, then quit:
-        # this window must not sit on top of the overlay.
         commands.detach(["rigger", "menu", name])
         self.win.get_application().quit()

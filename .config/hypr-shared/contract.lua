@@ -1,22 +1,9 @@
--- Reading the contract: which combo means which action.
---
--- It lives next to contract-binds.lua rather than in lib/ for one reason: BOTH
--- the compositor at config load AND kbm from the CLI read it. Two copies of the
--- parser would drift apart, and the drift would show up as "the bind is in the
--- list but doesn't fire".
 local M = {}
 
--- The switcher combo. It stays in code and isn't declared in the data: it's the
--- emergency exit, and a file that can get broken shouldn't be able to take it away.
 M.SWITCHER_KEYS = "SUPER + SHIFT + D"
 
--- The keybinds reference combo. Here for the same reason as the switcher: it's a
--- project surface, the same in any rig, not a rig action.
 M.KBM_KEYS = "SUPER + SHIFT + B"
 
--- Normalization must match lib/combo.lua. It has its own copy because inside the
--- compositor package.path points elsewhere, and dragging all of lib in for forty
--- lines is needless coupling.
 local ORDER = { SUPER = 1, CTRL = 2, ALT = 3, SHIFT = 4 }
 local ALIAS = {
     MOD = "SUPER", WIN = "SUPER", SUPER = "SUPER", META = "SUPER",
@@ -37,9 +24,6 @@ function M.normalize(s)
     return table.concat(mods, " + ")
 end
 
--- The user's contract wins over the project's. The one shipped with rigger is
--- empty on purpose: someone else's rig shouldn't lose its keys to thirteen combos
--- they never asked for.
 function M.default_path()
     local xdg = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
     local user = xdg .. "/rigger/contract.conf"
@@ -50,7 +34,6 @@ function M.default_path()
     return (here or ".") .. "/contract.conf"
 end
 
--- An array of { action, keys, opts } in file order.
 function M.read(path)
     path = path or M.default_path()
     local f = io.open(path, "r")
@@ -76,13 +59,11 @@ function M.read(path)
             local opts = {}
             for flag in (flags_part or ""):gmatch("[^,%s]+") do opts[flag] = true end
 
-            -- The same action twice: which combo wins would depend on read order.
             if by_action[action] then
                 f:close()
                 error(("contract %s:%d: action %q is declared twice")
                     :format(path, n, action), 2)
             end
-            -- One combo for two actions: hl.bind stacks, so both would fire.
             if by_keys[keys] then
                 f:close()
                 error(("contract %s:%d: combo %q is already taken by action %q")

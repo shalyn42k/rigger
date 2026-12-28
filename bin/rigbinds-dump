@@ -1,32 +1,15 @@
 #!/usr/bin/env bash
-# rigbinds-dump — prints a rig's binds as JSON.
-#
-#   rigbinds-dump <rig>            — the rig's set, including an INACTIVE rig
-#
-# Why not `hyprctl binds`: it only shows the rig you're sitting in. An inactive
-# rig's set isn't loaded anywhere, and the only way to read it is to run its entry
-# point with `hl` swapped out. The method was checked against a live caelestia
-# measurement: 92 of 92.
 set -euo pipefail
 
-# The script is also called as ~/.config/hypr-shared/bin/<name>, through a link.
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/root.sh"
 source "$RIGGER/lib/rigs.sh"
 
 rig="${1:-}"
 [[ -n "$rig" ]] || { echo "usage: rigbinds-dump <rig>" >&2; exit 1; }
 
-# Only the registry (rigs.conf) knows where a rig lives. It also checks that the
-# rig exists: an undeclared rig is a config error, and it has to be loud.
-
-# The rig name goes in an environment variable, not a positional argument: lua
-# treats the first unpaired argument as a SCRIPT NAME and tries to open it, even
-# when the chunk is already given with -e.
 exec env RIGGER_ROOT="$RIGGER" RIGBINDS_RIG="$rig" lua -e '
 local home = os.getenv("RIGGER_ROOT") .. "/"
 package.path = home .. "lib/?.lua;" .. package.path
--- A registry error is shown as a line, not a traceback: an undeclared rig is a
--- typo in rigs.conf, and a stack address says nothing about that.
 local ok, out = pcall(require("rigbinds_dump").build, os.getenv("RIGBINDS_RIG"))
 if not ok then
     io.stderr:write("rigbinds-dump: " .. tostring(out):gsub("^.-:%d+: ", "") .. "\n")

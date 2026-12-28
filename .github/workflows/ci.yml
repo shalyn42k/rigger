@@ -15,15 +15,11 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      # install.sh refuses to run as root, and its test runs it for real.
       - name: Hand the tree to an ordinary user
         run: |
           useradd -m ci
           chown -R ci: .
 
-      # `rigger install` checks that these exist before it does anything, and
-      # tests/install_test.sh runs it. Empty stand-ins are enough: the test never
-      # starts a desktop. hyprctl fails, as the real one does outside a session.
       - name: Stand-ins for the desktop tools
         run: |
           printf '#!/bin/sh\nexit 1\n' > /usr/local/bin/hyprctl
@@ -35,7 +31,6 @@ jobs:
         run: |
           su ci -c 'git ls-files -z | xargs -0 file | grep -E "(shell|bash) script" | cut -d: -f1 | xargs shellcheck -S error'
 
-      # tests/qml_lint.sh is left out: it needs Qt and quickshell, run it locally.
       - name: Tests
         run: |
           su ci -c '

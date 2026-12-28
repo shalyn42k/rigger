@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Reading rigs the way people actually ship them, found by running rigger over
-# public lua dotfiles: a config at the top of its repository, and an entry point
-# that reaches its own files through ~/.config/hypr instead of a relative require.
-#
-# Everything runs against a sandboxed HOME/XDG_CONFIG_HOME/XDG_STATE_HOME,
-# exported from INSIDE this script.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,9 +21,6 @@ lua_field() {
         print(require("rigs").find(os.getenv("RIG"))[os.getenv("FIELD")])'
 }
 
-# ── a config at the top of its repository ──────────────────────────────────
-# <repo>/hyprland.lua with the app configs next to it: the folder IS the hypr
-# directory, and its subfolders are what the rig hands over.
 mkdir -p "$TMP/rigs/flat/wofi" "$TMP/rigs/flat/Screenshots" "$TMP/rigs/other/hypr"
 : > "$TMP/rigs/flat/hyprland.lua"
 : > "$TMP/rigs/flat/kitty.conf"
@@ -52,7 +43,6 @@ links="$(rigs_links flat | tr '\n' ' ')"
     && bad "a top-level rig must never hand over its neighbouring rigs: '$links'" \
     || ok "the neighbouring rigs are not handed over"
 
-# hypr/ still wins over a stray hyprland.lua next to it.
 mkdir -p "$TMP/rigs/both/hypr"
 : > "$TMP/rigs/both/hypr/hyprland.lua"
 : > "$TMP/rigs/both/hyprland.lua"
@@ -60,7 +50,6 @@ mkdir -p "$TMP/rigs/both/hypr"
     && ok "hypr/hyprland.lua wins over a top-level one" \
     || bad "both: bash '$(rigs_hypr both)' lua '$(lua_field both hypr)'"
 
-# ── an inactive rig that reaches its files through ~/.config/hypr ──────────
 rm -rf "$TMP/rigs"
 for r in alpha beta; do mkdir -p "$TMP/rigs/$r/hypr"; done
 key() { printf 'hl.bind("SUPER + %s", hl.dsp.exec_cmd("true"))\n' "$1"; }
@@ -83,7 +72,6 @@ key A3 > "$TMP/rigs/alpha/hypr/more.lua";  key B3 > "$TMP/rigs/beta/hypr/more.lu
 mkdir -p "$TMP/rigs/alpha/hypr/lib" "$TMP/rigs/beta/hypr/lib"
 key A4 > "$TMP/rigs/alpha/hypr/lib/keys.lua"; key B4 > "$TMP/rigs/beta/hypr/lib/keys.lua"
 printf 'rigs = %s/rigs\n' "$TMP" > "$CONF"
-# alpha is the one sitting in ~/.config/hypr, as after a switch to it.
 ln -sfn "$TMP/rigs/alpha/hypr" "$XDG_CONFIG_HOME/hypr"
 
 dump="$("$REPO/bin/rigbinds-dump" beta 2>&1)"
@@ -97,9 +85,6 @@ esac
 [[ "$(readlink "$XDG_CONFIG_HOME/hypr")" == "$TMP/rigs/alpha/hypr" ]] \
     && ok "~/.config/hypr is left as it was" || bad "~/.config/hypr moved"
 
-# ── what a rig starts ──────────────────────────────────────────────────────
-# The commands of the config itself and of its hyprland.start handlers. The
-# handlers are run to see them, and must start nothing while they are.
 mkdir -p "$TMP/rigs/starts/hypr"
 cat > "$TMP/rigs/starts/hypr/hyprland.lua" <<LUA
 hl.bind("SUPER + A", hl.dsp.exec_cmd("true"))
@@ -130,7 +115,6 @@ got="$(starts)"
     && ok "what the rig starts is listed, and its binds are the config's" || bad "starts: $got"
 [[ ! -e "$TMP/ran-execute" && ! -e "$TMP/ran-popen" ]] \
     && ok "a start handler's os.execute and io.popen run nothing" || bad "a start handler ran something"
-# The stand-ins are only there for the handlers.
 after="$(env RIGGER_ROOT="$REPO" lua -e '
     package.path = os.getenv("RIGGER_ROOT") .. "/lib/?.lua;" .. package.path
     local execute, popen = os.execute, io.popen
@@ -138,8 +122,6 @@ after="$(env RIGGER_ROOT="$REPO" lua -e '
     print(os.execute == execute and io.popen == popen)' 2>&1)"
 [[ "$after" == true ]] && ok "os.execute and io.popen are put back" || bad "not restored: $after"
 
-# Only for who asks: the keybinds window and kbm read a rig all the time, and
-# a handler that never ends, or exits, would take them along.
 cat > "$TMP/rigs/starts/hypr/hyprland.lua" <<LUA
 hl.bind("SUPER + A", hl.dsp.exec_cmd("true"))
 hl.on("hyprland.start", function() io.open("$TMP/ran-handler", "w"):close(); print("noise"); os.exit(3) end)

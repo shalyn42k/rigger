@@ -1,39 +1,11 @@
 #!/usr/bin/env bash
-# Switch to a shell that misbehaves, in a Hyprland of its own, and see what
-# rigger and its switcher do about it.
-#
-#   tests/nested.sh [--monitors 1|2] [--out <folder>] [scenario ...]
-#
-# Without --monitors every scenario runs with 1 and with 2. Screenshots and logs
-# go to <folder>/<scenario>-<monitors>/ (default: a new temporary folder).
-#
-# Every run is a bwrap of its own: its own HOME, XDG_RUNTIME_DIR, processes and
-# no network, with stand-ins for systemd, notifications and gsettings. Nothing
-# of the session you run it from is visible inside.
-#
-# Exit 1 if something that must hold did not: the switch ends, `active` is
-# right, rigger's keys are there, the overlay goes by its limit, the way back
-# works. The `pointer` scenario holds something else: Enter in a picker opened
-# under a resting pointer takes the marked rig, a moved pointer chooses, a click
-# works without a move. `locked` locks the session with a real lock client that
-# belongs to the rig on screen: the switch is refused, the lock lives and opens,
-# and the switch goes through afterwards. `colours` opens the picker over rigs
-# with a wallpaper and looks at every frame: it must never change its colours
-# while it is open. `early` is only measured: how long before the last part of the new
-# shell was on screen the overlay had gone (negative: it went after).
-#
-# Not named *_test.sh: CI has no compositor to run it in.
 set -uo pipefail
 
 SCENARIOS=(plain slow-wall low-wall widgets bare slow-bar slow-content no-bar no-wall dies broken-lua kept-dead slow-all pointer locked colours)
-# The switcher gives a new wallpaper 8 s after `active:`; fading takes 0.3 s.
 CEILING_MS=8000
-
-# ── inside the sandbox ──────────────────────────────────────────────────────
 
 now_ms() { local t="${EPOCHREALTIME//[.,]/}"; echo $(( 10#$t / 1000 )); }
 
-# Wait up to <seconds> for a command to succeed.
 wait_for() {
     local end=$(( $(now_ms) + $1 * 1000 )); shift
     until "$@"; do
@@ -42,8 +14,6 @@ wait_for() {
     done
 }
 
-# The stand-ins. systemd's keep one pid per unit; stop waits until the program
-# is gone, as the real one does.
 make_fakes() {
     mkdir -p /tmp/fake /tmp/units /tmp/described /tmp/cgroups
     cat > /tmp/fake/systemctl <<'FAKE'
@@ -72,7 +42,6 @@ case "$*" in
     *" show "*)
         n="${*: -1}"; n="${n%.scope}"
         live "$n" || { echo ActiveState=inactive; exit 0; }
-        # What a cgroup would hold: the program and all it has started.
         mkdir -p "$RIGGER_CGROUPS/$n"
         pids="$(< /tmp/units/$n)" all=""
         while [[ -n "$pids" ]]; do all+="$pids"$'\n'; pids="$(pgrep -P "${pids//$'\n'/,}")"; done
@@ -82,7 +51,6 @@ case "$*" in
 esac
 exit 0
 FAKE
-    # A session bus with no tray and nobody else on it.
     cat > /tmp/fake/busctl <<'FAKE'
 #!/bin/sh
 case "$*" in *NameHasOwner*) echo "b false" ;; *) exit 1 ;; esac
@@ -109,8 +77,6 @@ FAKE
     chmod +x /tmp/fake/*
 }
 
-# A copy of the test rig in ~/rigs/<name>, with its own shell, colour, keys, log
-# and the knobs given as NAME=value.
 make_rig() {
     local name="$1" color="$2" key1="$3" key2="$4" dir="$HOME/rigs/$1" knob lines
     shift 4
@@ -118,8 +84,6 @@ make_rig() {
     cp -R /src/tests/shell/.config "$dir/.config"
     chmod -R u+w "$dir"
     mv "$dir/.config/quickshell/testshell" "$dir/.config/quickshell/$name"
-    # Every knob is written, the ones that are off too: the compositor keeps a
-    # variable it was once given, and the other copy must not inherit it.
     local -A set=([T_WALL_MS]=0 [T_BAR_MS]=0 [T_CONTENT_MS]=0 [T_DIE_MS]=0 [T_NO_WALL]=0 [T_NO_BAR]=0 [T_LOW_WALL]=0 [T_WIDGETS]=0
                   [T_COLOR]="$color" [T_NS]="$name" [T_LOG]="/tmp/shown-$name")
     for knob in "$@"; do set["${knob%%=*}"]="${knob#*=}"; done
@@ -134,7 +98,6 @@ make_rig() {
     printf '%s\n' "$text" > "$lua"
 }
 
-# Layer openings and closings, with the time each was heard.
 watch_layers() {
     python3 -I -c '
 import os, socket, sys, time
@@ -148,14 +111,11 @@ with open(sys.argv[2], "a", buffering=1) as out:
 ' "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock" /tmp/layers
 }
 
-# How many of the switcher's windows are up, and when the last one closed.
 overlay_up() { awk '$3 == "rigswitch" { n += $2 == "openlayer" ? 1 : -1 } END { print n + 0 }' /tmp/layers; }
 overlay_gone_at() { awk '$3 == "rigswitch" && $2 == "closelayer" { t = $1 } END { print t }' /tmp/layers; }
 overlay_went() { grep -q 'openlayer rigswitch' /tmp/layers && [[ "$(overlay_up)" == 0 ]]; }
 
-# `<modmask> <key>` of every bind.
 binds() { hyprctl binds | awk '/modmask:/ { m = $2 } /^[ \t]*key:/ { print m, $2 }'; }
-# How many of these keys are bound with this modmask.
 bound() {
     local mod="$1" key n=0 all; shift
     all="$(binds)"
@@ -163,7 +123,6 @@ bound() {
     echo "$n"
 }
 
-# Has <rig> said every <kind> on every monitor?
 all_shown() {
     local rig="$1" kind m; shift
     for kind in "$@"; do
@@ -173,13 +132,8 @@ all_shown() {
     done
 }
 
-# The log is not there yet when the menu starts: the name is matched each time.
 problem_said() { grep -qs '^problem: ' "$XDG_RUNTIME_DIR"/rigswitch-"$1"-*.log; }
 
-# `rigger menu <rig>`, followed to the end of the overlay. Sets T0 (the switch's
-# start, by the switcher's own clock: it is in the name of its log), GONE (ms
-# after T0, empty if the overlay never went), FADE, REASON and ACTIVE_AT, and
-# leaves a screenshot of the moment in /out/<prefix>-over.png.
 run_switch() {
     local rig="$1" prefix="$2" menu log
     : > /tmp/layers
@@ -187,7 +141,6 @@ run_switch() {
     timeout 45 "$HOME/.config/hypr-shared/bin/rigger" menu "$rig" > "/out/$prefix-menu.log" 2>&1 &
     menu=$!
     T0=""; GONE=""; FADE=""; REASON=""; ACTIVE_AT=""
-    # The words about an error are only up while the overlay holds.
     (( ${broken:-0} )) && [[ "$rig" == b ]] \
         && ( wait_for 25 problem_said "$rig" && sleep 2.5 && grim "/out/$prefix-problem.png" ) &
     if wait_for 30 overlay_went; then
@@ -207,7 +160,6 @@ run_switch() {
     [[ -n "$T0" && -n "$GONE" ]] && GONE=$(( GONE - T0 )) || GONE=""
 }
 
-# What must hold after a switch to <rig>, its keys or not.
 FAILS=()
 must_after() {
     local rig="$1" what="$2"
@@ -223,12 +175,6 @@ must_after() {
     fi
 }
 
-# ── the pointer ──
-# The sandbox has no mouse, so the seat has no pointer until one is made: a
-# virtual pointer (zwlr_virtual_pointer_v1), kept for as long as the fifo is
-# open. It takes lines: `move <x> <y>` in layout coordinates, and `click`. The
-# compositor's own cursor.move tells a surface already under the pointer
-# nothing, so the moves go through here, like a mouse's.
 virtual_pointer() {
     mkfifo /tmp/pointer
     python3 -I -c '
@@ -240,8 +186,8 @@ def send(obj, op, body=b""):
 def string(t):
     b = t.encode() + b"\0"
     return struct.pack("<I", len(b)) + b + b"\0" * (-len(b) % 4)
-send(1, 1, struct.pack("<I", 2))        # get_registry
-send(1, 0, struct.pack("<I", 3))        # sync
+send(1, 1, struct.pack("<I", 2))
+send(1, 0, struct.pack("<I", 3))
 buf, found = b"", None
 while True:
     buf += s.recv(65536)
@@ -257,14 +203,14 @@ while True:
     if done:
         break
 send(2, 0, struct.pack("<I", found) + string("zwlr_virtual_pointer_manager_v1") + struct.pack("<II", 1, 4))
-send(4, 0, struct.pack("<II", 0, 5))    # create_virtual_pointer
+send(4, 0, struct.pack("<II", 0, 5))
 now = lambda: int(time.monotonic() * 1000) & 0xffffffff
 width, height = int(sys.argv[2]), int(sys.argv[3])
 for line in open(sys.argv[1]):
     what = line.split()
     if what[0] == "move":
         send(5, 1, struct.pack("<IIIII", now(), int(what[1]), int(what[2]), width, height))
-        send(5, 4)                      # frame
+        send(5, 4)
         continue
     for state in (1, 0):
         send(5, 2, struct.pack("<III", now(), 0x110, state))
@@ -274,7 +220,6 @@ for line in open(sys.argv[1]):
     exec 7> /tmp/pointer
     sleep 0.5
 }
-# The compositor's own pointer and keyboard: what a hand would do.
 point() { echo "move $1 $2" >&7; sleep 0.3; }
 click() { echo click >&7; }
 key() {
@@ -285,7 +230,6 @@ key() {
 }
 overlay_open() { [[ "$(overlay_up)" != 0 ]]; }
 
-# Open the picker, do <action...>, and say in CHOSEN which rig was switched to.
 CHOSEN=""
 pick() {
     local prefix="$1" menu log; shift
@@ -294,7 +238,7 @@ pick() {
     timeout 45 "$HOME/.config/hypr-shared/bin/rigger" menu > "/out/$prefix-menu.log" 2>&1 &
     menu=$!
     wait_for 15 overlay_open
-    sleep 1.5      # the cards slide in
+    sleep 1.5
     "$@"
     sleep 0.3
     grim "/out/$prefix-picker.png"
@@ -309,17 +253,14 @@ pick() {
     wait "$menu" 2>/dev/null
 }
 
-# The picker opens under a pointer that rests on the other rig's card. The two
-# cards are in the middle of the first screen, a above b.
 pointer_scenario() {
     local monitors="$1" LAST=enter x y
-    # The middle of the first screen, in the units the pointer moves in.
     read -r x y < <(hyprctl monitors | awk -v m="${MONITORS[0]}" '
         /^Monitor / { on = $2 == m; next }
         on && $2 == "at" { split($1, size, /[x@]/); split($3, at, "x") }
         on && $1 == "scale:" { printf "%d %d\n", at[1] + size[1] / $2 / 2, at[2] + size[2] / $2 / 2; exit }')
     local on_a=$(( y - 19 )) on_b=$(( y + 48 ))
-    # shellcheck disable=SC2046  # two numbers: the size of all screens together
+    # shellcheck disable=SC2046
     virtual_pointer $(hyprctl monitors | awk '
         $2 == "at" { split($1, size, /[x@]/); split($3, at, "x"); w = size[1]; h = size[2]; ax = at[1]; ay = at[2] }
         $1 == "scale:" { if (ax + w / $2 > mw) mw = ax + w / $2; if (ay + h / $2 > mh) mh = ay + h / $2 }
@@ -332,7 +273,6 @@ pointer_scenario() {
     pick moved point $(( x + 20 )) $(( on_b + 6 ))
     [[ "$CHOSEN" == b ]] || FAILS+=("a moved pointer: Enter went to ${CHOSEN:-nothing}, not to b")
 
-    # Back on a, the pointer resting on the other card: a click needs no move.
     wait_for 10 all_shown b wall bar content
     point "$x" "$on_a"
     LAST=click
@@ -345,12 +285,9 @@ pointer_scenario() {
     printf '%s\n' "$must" >> /out/row
 }
 
-# ── the lock ──
 is_locked()   { hyprctl locked -j 2>/dev/null | grep -q '"locked": *true'; }
 is_unlocked() { hyprctl locked -j 2>/dev/null | grep -q '"locked": *false'; }
 
-# A lock screen as a program of the rig that is on: in one of rigger's units, so
-# a switch would stop it. It opens when asked over quickshell's IPC.
 locked_scenario() {
     local monitors="$1" rigger="$HOME/.config/hypr-shared/bin/rigger" rc=0
     mkdir -p /tmp/locker
@@ -396,9 +333,7 @@ QML
     printf '%s\n' "$must" >> /out/row
 }
 
-# ── the colours ──
-# A wallpaper as big as a real one, so that reading its colours takes time.
-big_png() {   # <file> <r> <g> <b>
+big_png() {
     python3 -I -c '
 import struct, sys, zlib
 w, h = 4096, 2731
@@ -411,9 +346,7 @@ open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(
 ' "$@"
 }
 
-# Open the picker and close it again. Every frame of its panel goes to
-# /tmp/frames-<name>/<ms since the key>.ppm; frames_said reads them.
-open_picker() {   # <name>
+open_picker() {
     local name="$1" dir="/tmp/frames-$1" menu t0 x y
     read -r x y < <(hyprctl monitors | awk -v m="${MONITORS[0]}" '
         /^Monitor / { on = $2 == m; next }
@@ -432,9 +365,6 @@ open_picker() {   # <name>
     wait "$menu" 2>/dev/null
 }
 
-# `<name> <ms the panel was first seen at> <its colours in order>`: of the title
-# (its letters: the mark before them has colours of its own),
-# and of the marked card, the upper one, right of its name.
 frames_said() {
     python3 -I -c '
 import glob, os, sys
@@ -469,16 +399,13 @@ colours_scenario() {
     mkdir -p "$art/a" "$art/b"
     big_png "$art/a/wallpaper.png" 170 60 40
     big_png "$art/b/wallpaper.png" 40 60 170
-    # The first may open grey, when the colours take too long; none may change.
     for name in first second third; do open_picker "$name"; done
     big_png "$art/a/wallpaper.png" 40 150 60
     for name in changed after; do open_picker "$name"; done
-    # A picture that can't be read: no colours will come, the panel opens grey.
     echo 'not a picture' > "$art/a/wallpaper.png"
     open_picker unreadable
     for name in first second third changed after unreadable; do
         got="$(frames_said "$name")"
-        # One colour from the first frame to the last.
         [[ "$got" =~ ^"$name "[0-9]+\ [a-z]+$ ]] || { FAILS+=("$got"); continue; }
         case "$got" in
             *" red")   [[ "$name" == [fst]* ]] || FAILS+=("$got") ;;
@@ -497,8 +424,6 @@ colours_scenario() {
 
 inside() {
     local scenario="$1" monitors="$2"
-    # First of all: nothing of the caller's session may have got in. This part
-    # installs rigger into HOME, so it also refuses any HOME but the sandbox's.
     if [[ -n "${WAYLAND_DISPLAY:-}${HYPRLAND_INSTANCE_SIGNATURE:-}" \
           || "${HOME:-}" != /tmp/home || "${XDG_RUNTIME_DIR:-}" != /tmp/run \
           || ! -d /src/tests || ! -d /out || -n "$(ls -A /tmp/run 2>&1)" ]]; then
@@ -512,7 +437,6 @@ inside() {
         plain)        ;;
         slow-wall)    knobs=(T_WALL_MS=2500) ;;
         low-wall)     knobs=(T_LOW_WALL=1) ;;
-        # The clear window must not pass for the wallpaper that follows it.
         widgets)      knobs=(T_WIDGETS=1 T_WALL_MS=2000) ;;
         slow-bar)     knobs=(T_BAR_MS=2500) ;;
         slow-content) knobs=(T_CONTENT_MS=2500) ;;
@@ -526,14 +450,11 @@ inside() {
     esac
 
     make_fakes
-    # A grey desktop, where the picker's own colours are what is seen.
     make_rig a "$([[ "$scenario" == colours ]] && echo '#404040' || echo '#35507a')" F5 F6
     make_rig b '#7a4a35' F9 F10 "${knobs[@]}"
     (( broken )) && echo 'this is not lua(' >> "$HOME/rigs/b/.config/hypr/hyprland.lua"
     [[ "$scenario" != bare ]] || sed -i '/qs -c b/d' "$HOME/rigs/b/.config/hypr/hyprland.lua"
     mkdir -p "$HOME/.config/rigger" "$HOME/.config/hypr-local"
-    # Hyprland's own notices would sit on top of the screenshots. This is the
-    # machine's config, so it holds for both rigs, a broken one included.
     cat > "$HOME/.config/hypr-local/hyprland.lua" <<'LUA'
 hl.config({
     ecosystem = { no_update_news = true, no_donation_nag = true },
@@ -552,7 +473,6 @@ LUA
     wait_for 20 hypr_up || { echo "Hyprland did not start" >&2; exit 2; }
     sock="${sock%/*}"
     export HYPRLAND_INSTANCE_SIGNATURE="${sock##*/}"
-    # Its own display comes a moment after the control socket.
     display_up() { local d; for d in "$XDG_RUNTIME_DIR"/wayland-*; do [[ -S "$d" ]] && WAYLAND_DISPLAY="${d##*/}" && return 0; done; return 1; }
     wait_for 10 display_up || { echo "Hyprland opened no display" >&2; exit 2; }
     export WAYLAND_DISPLAY
@@ -582,11 +502,9 @@ LUA
         return
     fi
 
-    # ── there ──
     run_switch b there
     local gone="$GONE" fade="$FADE" reason="$REASON" t0="$T0"
     local after_end=$(( $(now_ms) + 3000 ))
-    # Wait for what the new shell is still bringing, as long as it could take.
     if (( ${#kinds[@]} )) && [[ "$scenario" != dies && -n "$t0" ]]; then
         wait_for $(( (t0 + 15000 - $(now_ms)) / 1000 + 1 )) all_shown b "${kinds[@]}"
     fi
@@ -595,8 +513,6 @@ LUA
     cp /tmp/shown-b /out/shown-b 2>/dev/null
 
     must_after b there
-    # A rig that loaded with an error says so and goes after 4 s; the others wait
-    # for their wallpaper as before.
     case "$scenario" in
         broken-lua|kept-dead)
             grep -q '^problem: .*hyprland.lua' /out/there-switch.log || FAILS+=("there: no problem line")
@@ -622,7 +538,6 @@ LUA
     own="$(bound 65 D B)/2"
     overlay="$(overlay_up)"
 
-    # ms after the switch's start, one per monitor, and the last of them all.
     local kind m t latest="" cells=()
     for kind in wall bar content; do
         local cell=()
@@ -644,10 +559,8 @@ LUA
     [[ "$scenario" != widgets || ( "$early" != - && "$early" -lt 0 ) ]] \
         || FAILS+=("there: the overlay went before the wallpaper came")
 
-    # ── and back ──
     [[ "$scenario" == broken-lua ]] || : > /tmp/shown-a
     if [[ "$scenario" == kept-dead ]]; then
-        # a's shell, left running behind the broken b, dies: going back starts it.
         pkill -f 'qs -c a$'
         shell_gone() { [[ "$(hyprctl layers)" != *a-wall* ]]; }
         wait_for 5 shell_gone || FAILS+=("back: the old shell did not die")
@@ -656,7 +569,6 @@ LUA
     must_after a back
     ! grep -q '^problem: ' /out/back-switch.log || FAILS+=("back: a problem line for a good rig")
     wait_for 10 all_shown a wall bar content || FAILS+=("back: the old shell did not come back")
-    # b started nothing, so a's shell never left: nothing new to wait for.
     [[ "$scenario" != kept-dead || "$REASON" == wallpaper ]] || FAILS+=("back: faded by $REASON, not by the new wallpaper")
     if [[ "$scenario" == broken-lua ]]; then
         [[ "$(hyprctl layers)" == *a-bar* ]] || FAILS+=("back: the old shell is not there")
@@ -677,10 +589,36 @@ if [[ "${1:-}" == --inside ]]; then
     exit 0
 fi
 
-# ── outside ─────────────────────────────────────────────────────────────────
-
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-usage() { sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \?//' >&2; exit 2; }
+usage() {
+    cat >&2 <<'HELP'
+Switch to a shell that misbehaves, in a Hyprland of its own, and see what
+rigger and its switcher do about it.
+
+  tests/nested.sh [--monitors 1|2] [--out <folder>] [scenario ...]
+
+Without --monitors every scenario runs with 1 and with 2. Screenshots and logs
+go to <folder>/<scenario>-<monitors>/ (default: a new temporary folder).
+
+Every run is a bwrap of its own: its own HOME, XDG_RUNTIME_DIR, processes and
+no network, with stand-ins for systemd, notifications and gsettings. Nothing
+of the session you run it from is visible inside.
+
+Exit 1 if something that must hold did not: the switch ends, `active` is
+right, rigger's keys are there, the overlay goes by its limit, the way back
+works. The `pointer` scenario holds something else: Enter in a picker opened
+under a resting pointer takes the marked rig, a moved pointer chooses, a click
+works without a move. `locked` locks the session with a real lock client that
+belongs to the rig on screen: the switch is refused, the lock lives and opens,
+and the switch goes through afterwards. `colours` opens the picker over rigs
+with a wallpaper and looks at every frame: it must never change its colours
+while it is open. `early` is only measured: how long before the last part of the new
+shell was on screen the overlay had gone (negative: it went after).
+
+Not named *_test.sh: CI has no compositor to run it in.
+HELP
+    exit 2
+}
 
 out="" counts=(1 2) wanted=()
 while (( $# )); do
@@ -719,7 +657,6 @@ one() {
 }
 
 start="$(now_ms)"
-# The slow ones first, so that the last ones running are short.
 order=()
 for scenario in slow-all no-wall dies broken-lua kept-dead pointer locked slow-wall low-wall widgets bare slow-bar slow-content no-bar colours plain; do
     [[ " ${wanted[*]} " == *" $scenario "* ]] || continue
@@ -728,7 +665,7 @@ done
 running=0
 for job in "${order[@]}"; do
     (( running < 6 )) || { wait -n; running=$((running - 1)); }
-    # shellcheck disable=SC2086  # two words of our own
+    # shellcheck disable=SC2086
     one $job &
     running=$((running + 1))
 done

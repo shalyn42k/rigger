@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# `rigger transition <rig>`: which look the switcher plays and how long a switch
-# usually takes.
-#
-# Sandboxed: HOME and XDG_* point into a temp dir, exported from inside this
-# script — never as a `HOME=x cmd` prefix.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,19 +26,16 @@ mkrig() {
 mkrig alpha
 mkrig beta
 
-# stdout and stderr apart; the exit code in $rc.
 run() {
     OUT="$("$REPO/bin/rigger" transition "$@" 2>"$TMP/err")"; rc=$?
     ERR="$(cat "$TMP/err")"
 }
-# Only the name, which is what the resolution tests are about.
 pick() { run "$1"; echo "${OUT%% *}"; }
 
 per_rig() { mkdir -p "$USERRIG/$1"; printf '%b' "$2" > "$USERRIG/$1/transition"; }
 rig_own() { printf '%b' "$2" > "$TMP/rigs/$1/transition"; }
 global()  { printf '%b' "$1" > "$XDG_CONFIG_HOME/rigger/transition"; }
 
-# ── resolution order ───────────────────────────────────────────────────────
 expect "nothing set: sweep" "$(pick alpha)" "sweep"
 
 global 'snap\n'
@@ -59,7 +51,6 @@ expect "the user's per-rig file beats the rig's own" "$(pick alpha)" "none"
 rm "$USERRIG/alpha/transition"
 expect "removing the per-rig file ('Default') falls back to the rig's own" "$(pick alpha)" "stages"
 
-# ── the file's format ──────────────────────────────────────────────────────
 per_rig alpha '\n# a comment\n\n   snap  \n# more\nsweep\n'
 expect "comments, blank lines and spaces are ignored; the first word counts" "$(pick alpha)" "snap"
 
@@ -72,7 +63,6 @@ expect "a file with no value is skipped, the next one is used" "$(pick alpha)" "
 per_rig alpha ''
 expect "an empty file is skipped" "$(pick alpha)" "stages"
 
-# ── bad values ─────────────────────────────────────────────────────────────
 bogus() {
     per_rig alpha "$1"
     run alpha
@@ -96,14 +86,11 @@ expect "an unreadable file (a directory): plays sweep" "${OUT%% *}" "sweep"
 [[ "$ERR" == *"using sweep" ]] && ok "an unreadable file: says so on stderr" || bad "an unreadable file: stderr was '$ERR'"
 rmdir "$USERRIG/alpha/transition"
 
-# Control characters in a bad value never reach the terminal.
 per_rig alpha 'ev\033[31mil\n'
 run alpha
 [[ "$ERR" != *$'\033'* ]] && ok "an escape sequence in a bad value is not echoed raw" || bad "an escape reached stderr"
 rm "$USERRIG/alpha/transition"
 
-# A transition that exists only as a file in src/switch/transitions is accepted,
-# and `..` or a missing file is not.
 for n in sweep snap stages none; do
     [[ -f "$REPO/src/switch/transitions/$n.qml" ]] && ok "src/switch/transitions/$n.qml exists" || bad "src/switch/transitions/$n.qml is missing"
 done
@@ -113,13 +100,10 @@ expect "an unknown rig: exit 1" "$rc" "1"
 run
 expect "no argument: exit 1" "$rc" "1"
 
-# ── expected ms ────────────────────────────────────────────────────────────
 rm -f "$USERRIG"/*/transition "$XDG_CONFIG_HOME/rigger/transition" "$TMP/rigs/alpha/transition"
 ms() { run "$1"; echo "${OUT#* }"; }
 expect "no history: 0" "$(ms alpha)" "0"
 
-# A switch file: header, then the overlay's lines. $1 file, $2 target rig,
-# the rest are lines.
 lastsw() {
     local f="$1" rig="$2"; shift 2
     { printf 'switch other -> %s 2026-12-20T22:10:10+0100\n' "$rig"; printf '%s\n' "$@"; } > "$STATE/$f"
@@ -153,18 +137,15 @@ printf 'garbage\n' > "$STATE/last-switch.6"
 : > "$STATE/last-switch.7"
 expect "unreadable history does not break the answer" "$(ms alpha)" "2500"
 
-# Numbers with a leading zero are decimal.
 lastsw last-switch alpha 'overlay wallpaper DP-1 0900'
 rm -f "$STATE"/last-switch.[1-9]
 expect "a leading zero is not octal" "$(ms alpha)" "900"
 
-# The whole line, as the overlay reads it.
 global 'snap\n'
 lastsw last-switch alpha 'overlay wallpaper DP-1 1800'
 run alpha
 expect "the answer is '<name> <ms>'" "$OUT" "snap 1800"
 
-# ── writing: rigger rigs transition ────────────────────────────────────────
 rm -f "$USERRIG"/*/transition "$XDG_CONFIG_HOME/rigger/transition" "$STATE"/last-switch*
 w() { OUT="$("$REPO/bin/rigger" rigs transition "$@" 2>"$TMP/err")"; rc=$?; ERR="$(cat "$TMP/err")"; }
 

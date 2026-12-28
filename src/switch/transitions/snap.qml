@@ -1,20 +1,8 @@
 import QtQuick
 
-// snap: a quick sweep, then hold.
-//
-// Two layers. Underneath, the new rig's wallpaper. On top, the still of the
-// desktop being left, clipped to the part the sweep has not reached yet.
-//
-// The sweep does not follow the switch: as soon as the new wallpaper is decoded it
-// runs from 0 to 1 in ~600 ms and stops, whatever the stages say. The wallpaper
-// then holds full-screen, slowly zooming out and drifting, with a thin indicator
-// at the bottom, until shell.qml fades the overlay (which happens once the new
-// shell has drawn the very same wallpaper). Without a wallpaper to sweep onto, or
-// on a relogin, there is no sweep. A failure sweeps the old desktop back.
 Item {
     id: t
 
-    // The interface every transition has.
     property string frameSource: ""
     property string wallpaper: ""
     property int landed: 0
@@ -24,11 +12,8 @@ Item {
     property real startedAt: 0
     property real expectedMs: 0
     readonly property bool covered: t.sweeping && t.progress >= 1
-    // Not `readonly`: the Behavior below is a value interceptor, and attaching one
-    // to a read-only property is a hard load error that qmllint does not see.
     property real progress: t.sweeping ? 1 : 0
 
-    // Handed down by Reveal.qml.
     property string style: "drift"
     property int direction: 1
     property color accent: "#ffffff"
@@ -43,21 +28,14 @@ Item {
 
     readonly property bool framePresent: frameImg.status === Image.Ready
 
-    // Whether the sweep may run at all: there is a wallpaper, it has been decoded,
-    // and nothing has gone wrong. Not on a relogin: the session goes away by itself
-    // and a sweep would claim a switch that did not happen.
     readonly property bool sweeping: t.visible && !t.relogin && !t.failed
         && t.wallpaper !== "" && wall.status === Image.Ready
 
-    // Disabled while hidden, so the reset to 0 after a transition is instant and the
-    // next one always starts from the beginning.
     Behavior on progress {
         enabled: t.visible
         NumberAnimation { duration: 600; easing.type: Easing.OutCubic }
     }
 
-    // 0 -> 1 over the hold: the zoom and drift. It stops at 1 and stays there if the
-    // hold is longer, and starts over from 0 only for the next transition.
     property real drift: 0
     onCoveredChanged: if (!t.covered) t.drift = 0
     NumberAnimation {
@@ -69,8 +47,6 @@ Item {
         easing.type: Easing.OutQuad
         running: t.covered && !t.settling
     }
-    // The zoom finishes within the fade-out, so the wallpaper lands exactly where
-    // the shell draws the same image and a short hold doesn't end with a jump.
     NumberAnimation {
         target: t
         property: "drift"
@@ -80,9 +56,6 @@ Item {
         running: t.covered && t.settling
     }
 
-    // ── under: where you are going ────────────────────────────────────────
-    // Drawn while there is a still on top of it to sweep away. With no still it
-    // fades in (400 ms) only once the sweep has finished and the hold begins.
     Image {
         id: wall
         anchors.fill: parent
@@ -90,13 +63,9 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 400 } }
         source: t.wallpaper
         fillMode: Image.PreserveAspectCrop
-        // Bounded on purpose: decoding a 2880x1800 image at full size to draw it at
-        // 1920x1080 costs memory for nothing.
         sourceSize.width: t.width
         sourceSize.height: t.height
         visible: t.wallpaper !== "" && opacity > 0
-        // 1.06 -> 1.0 and a slide of a few dozen pixels. The zoom is about the
-        // centre, so the edges stay covered: 3% of the width is more than the slide.
         transform: [
             Scale {
                 origin.x: t.width / 2
@@ -108,12 +77,10 @@ Item {
         ]
     }
 
-    // ── over: where you are leaving ───────────────────────────────────────
     Item {
         id: leaving
         y: 0
         clip: true
-        // The still stays put and the window onto it shrinks. Explicit geometry only.
         Image {
             id: frameImg
             source: t.frameSource
@@ -130,7 +97,6 @@ Item {
         x: t.direction > 0 ? t.width * t.progress : 0
     }
 
-    // ── the edge: the target rig's handwriting ────────────────────────────
     Rectangle {
         id: edge
         visible: t.progress > 0 && (t.progress < 1 || t.failed)
@@ -146,8 +112,6 @@ Item {
         opacity: t.style === "grid" ? 0.9 : 0.35
     }
 
-    // ── the hold's indicator ──────────────────────────────────────────────
-    // Thin and indeterminate: it says "still working" without claiming how far.
     Item {
         id: hold
         width: 160

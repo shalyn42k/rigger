@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# `rigger rigs add ~/.config/hypr` takes a copy of the user's config and adds
-# that (lib/adopt.sh). The source is somebody's only copy: it is only ever read,
-# whatever cuts the add off.
-#
-# hyprctl and the other programs that could reach a session are stand-ins that do
-# nothing. Every case starts from a fresh HOME, with a space in its name.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,7 +21,7 @@ mkdir -p "$XDG_RUNTIME_DIR"
 RIGGER="$REPO/bin/rigger"
 
 n=0
-sandbox() {  # a fresh HOME with an empty ~/.config
+sandbox() {
     n=$((n + 1))
     export HOME="$TMP/$n/my home"
     export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
@@ -37,7 +31,7 @@ sandbox() {  # a fresh HOME with an empty ~/.config
     mkdir -p "$C"
     cd "$TMP/$n" || exit 1
 }
-config() {  # <dir>: a hypr folder with the user's own bind
+config() {
     mkdir -p "$1/scripts"
     echo 'hl.bind("SUPER + T", hl.dsp.exec_cmd("user-bind-marker"))' > "$1/hyprland.lua"
     printf '#!/bin/sh\n' > "$1/scripts/run.sh"; chmod 750 "$1/scripts/run.sh"
@@ -45,25 +39,23 @@ config() {  # <dir>: a hypr folder with the user's own bind
 good_rig() { mkdir -p "$1/hypr"; : > "$1/hypr/hyprland.lua"; }
 declare_line() { mkdir -p "$C/rigger"; echo "$1" >> "$CONF"; }
 
-# Content, type, mode and link target of everything under a folder.
 fp() {
     (cd "$1" 2>/dev/null || { echo missing; exit; }
      find . -printf '%p|%y|%m|%l\0' | LC_ALL=C sort -z
      find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -z) | sha256sum
 }
-# The same plus change times: any write, chmod or rename inside shows.
 strict() { echo "$(fp "$1") $(cd "$1" && find . -printf '%p %C@\n' | LC_ALL=C sort | sha256sum)"; }
 
-add() {  # <path>: CODE, OUT (stdout), ERR (stderr)
+add() {
     "$RIGGER" rigs add "$1" > "$TMP/out" 2> "$TMP/err"; CODE=$?
     OUT="$(cat "$TMP/out")"; ERR="$(cat "$TMP/err")"
 }
-added() {  # <label> <name>: the last add succeeded and named the rig
+added() {
     [[ $CODE == 0 && "$OUT" == "$2" ]] && ok "$1" || bad "$1: exit $CODE, out '$OUT', err '${ERR:0:300}'"
 }
 run() { local out; out="$("$RIGGER" "$@" 2>&1)" || { bad "rigger $*: ${out:0:300}"; return 1; }; }
 
-loaded() {  # what Hyprland would get: the user's bind, once, and no last-error
+loaded() {
     local count
     count="$(cd "$TMP" && LIB="$REPO/lib" ENTRY="$C/hypr/hyprland.lua" timeout 60 lua -e '
         package.path = os.getenv("LIB") .. "/?.lua;" .. package.path
@@ -82,7 +74,6 @@ loaded() {  # what Hyprland would get: the user's bind, once, and no last-error
 rigs_count() { "$RIGGER" rigs list 2>/dev/null | grep -o '"name":' | wc -l; }
 lines() { grep -c "^$1 = " "$CONF" 2>/dev/null; }
 
-# ── a plain ~/.config/hypr, the whole way round ─────────────────────────────
 sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"
 : > "$C/hypr/a file
 with a newline"; : > "$C/hypr/a file with spaces"; chmod 600 "$C/hypr/a file with spaces"
@@ -132,7 +123,6 @@ run install; out="$("$RIGGER" uninstall 2>&1)"
    && "$(grep -c "you changed it since" <<< "$out")" == 1 ]] \
     && ok "only the changed copy is called changed" || bad "two copies: $out"
 
-# ── ~/.config/hypr is a link: the store links to the same folder ────────────
 sandbox; config "$HOME/dot files/hypr"; ln -s "$HOME/dot files/hypr" "$C/hypr"; good_rig "$HOME/rigs/other"
 declare_line "other = $HOME/rigs/other"
 before="$(strict "$HOME/dot files/hypr")"; content="$(fp "$HOME/dot files/hypr")"
@@ -143,8 +133,6 @@ added "a linked ~/.config/hypr is adopted" my
 check "the store holds a link to the target" test "$(readlink "$STORE/my/hypr")" = "$HOME/dot files/hypr"
 check "the target was only read" test "$before" = "$(strict "$HOME/dot files/hypr")"
 run install; run switch my; check "the user's bind loads through the link" loaded
-# The folder is the user's own and changes as they work: still the same rig, and
-# the changes are not "only" in the store.
 echo '-- edited in the dotfiles' >> "$HOME/dot files/hypr/hyprland.lua"
 content="$(fp "$HOME/dot files/hypr")"
 add "$C/hypr"; added "a linked config edited since is still the same rig" my
@@ -163,27 +151,23 @@ out="$("$RIGGER" uninstall 2>&1)" || bad "uninstall: $out"
 [[ "$out" == *'rigger-rigs/my/hypr'* && "$out" != *"changed it since"* ]] \
     && ok "uninstall names the store entry, not as changed" || bad "uninstall: $out"
 
-# The same, but the first add comes after install: only hypr-was-symlink knows.
 sandbox; config "$HOME/dots/hypr"; ln -s "$HOME/dots/hypr" "$C/hypr"; good_rig "$HOME/rigs/other"
 declare_line "other = $HOME/rigs/other"; run install
 add "$C/hypr"; added "a linked config is adopted after install too" my
 check "as a link to the same folder" test "$(readlink "$STORE/my/hypr")" = "$HOME/dots/hypr"
 run switch my; check "and the user's bind loads" loaded
 
-# An older hypr.pre-rig lying around is not what the user ran.
 sandbox; config "$HOME/dots/hypr"; ln -s "$HOME/dots/hypr" "$C/hypr"; config "$C/hypr.pre-rig"
 good_rig "$HOME/rigs/other"; declare_line "other = $HOME/rigs/other"; run install
 add "$C/hypr"; added "the link wins over an older hypr.pre-rig" my
 check "it is the linked folder" test "$(readlink "$STORE/my/hypr")" = "$HOME/dots/hypr"
 
-# ── the name `my` is taken ──────────────────────────────────────────────────
 sandbox; config "$C/hypr"; good_rig "$HOME/rigs/my"; good_rig "$HOME/scan/my-2"
 declare_line "my = $HOME/rigs/my"; declare_line "rigs = $HOME/scan"
 add "$C/hypr"; added "a declared and a scanned rig keep their names" my-3
 
-# ── cut off ─────────────────────────────────────────────────────────────────
 realcp="$(command -v cp)"; realmv="$(command -v mv)"
-standin() {  # <tool> <body>: only for the next add
+standin() {
     printf '#!/bin/bash\n%s\n' "$2" > "$TMP/cut/$1"; chmod +x "$TMP/cut/$1"
 }
 half_copy='src="${@: -2:1}"; dst="${@: -1}"; mkdir -p "$dst"; '"'$realcp'"' -a -- "$src/scripts" "$dst/"'
@@ -192,14 +176,14 @@ fail_cp="$half_copy; echo 'cp: No space left on device' >&2; exit 1"
 fail_mv="[[ \" \$* \" == *' -T '* ]] && exit 1; exec '$realmv' \"\$@\""
 kill_mv="'$realmv' \"\$@\" || exit 1; [[ \" \$* \" == *' -T '* ]] && kill -9 \$PPID; exit 0"
 
-cut_off() {  # <label> <tool or -> <body> <exit code>
+cut_off() {
     sandbox; config "$C/hypr"; good_rig "$HOME/rigs/good"
     declare_line "good = $HOME/rigs/good"
     local before conf path="$PATH"
     before="$(strict "$C/hypr")"; conf="$(sha256sum < "$CONF")"
     rm -f "$TMP/cut/"*
     if [[ "$2" == - ]]; then
-        mkdir "$CONF.rigreg-new"      # the registry's temporary can't be written
+        mkdir "$CONF.rigreg-new"
     else
         standin "$2" "$3"; export PATH="$TMP/cut:$PATH"
     fi
@@ -234,7 +218,6 @@ PATH="$TMP/cut:$PATH" "$RIGGER" rigs add "$C/hypr" > /dev/null 2> "$TMP/err"; CO
 [[ $CODE == 1 && "$(cat "$TMP/err")" == *"changed while being copied, run it again"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \
     && ok "a source that changes during the copy is refused" || bad "changed: $CODE $(cat "$TMP/err")"
 
-# ── links inside the config ─────────────────────────────────────────────────
 sandbox; config "$C/hypr"; mkdir -p "$HOME/shared" "$C/hypr/ro"; echo s > "$HOME/shared/s.conf"
 ln -s scripts/run.sh "$C/hypr/inner"
 ln -s ../../shared/s.conf "$C/hypr/outer"
@@ -262,7 +245,6 @@ add "$C/hypr"
 [[ $CODE == 1 && "$ERR" == *"broken"* && ! -e "$STORE/my" && ! -e "$CONF" && "$before" == "$(strict "$C/hypr")" ]] \
     && ok "a dangling link is refused by name, before copying" || bad "dangling: $CODE $ERR"
 
-# ── what can't be adopted ───────────────────────────────────────────────────
 sandbox; config "$C/hypr"; mkfifo "$C/hypr/a-pipe"
 add "$C/hypr"
 [[ $CODE == 1 && "$ERR" == *"a-pipe"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \
@@ -285,8 +267,6 @@ add "$C/hypr"
 [[ $CODE == 0 && "$ERR" != *"old hyprland.conf format"* && -e "$CONF" ]] \
     && ok "with a hyprland.lua beside it, it is copied as usual" || bad "both files: $CODE $ERR"
 
-
-# A rig kept deeper inside doesn't turn the answer into "is inside".
 sandbox; mkdir -p "$C/hypr/themes/hypr"; : > "$C/hypr/hyprland.conf"; : > "$C/hypr/themes/hypr/hyprland.lua"
 add "$C/hypr"
 [[ $CODE == 3 && "$ERR" == *"no hyprland.lua in it"* && "$ERR" != *"is inside"* && ! -e "$STORE/my" && ! -e "$CONF" ]] \

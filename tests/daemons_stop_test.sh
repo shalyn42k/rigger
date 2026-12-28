@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Every scope rigger starts carries a bounded stop time.
-#
-# A daemon that is slow to exit after SIGTERM used to hold a whole switch up.
-# daemons_start now passes --property=TimeoutStopSec=<n> to systemd-run, so
-# systemd kills what is left after n seconds. n comes from RIGGER_STOP_TIMEOUT
-# (for tests) and falls back to 4 for anything that is not a positive integer.
-#
-# The old rig's scopes are also stopped all at once: one `systemctl stop` for
-# every unit the new rig does not want, and after a second one more SIGTERM for
-# those still on their way out.
-#
-# Sandboxed: systemd-run, systemctl and busctl are fakes on PATH that record
-# their arguments. Real systemd is never used (see RIGGER_UNIT_PREFIX in
-# lib/daemons.sh: a test once stopped the author's own shell).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,9 +11,9 @@ export WAYLAND_DISPLAY=wayland-test
 mkdir -p "$XDG_STATE_HOME/rigger" "$TMP/bin"
 
 CALLS="$TMP/calls"
-UNITS="$TMP/units"    # one file per unit: line 1 its state, line 2 how it stops
-LOG="$TMP/log"        # what was asked of systemd, in order
-BOUND=3               # the fake's TimeoutStopSec
+UNITS="$TMP/units"
+LOG="$TMP/log"
+BOUND=3
 mkdir -p "$UNITS"
 cat > "$TMP/bin/systemd-run" <<EOF2
 #!/usr/bin/env bash
@@ -35,10 +21,6 @@ printf '%s\n' "\$*" >> "$CALLS"
 printf 'run %s\n' "\${*: -1}" >> "$LOG"
 exit 0
 EOF2
-# As strict as the real one: a unit on its way out is listed only when
-# `deactivating` is asked for, and `kill` of a unit that is gone returns 1.
-# How a unit takes a stop: "quick" leaves at once; "fade" needs 4 s after one
-# SIGTERM and leaves at once on the second; "deaf" ignores both until the bound.
 cat > "$TMP/bin/systemctl" <<'EOF2'
 #!/usr/bin/env bash
 shift   # --user
@@ -92,7 +74,6 @@ esac
 exit 0
 EOF2
 printf '#!/usr/bin/env bash\necho "busctl $*" >> "%s"\n[[ "$*" != *NameHasOwner* ]] || echo "b false"\nexit 0\n' "$LOG" > "$TMP/bin/busctl"
-# A Hyprland with no windows: without an answer nothing would be stopped.
 printf '#!/bin/sh\ncase "$1" in clients) echo "[]" ;; layers) echo "{}" ;; esac\n' > "$TMP/bin/hyprctl"
 chmod +x "$TMP/bin/systemd-run" "$TMP/bin/systemctl" "$TMP/bin/busctl" "$TMP/bin/hyprctl"
 export PATH="$TMP/bin:$PATH"
@@ -106,8 +87,6 @@ done
 # shellcheck source=/dev/null
 source "$REPO/lib/rigs.sh"
 # shellcheck source=/dev/null
-# A prefix no live unit carries, so even if the stubs above were ever removed
-# this test could not name, and so stop, one of the session's rigger units.
 export RIGGER_UNIT_PREFIX="rigger-test-$$-"
 # shellcheck source=/dev/null
 source "$REPO/lib/players.sh"
@@ -118,8 +97,6 @@ fail=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; fail=1; }
 
-# Start one command with RIGGER_STOP_TIMEOUT set to $1 (or unset when "-").
-# Prints the recorded systemd-run line.
 run_start() {
     : > "$CALLS"
     if [[ "$1" == "-" ]]; then
@@ -134,7 +111,7 @@ run_start() {
 unit="$(daemons_unit "echo hi")"
 expect_rest="--user --scope --collect --quiet --unit=$unit"
 
-check() {  # check <env value or -> <expected timeout> <label>
+check() {
     local line
     line="$(run_start "$1")"
     [[ "$line" == "$expect_rest --description=rigger born="+([0-9])": echo hi --property=TimeoutStopSec=$2 -- sh -c echo hi" ]] \
@@ -149,21 +126,17 @@ check -3      4 "a negative number falls back to 4"
 check "1; rm" 4 "a value with a shell fragment falls back to 4"
 check ""      4 "an empty value falls back to 4"
 
-# ── stopping ───────────────────────────────────────────────────────────────
 AUTOSTART="$XDG_STATE_HOME/rigger/autostart"
 now_ms() { local t="${EPOCHREALTIME//[.,]/}"; echo $(( 10#$t / 1000 )); }
-# unit_up <command> <quick|fade|deaf>: a running unit for that command.
 unit_up() { printf 'active\n%s\n' "$2" > "$UNITS/$(daemons_unit "$1")"; }
 scope() { echo "$(daemons_unit "$1").scope"; }
 reset() { rm -f "${UNITS:?}"/* "${CALLS:?}" "${LOG:?}" "${TMP:?}/sw"; : > "$LOG"; }
-# Runs daemons_sync for the wanted commands; sets RC and TOOK (ms).
 sync_to() {
     if (( $# )); then printf '%s\0' "$@" > "$AUTOSTART"; else : > "$AUTOSTART"; fi
     local t0; t0=$(now_ms)
     SW_FILE="$TMP/sw" SW_T0=0
     RC=0; daemons_sync || RC=$?
     TOOK=$(( $(now_ms) - t0 ))
-    # systemd-run is backgrounded: give the fake a moment to write its line.
     sleep 0.3
 }
 count() { grep -c "^$1 " "$LOG" || true; }
@@ -213,7 +186,6 @@ sync_to keyring
 grep -qE '^(stop|kill|busctl)' "$LOG" \
     && bad "nothing to stop, yet: $(cat "$LOG")" || ok "nothing to stop: no stop, kill or busctl call"
 
-# bin/rigger runs with `set -euo pipefail`: a kill that fails ends nothing.
 reset
 unit_up stubborn deaf
 printf 'new-shell\0' > "$AUTOSTART"

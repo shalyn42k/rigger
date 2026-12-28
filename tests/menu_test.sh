@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# `rigger menu [<rig>]`: with a rig name the switcher starts pointed at that rig
-# (RIGGER_SWITCH_TO reaches qs); without one it is unchanged; with a name and a
-# switcher already open it leaves the switcher alone instead of closing it.
-#
-# /usr/bin/qs is a fixed path on purpose (a fake on PATH must not satisfy it), so
-# the test runs a copy of bin/rigger in a throwaway repo with that one path
-# pointed at a stand-in. pgrep and pkill are stand-ins on PATH.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

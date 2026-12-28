@@ -1,19 +1,13 @@
 import QtQuick
 import Quickshell
 
-// A rig row in the picker list: the rig's logo + name + subtitle (engine·mode),
-// with an active dot / relogin badge on the right. State morph on current
-// background surfaceContainer→secondaryContainer, border
-// outlineVariant→primary, radius large→row, all through Behavior.
 Rectangle {
     id: row
     required property var rig
     property bool current: false
-    signal hovered(point at)   // the pointer's place in the window
+    signal hovered(point at)
     signal activated()
 
-    // The logo comes from the rig itself (<rig>/logo.svg) — rigger scan builds the
-    // path. No file → the first letter of the name.
     readonly property string logoPath: rig.logo ? "file://" + rig.logo : ""
 
     width: 300
@@ -34,16 +28,11 @@ Rectangle {
         anchors.rightMargin: 13
         spacing: 12
 
-        // the rig's logo (or a letter placeholder if there's no file)
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: 48; height: 36; radius: 9; clip: true
             color: Tokens.c.surfaceContainerLow
 
-            // The logo is drawn as it is: the assets are multi-colored, and tinting
-            // them to a single tone (which used to happen here) killed a rig's
-            // artwork. A dark logo is fixed in its own SVG, not with an effect over
-            // everyone's.
             Image {
                 id: logo
                 anchors.fill: parent
@@ -63,8 +52,6 @@ Rectangle {
             }
         }
 
-        // The name only. The "engine · hot-switch" line was removed: you pick a rig
-        // by its name, and the engine is the same for everyone now.
         Text {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 48 - 12 - 40
@@ -75,14 +62,12 @@ Rectangle {
         }
     }
 
-    // active dot / relogin badge (right edge)
     Rectangle {
         visible: row.rig.active && !row.rig.relogin
         width: 8; height: 8; radius: 4
         color: Tokens.c.primary
         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
     }
-    // A rig that needs a relogin is marked with an error-colored dot — no word.
     Rectangle {
         visible: row.rig.relogin
         width: 8; height: 8; radius: 4

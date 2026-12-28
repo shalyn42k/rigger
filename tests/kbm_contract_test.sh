@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# `kbm set` writes the contract the compositor actually reads.
-#
-# contract.lua prefers ~/.config/rigger/contract.conf over the one shipped in the
-# repo (which is empty on purpose). bin/kbm used to default to the shipped one,
-# so every `kbm set` from the settings window answered "the contract has no
-# action" for a contract that plainly had it.
-#
-# Sandboxed: HOME and XDG_* point into a temp dir, exported from inside this
-# script, and the repo's own contract.conf is checked to be untouched.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,9 +28,6 @@ out="$("$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || true
 check "without a user contract the shipped one is used (and refuses)" '[[ "$out" == *"no action"* ]]'
 check "the shipped contract is still untouched" '[[ "$(sha1sum "$shipped")" == "$before" ]]'
 
-# A failed rename of the contract is a failure, not a printed success. LUA_INIT
-# makes the standalone lua fail the final rename of contract.conf; it is set for
-# this one call only.
 FAIL_RENAME='local r = os.rename; os.rename = function(a, b) if tostring(b):match("contract%.conf$") then return nil, "injected failure" end return r(a, b) end'
 printf 'launcher = SHIFT + TAB\n' > "$user"
 kept="$(sha1sum "$user")"
@@ -53,7 +41,6 @@ check "no temp file is left behind" '[[ ! -e "$user.kbm-new" ]]'
 out="$("$REPO/bin/kbm" set launcher "SUPER + L" 2>&1)" || true
 check "without LUA_INIT set works again" '[[ "$out" == *done* ]]'
 
-# Which rig has which action: the user's own for a rig counts, as in rigdo.
 mkdir -p "$TMP/bare/hypr" "$XDG_CONFIG_HOME/rigger/rigs/bare/actions"; : > "$TMP/bare/hypr/hyprland.lua"
 printf 'bare = %s\n' "$TMP/bare" > "$XDG_CONFIG_HOME/rigger/rigs.conf"
 printf 'launcher = SHIFT + TAB\nlock = SUPER + F1\n' > "$user"

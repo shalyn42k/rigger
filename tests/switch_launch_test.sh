@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# The switcher starts `rigger switch <name>` through `sh -c`. A rig name comes
-# from a folder name, so it may hold quotes, spaces, `$(...)` or backticks. The
-# script in src/switch/shell.qml is a constant and gets every value as a
-# positional argument; this test runs that very script against hostile names and
-# checks that the name reaches rigger byte for byte and nothing is executed.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,8 +10,6 @@ bad() { echo "  FAIL $1"; failed=1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# Pull the script out of shell.qml: the line between the markers, the value in
-# single quotes after "switchLaunchScript:".
 QML="$REPO/src/switch/shell.qml"
 block="$(sed -n '/switch-launch-script: begin/,/switch-launch-script: end/p' "$QML")"
 line="$(printf '%s\n' "$block" | grep 'switchLaunchScript:')"
@@ -32,7 +25,6 @@ RUNTIME="$SANDBOX/runtime"
 mkdir -p "$RUNTIME"
 cd "$SANDBOX" || exit 1
 
-# A fake rigger: argv one per line into a file, then the line the switcher waits for.
 FAKE="$SANDBOX/fake-rigger"
 cat > "$FAKE" <<'FAKE_EOF'
 #!/bin/sh
@@ -41,7 +33,6 @@ echo "active: $2"
 FAKE_EOF
 chmod +x "$FAKE"
 
-# Old logs go, unrelated files stay.
 : > "$RUNTIME/rigswitch-old.log"
 : > "$RUNTIME/keep.log"
 

@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# A rig that is the running ~/.config/hypr itself. Once rigger owns that folder,
-# such a rig names rigger: entry.lua would load itself and none of the user's
-# binds would load. So `rigs add` takes a copy of it and adds that; the
-# preflight (and `rigs add` of a copy of rigger's folder) refuses and changes
-# nothing; and the user's own bind is there after install.
-#
-# hyprctl and the other programs that could reach a session are stand-ins that do
-# nothing. Every case starts from a fresh HOME.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,14 +14,13 @@ for tool in hyprctl notify-send systemd-run systemctl pkill gsettings grim kitty
     printf '#!/bin/sh\nexit 0\n' > "$TMP/fakebin/$tool"
     chmod +x "$TMP/fakebin/$tool"
 done
-# The message says `rigger ...`; the commands it gives are run as written.
 ln -s "$REPO/bin/rigger" "$TMP/fakebin/rigger"
 export PATH="$TMP/fakebin:$PATH"
 export XDG_RUNTIME_DIR="$TMP/runtime" RIGGER_UNIT_PREFIX="rigger-test-$$-"
 mkdir -p "$XDG_RUNTIME_DIR"
 
 n=0
-sandbox() {  # a fresh HOME with an empty ~/.config
+sandbox() {
     cd "$TMP" || exit 1
     n=$((n + 1))
     export HOME="$TMP/$n/home"
@@ -39,17 +30,16 @@ sandbox() {  # a fresh HOME with an empty ~/.config
     CONF="$C/rigger/rigs.conf"
     mkdir -p "$C"
 }
-config() {  # <dir>: a hypr folder with the user's own bind
+config() {
     mkdir -p "$1"
     echo 'hl.bind("SUPER + T", hl.dsp.exec_cmd("user-bind-marker"))' > "$1/hyprland.lua"
 }
-good_rig() {  # <dir>
+good_rig() {
     mkdir -p "$1/hypr"; : > "$1/hypr/hyprland.lua"
 }
 declare_line() { mkdir -p "$C/rigger"; echo "$1" >> "$CONF"; }
 snap() { (cd "$TMP/$n" && find . -printf '%p %y %l %s\n' | LC_ALL=C sort; cat "$CONF" 2>/dev/null); }
 
-# What Hyprland would get: how many of the user's binds load, and last-error.
 loaded() {
     local count
     count="$(cd "$TMP" && LIB="$REPO/lib" ENTRY="$C/hypr/hyprland.lua" timeout 60 lua -e '
@@ -67,7 +57,7 @@ loaded() {
     return 1
 }
 
-refused() {  # <label> <path> : `rigs add` exits 3 and nothing changes
+refused() {
     local before out code
     before="$(snap)"
     out="$(rigger rigs add "$2" 2>&1)"; code=$?
@@ -79,7 +69,7 @@ refused() {  # <label> <path> : `rigs add` exits 3 and nothing changes
     fi
 }
 
-follow() {  # <label> : run the message's own commands, then the rig must load
+follow() {
     local cmds name out
     cmds="$(sed -n 's/^    //p' <<< "$MSG")"
     [[ -n "$cmds" ]] || { bad "$1: the message gives no commands: $MSG"; return; }
@@ -93,8 +83,7 @@ follow() {  # <label> : run the message's own commands, then the rig must load
     if loaded; then ok "the message's commands give a rig that loads: $1"; else bad "$1: does not load"; fi
 }
 
-# ── `rigs add` takes a copy (the copy itself: tests/adopt_test.sh) ──────────
-adopted() {  # <label> <path> : add succeeds with a rig of rigger's own
+adopted() {
     local out code store="$HOME/.local/share/rigger-rigs"
     out="$(rigger rigs add "$2" 2>"$TMP/err")"; code=$?
     if [[ $code == 0 && -f "$store/$out/hypr/hyprland.lua" ]] \
@@ -141,8 +130,7 @@ refused "a cp -a of rigger's folder, with a config of the user's kept" "$HOME/co
 [[ "$MSG" == *"copy of rigger's own folder"* ]] && ok "it says what that copy is" || bad "copy message: $MSG"
 follow "that refusal's command"
 
-# ── refused at preflight ────────────────────────────────────────────────────
-preflight_refuses() {  # <label> <rigs.conf line>
+preflight_refuses() {
     sandbox; config "$C/hypr"; declare_line "$2"
     local out code
     out="$(rigger install 2>&1)"; code=$?
@@ -161,9 +149,7 @@ preflight_refuses() {  # <label> <rigs.conf line>
 preflight_refuses "a line written by hand" "mine = $TMP/$((n + 1))/home/.config/hypr" mine
 preflight_refuses "rigs = ~/.config" 'rigs = ~/.config' hypr
 
-# It also names the line to take out: with the line still first, install would
-# refuse again after every `rigs add`.
-names_line() {  # <label> <rigs.conf text> <expected in the message>
+names_line() {
     sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"
     ln -s "$C/hypr" "$HOME/rigs/linked"
     mkdir -p "$C/rigger"; printf '%s\n' "$2" > "$CONF"
@@ -176,35 +162,29 @@ names_line "a scanned folder" $'rigs = ~/.config\nother = ~/rigs/other' \
     'take out line 1 of '"$TMP/$((n + 1))"'/home/.config/rigger/rigs.conf, or this comes back: "rigs = ~/.config"'
 names_line "a link among good rigs, not the other scan line" $'rigs = ~/none\nrigs = ~/rigs' 'line 2 of '
 
-# A scan line that gives other rigs too: keep the line, take that one entry out.
 sandbox; config "$C/hypr"; good_rig "$HOME/rigs/other"; ln -s "$C/hypr" "$HOME/rigs/linked"
 mkdir -p "$C/rigger"; echo 'rigs = ~/rigs' > "$CONF"
 out="$(rigger switch linked 2>&1)"
 [[ "$out" == *"take $HOME/rigs/linked out of it"* && "$out" != *"take out line"* ]] \
     && ok "a scan with other rigs: names the entry, keeps the line" || bad "scan entry: ${out:0:500}"
 
-# ~/.config as the folder of rigs, with another rig in it: neither the config nor
-# the other rig may be lost by following the advice.
 sandbox; config "$C/hypr"; good_rig "$C/other"; declare_line "rigs = ~/.config"
 out="$(rigger install 2>&1)"
 [[ "$out" == *'instead of line 1 of '*'write a line for each other rig'*'other = '"$C/other"* && "$out" != *"out of it"* ]] \
     && ok "a config found by rigs = ~/.config: the other rigs get their own lines" || bad "scan of ~/.config: ${out:0:600}"
 
-# Following the message to the end gets out of it.
 sandbox; config "$C/hypr"; mkdir -p "$C/rigger"; echo 'mine = ~/.config/hypr' > "$CONF"
 rigger install >/dev/null 2>&1 && bad "a broken first line was accepted"
 rigger rigs add "$C/hypr" >/dev/null 2>&1; sed -i '/^mine/d' "$CONF"
 out="$(rigger install 2>&1)" && loaded && ok "copy added, line removed: install works" || bad "still refused: ${out:0:300}"
 
-# The preflight's message names a command that works.
 sandbox; config "$C/hypr"; declare_line "rigs = ~/.config"
 MSG="$(rigger install 2>&1)"
 out="$(bash -ec "$(sed -n 's/^    //p' <<< "$MSG")" 2>"$TMP/err")" \
     && [[ "$out" == my && -f "$HOME/.local/share/rigger-rigs/my/hypr/hyprland.lua" ]] \
     && ok "the preflight's command adopts the config" || bad "preflight command: $out $(cat "$TMP/err") $MSG"
 
-# ── accepted ────────────────────────────────────────────────────────────────
-accepted() {  # <label> <path> : add succeeds; NAME is the rig's name
+accepted() {
     NAME="$(rigger rigs add "$2" 2>/dev/null)" && ok "accepted: $1" || bad "$1: $NAME"
 }
 
@@ -235,7 +215,6 @@ printf 'broken\n%s\n%s\n' "$C/hypr" "$C/hypr" > "$XDG_STATE_HOME/rigger/active"
 out="$(rigger switch my 2>&1)" && ok "switching from a broken active rig to a good one works" || bad "from broken: $out"
 loaded && ok "and its bind loads" || bad "from broken: does not load"
 
-# ── the walk itself ─────────────────────────────────────────────────────────
 sandbox; ln -s "$HOME/b" "$HOME/a"; ln -s "$HOME/a" "$HOME/b"
 out="$(timeout 60 bash -c 'source "$1/lib/rigs.sh"; source "$1/lib/links.sh"
     rigs_is_riggers_own "$HOME/a"; echo "$?"' _ "$REPO" 2>&1)"

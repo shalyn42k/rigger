@@ -1,16 +1,3 @@
-"""Rig dumps turned into table rows, and the decisions the window makes on them.
-
-Ported from the QML surface's Binds.qml, keeping the two things it learned the
-hard way:
-
-- A row's `keys` is where a bind ENDED UP. A moved key is filed under the
-  rule's destination, while the rule itself is keyed on the combo the rig
-  writes. An edit has to name the rig's combo, or it writes a second rule the
-  rig never triggers.
-- A rig that died mid-load applied no rules, so "which rules matched" is
-  unknown, not "none". Its load error is reported instead of orphans.
-"""
-
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -59,7 +46,6 @@ def build_rows(rigs):
     for r in rigs:
         for bind in r.binds:
             per = by_keys.setdefault(bind["keys"], {})
-            # A submap reuses combos: it never hides the global bind.
             old = per.get(r.name)
             if old is None or not bind.get("submap") or old.get("submap"):
                 per[r.name] = bind
@@ -109,8 +95,6 @@ def visible(row, rig, cat, query):
         hay.append((b.get("dispatcher") or "").lower())
     if any(q in h for h in hay):
         return True
-    # A combo is typed the way it is pressed — "super+q" — and stored spaced
-    # out, so the keys are also compared with every space gone.
     squeezed = q.replace(" ", "")
     return bool(squeezed) and squeezed in row.keys.lower().replace(" ", "")
 
@@ -124,7 +108,6 @@ def remap_for(rig, keys):
 
 def editable_in(row, rig_name):
     bind = row.per.get(rig_name)
-    # "machine" is hypr-local: no remap rule reaches it, so there is nothing to offer.
     return bind is not None and bind.get("owner") not in ("shared", "machine")
 
 
@@ -145,12 +128,11 @@ def undo_cmd(rig, row):
 @dataclass
 class Notice:
     text: str
-    label: str | None = None     # the button that undoes it, when one can
+    label: str | None = None
     argv: list | None = None
 
 
 def dropped_in(rig, keys):
-    """The rule that took `keys` away in this rig, or None."""
     for r in rig.remaps:
         if r.get("drop") and r.get("applied") and r.get("from") == keys:
             return r
@@ -158,11 +140,6 @@ def dropped_in(rig, keys):
 
 
 def notices(rigs):
-    """What is off about each rig, each with its way back where there is one.
-
-    A removed key has no row left to click, so its notice is the only place
-    the removal can be undone from.
-    """
     out = []
     for r in rigs:
         if r.partial:
@@ -184,13 +161,8 @@ def notices(rigs):
     return out
 
 
-# ── the keyboard ──────────────────────────────────────────────────────────
-
 MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
 
-# ANSI, in the key names rigbinds-dump prints — TAB and RETURN upper-case,
-# punctuation by keysym name — or a picked combo would miss its row. Widths are
-# in key units; "" is a gap where a key rigger can't bind (Caps, Shift) would be.
 LAYOUT = [
     [("Escape", 1), ("", 0.5), *((f"F{i}", 1) for i in range(1, 13)), ("", 0.5), ("Print", 1)],
     [("grave", 1), *((str(i), 1) for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]),
@@ -214,7 +186,6 @@ def index(rows):
 
 
 def key_state(by_keys, keys, rig):
-    """free / taken / differs — under one rig, or across all of them (rig None)."""
     row = by_keys.get(keys)
     if row is None or (rig is not None and rig not in row.per):
         return "free", None
@@ -224,13 +195,11 @@ def key_state(by_keys, keys, rig):
 
 
 def density(by_keys, key, rig):
-    """How many modifier combinations use this key."""
     return sum(1 for keys, row in by_keys.items()
                if humanize.split_combo(keys)[1] == key and (rig is None or rig in row.per))
 
 
 def pick_outcome(by_keys, keys, rig, own):
-    """What choosing `keys` for a bind that sits on `own` amounts to."""
     if keys == own:
         return "same", None
     state, row = key_state(by_keys, keys, rig)
@@ -246,33 +215,25 @@ def set_cmd(action, to):
 
 
 def apply_cmd(argv):
-    """A contract edit is applied by re-running the contract; a rig edit is
-    applied while the config is read, so it needs a re-read."""
     return ["kbm", "apply"] if argv[:2] == ["kbm", "set"] else ["kbm", "reload"]
-
-
-# ── the key's panel ───────────────────────────────────────────────────────
 
 
 @dataclass
 class Line:
     rigs: list[str]
-    bind: dict | None            # None: these rigs don't bind the combo
+    bind: dict | None
 
 
 def rig_lines(row, names):
-    """One line per different action: rigs that do the same share it."""
     lines = {}
     for name in names:
         bind = row.per.get(name)
         kind = None
         if bind:
-            # What can be done depends on who owns a bind, so the same
-            # dispatcher from hypr-local or the contract is another line.
             owner = bind.get("owner")
             kind = (bind["dispatcher"], owner if owner in ("shared", "machine") else "rig")
             if kind == ("function", "rig"):
-                kind += (name,)      # all the dump says of any Lua function
+                kind += (name,)
         lines.setdefault(kind, Line([], bind)).rigs.append(name)
     return list(lines.values())
 
@@ -284,13 +245,10 @@ def where_label(rigs, names):
 
 
 def panel_lines(by_keys, rigs, keys, rig_filter):
-    """The panel's lines for a combo, or None when it reads as free."""
     row = by_keys.get(keys)
     if row is None:
         return None
     if rig_filter is not None and rig_filter not in row.per:
-        # Free on the map too, except where the rig had it taken away: that
-        # line is the only way back from here.
         rig = next((r for r in rigs if r.name == rig_filter), None)
         if not (rig and dropped_in(rig, keys)):
             return None
@@ -299,18 +257,18 @@ def panel_lines(by_keys, rigs, keys, rig_filter):
 
 @dataclass
 class Offer:
-    kind: str                    # move, change_key, remove, undo, restore
-    rig: str | None              # None: every rig
+    kind: str
+    rig: str | None
     argv: list | None = None
-    to_argv: Callable | None = None     # for a move: the new combo -> argv
+    to_argv: Callable | None = None
     tip: str = ""
-    does: tuple = ()             # which bind this is, to know it again after a reload
+    does: tuple = ()
 
 
 @dataclass
 class LineOffers:
     offers: list
-    change_in: str = ""          # the rig a line of several acts on
+    change_in: str = ""
     note: str = ""
 
 
@@ -319,8 +277,6 @@ MACHINE_NOTE = ("Set in hypr-local, this machine's own settings. "
 
 
 def line_offers(row, rigs, line, target):
-    """What can be done to one panel line. `target` is the rig it acts on
-    when the line holds it."""
     by_name = {r.name: r for r in rigs}
     order = sorted(line.rigs, key=lambda n: n != target)
     if line.bind is None:
@@ -355,11 +311,6 @@ def line_offers(row, rigs, line, target):
 
 
 def find_offer(by_keys, rigs, keys, rig, kind, target, does):
-    """The same offer in the binds as they are now, or None if it is gone.
-
-    A move waits for a second click, and the binds can be reloaded meanwhile:
-    another bind on the same key is not the one that was being moved.
-    """
     row = by_keys.get(keys)
     if row is None:
         return None
@@ -370,16 +321,14 @@ def find_offer(by_keys, rigs, keys, rig, kind, target, does):
     return None
 
 
-# ── the keyboard map's room ───────────────────────────────────────────────
-
-KEYS_WIDE = 15.0                 # the width of LAYOUT, in key units
-KEY_ASPECT = 0.9                 # a key row's height, in key units
+KEYS_WIDE = 15.0
+KEY_ASPECT = 0.9
 KEY_ROWS = len(LAYOUT) * KEY_ASPECT
 UNIT_MIN, UNIT_MAX = 28, 140
-UNIT_BESIDE = 36                 # smaller keys than this: the panel goes below
-BELOW_GAIN = 1.3                 # as it does when the keys grow this much there
-PANEL_MIN = 160                  # the least height the panel is left below
-GAP = 8                          # between keyboard, legend and panel
+UNIT_BESIDE = 36
+BELOW_GAIN = 1.3
+PANEL_MIN = 160
+GAP = 8
 
 
 def _clamp(value, low, high):
@@ -387,7 +336,6 @@ def _clamp(value, low, high):
 
 
 def key_unit(width, height):
-    """One key unit in the room the keys are given."""
     return _clamp(min(width / KEYS_WIDE, height / KEY_ROWS), UNIT_MIN, UNIT_MAX)
 
 
@@ -400,7 +348,6 @@ def panel_width(width):
 
 
 def narrow(width):
-    """Too narrow for the panel beside the keys, whatever the height."""
     return (width - panel_width(width) - 3 * margin(width)) / KEYS_WIDE < UNIT_BESIDE
 
 
@@ -409,18 +356,13 @@ def below_panel(height):
 
 
 def foot_reserve(u):
-    """The legend's share of the height. Reckoned, not measured: the legend's
-    font follows the keys, and the keys must not follow the legend back."""
     return max(28, round(u * 0.45))
 
 
 def arrange(width, height, panel=True):
-    """(is the panel below, the key unit) for this much room and nothing else,
-    so that a resize can't make the layout depend on how it was reached."""
     m = margin(width)
 
     def unit(across, down):
-        # foot_reserve grows with u, so the height is shared out twice.
         u = key_unit(across, down - foot_reserve(UNIT_MIN))
         return key_unit(across, down - foot_reserve(u))
 
@@ -443,10 +385,8 @@ def panel_font(u):
 
 
 def header_font(width):
-    """The header's font in a large window; 0 leaves the system's."""
     return 0 if width < 1600 else _clamp(15 + (width - 1600) // 300, 15, 20)
 
 
 def bar_rows(width, mods, tools, title):
-    """The header's rows: one when modifiers, title and tools fit side by side."""
     return 1 if width >= mods + tools + title else 2

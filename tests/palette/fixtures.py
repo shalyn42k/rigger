@@ -1,6 +1,3 @@
-"""Made-up rigs for run 4 of tests/qml_load.sh: their palette JSONs and
-wallpapers in the folder given, their `rigger scan` lines on stdout."""
-
 import json
 import struct
 import sys
@@ -11,7 +8,6 @@ out = Path(sys.argv[1])
 
 
 def png(name, *colours):
-    """Vertical stripes of the colours, 64x64."""
     def chunk(kind, body):
         return (struct.pack(">I", len(body)) + kind + body
                 + struct.pack(">I", zlib.crc32(kind + body)))
@@ -39,7 +35,6 @@ keys = ["surface", "surfaceContainer", "surfaceContainerLow", "onSurface",
         "onSurfaceVariant", "primary", "secondaryContainer",
         "onSecondaryContainer", "outline", "outlineVariant", "errorContainer",
         "onErrorContainer"]
-# What is drawn on the surfaces is light, or it would be made so.
 drawn = ("onSurface", "onSurfaceVariant", "primary", "onSecondaryContainer",
          "text", "subtext0", "blue", "subtext1")
 full = {k: "%06x" % (0x102030 + i * 0x050505 + (k in drawn) * 0x909090) for i, k in enumerate(keys)}
@@ -48,7 +43,6 @@ catppuccin = ["base", "surface0", "mantle", "text", "subtext0", "blue", "surface
               "subtext1", "overlay0", "surface2", "red", "maroon"]
 mocha = {k: "#%06x" % (0x203040 + i * 0x070707 + (k in drawn) * 0x808080) for i, k in enumerate(catppuccin)}
 
-# name, wallpaper, role, palette, style
 rigs = [
     ("json-full", red, "", text("full.json", full), "grid"),
     ("json-part", "", "work", text("part.json", {"colours": {

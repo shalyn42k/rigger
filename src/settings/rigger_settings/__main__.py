@@ -1,5 +1,3 @@
-"""rigger settings — `python3 -m rigger_settings`, started by bin/rigger."""
-
 import sys
 
 import gi

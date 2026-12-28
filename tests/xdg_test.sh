@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# With XDG_CONFIG_HOME set, rigger's own files are under it, not under
-# ~/.config: the contract binds and `kbm apply` call them there, as entry.lua
-# does. The switcher's QML is run for real in tests/qml_load.sh; here only that
-# no path in it is built from HOME again.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,10 +16,8 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$2" > "%s/chunk"\n' "$TMP" > "$TMP/fakebin/h
 chmod +x "$TMP/fakebin/hyprctl"
 export PATH="$TMP/fakebin:$PATH"
 
-# A quote and a backslash: the path goes into Lua and into a shell.
 export XDG_CONFIG_HOME="$TMP/it's a \\config"
 
-# The commands the contract binds would run.
 commands() {
     BINDS="$REPO/.config/hypr-shared/contract-binds.lua" lua -e '
         hl = { unbind = function() end, bind = function() end,

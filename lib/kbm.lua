@@ -1,9 +1,3 @@
--- The bind manager's logic: reading the contract and editing it safely.
---
--- Writes ONLY to contract.conf, a file that belongs to the switcher. It
--- deliberately never writes into rigs: serpantinum keeps its default binds in a
--- vendored submodule, and updating the rig checks it out again — an
--- edit there would only last until the next rig update.
 local contract = require("contract")
 local rigs     = require("rigs")
 local rigload  = require("rigload")
@@ -11,9 +5,6 @@ local combo    = require("combo")
 
 local M = {}
 
--- The edit is checked on a COPY and replaces the real file only as a whole, and
--- only once parsing succeeded. A broken contract.conf breaks the compositor's
--- config load, i.e. it costs a session.
 function M.set(action, keys, path)
     path = path or contract.default_path()
     local entries = contract.read(path)
@@ -36,8 +27,6 @@ function M.set(action, keys, path)
         end
     end
 
-    -- Rewrite ONLY the action's line: comments, order and the other lines' flags
-    -- are part of a file that also gets edited by hand.
     local lines = {}
     local f = assert(io.open(path, "r"))
     for line in f:lines() do lines[#lines + 1] = line end
@@ -75,16 +64,12 @@ function M.set(action, keys, path)
         error(("couldn't write %s: %s"):format(tmp, tostring(cerr)), 0)
     end
 
-    -- Check the result BEFORE replacing: parsing a copy is cheaper than fixing a
-    -- session.
     local ok, err = pcall(contract.read, tmp)
     if not ok then
         os.remove(tmp)
         error("the edit would make the file unreadable: " .. tostring(err), 0)
     end
 
-    -- A failed rename used to look like success: `kbm set` printed the new combo
-    -- over a file that never changed.
     local moved, rwhy = os.rename(tmp, path)
     if not moved then
         os.remove(tmp)
@@ -93,15 +78,12 @@ function M.set(action, keys, path)
     return wanted
 end
 
--- Whether some rig has the combo taken by its own bind. Not a ban but a warning:
--- the contract loads last and wins, but the rig's action silently disappears.
 function M.rig_conflicts(keys)
     local wanted = combo.normalize(keys)
     local hits, seen = {}, {}
     for _, rig in ipairs(rigs.list()) do
         local binds = rigload.load(rig.name)
         for _, b in ipairs(binds) do
-            -- hypr-local is read with every rig, and it is one file: said once.
             local machine = b.owner == "machine"
             if combo.normalize(b.keys) == wanted and b.owner ~= "shared" and not b.submap
                 and not (machine and seen[b.render]) then

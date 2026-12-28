@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# rigdo reports an action that fails fast, leaves a slow one running, and shows
-# whatever the action printed as plain text. Sandboxed: a fake notify-send that
-# records its arguments, a fake rig whose actions are tiny scripts.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +14,6 @@ export XDG_STATE_HOME="$HOME/.local/state"
 export XDG_RUNTIME_DIR="$TMP/runtime"
 mkdir -p "$XDG_CONFIG_HOME/rigger" "$XDG_STATE_HOME/rigger" "$XDG_RUNTIME_DIR" "$TMP/fakebin"
 
-# notify-send writes one line per call: its arguments separated by " | ".
 cat > "$TMP/fakebin/notify-send" <<EOS
 #!/bin/sh
 printf '%s\n' "\$*" >> "$TMP/notes.log"
@@ -98,8 +94,6 @@ run absent
 [ "$RC" -eq 0 ] && grep -q 'has no "absent" action' "$TMP/notes.log" && ok "hint unchanged" || bad "rc=$RC notes: $(cat "$TMP/notes.log")"
 
 echo "9. stderr is read as it comes, not kept"
-# An action that stays for hours must not fill the runtime folder with what it
-# prints: it writes into a pipe, and one line is all that is kept.
 action pipe "readlink /proc/self/fd/2 > '$TMP/fd2'; exit 0"
 run pipe
 [[ "$(cat "$TMP/fd2")" == pipe:* ]] && ok "stderr is a pipe" || bad "stderr is $(cat "$TMP/fd2")"
@@ -112,25 +106,20 @@ for _ in $(seq 100); do [ -f "$TMP/stays.out" ] && break; sleep 0.05; done
 [ -f "$TMP/stays.out" ] && ok "it goes on writing to stderr after rigdo returned" || bad "it died"
 nothing_left && ok "and nothing is written any more" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
 
-# Pauses longer than the reader waits for: it must still be there after each.
 action pauses "for i in 1 2 3 4 5; do echo tick >&2 || exit 1; sleep 0.2; done; echo alive > '$TMP/pauses.out'"
 RIGDO_WATCH=0.1 run pauses
 for _ in $(seq 100); do [ -f "$TMP/pauses.out" ] && break; sleep 0.05; done
 [ -f "$TMP/pauses.out" ] && ok "a program that writes now and then is not cut off" || bad "it died"
 
-# Leaving while the action writes without a pause: the reader must not put a file
-# back into a folder that is being removed.
 action chatter 'end=$((SECONDS + 3)); while [ $SECONDS -lt $end ]; do echo tick; done >&2'
 for _ in $(seq 40); do RIGDO_WATCH=0.05 bash "$REPO/bin/rigdo" chatter 2>> "$TMP/chatter.err" & done
 wait
 nothing_left && [ ! -s "$TMP/chatter.err" ] && ok "a chatty action: no folder is left, 40 of 40" \
     || bad "left: $(ls "$XDG_RUNTIME_DIR" | wc -l) folders; $(head -1 "$TMP/chatter.err")"
 rm -rf "${XDG_RUNTIME_DIR:?}"/rigdo.*
-# rigdo has left them running, and forty busy loops would slow what is timed next.
 pkill -f "$rig/actions/chatter"
 for _ in $(seq 100); do pgrep -f "$rig/actions/chatter" >/dev/null || break; sleep 0.05; done
 
-# A grandchild that holds stderr: the pipe never ends, the line is still shown.
 action held "echo 'the parent failed' >&2; sleep 5 >/dev/null & echo \$! > '$TMP/held.pid'; exit 3"
 start=$(now)
 run held
@@ -143,9 +132,6 @@ action flood 'head -c 1000000 /dev/zero | tr "\0" x | fold -w 100 >&2; echo >&2;
 run flood
 grep -q 'flood in alpha failed: the last one$' "$TMP/notes.log" && ok "1 MB of stderr: the last line is right" || bad "notes: $(cut -c1-300 "$TMP/notes.log")"
 
-# The reader must keep up: a slow one holds the action, which then outlives the
-# watch and is taken for a launcher that stays. Measured against a reader that
-# does nothing, on the same machine.
 many='head -c 60000000 /dev/zero | tr "\0" x | fold -w 100'
 action torrent "$many >&2; echo >&2; echo 'the last of many' >&2; exit 1"
 start=$(now); eval "$many" | gawk '{ x = $0 }'; bare=$(since "$start")
@@ -153,7 +139,6 @@ start=$(now); RIGDO_WATCH=60 run torrent; took=$(since "$start")
 grep -q 'torrent in alpha failed: the last of many$' "$TMP/notes.log" && ok "60 MB of stderr: the last line is right" || bad "notes: $(cut -c1-300 "$TMP/notes.log")"
 awk -v t="$took" -v b="$bare" 'BEGIN { exit !(t < 3 * b + 0.7) }' && ok "and the action is not held (${took}s, ${bare}s with no reader)" || bad "held: ${took}s, ${bare}s with no reader"
 
-# A shell that said something once and then runs for hours: its reader sleeps.
 action silent 'echo once >&2; exec sleep 3'
 RIGDO_WATCH=0.1 run silent
 sleep 0.3
@@ -173,7 +158,6 @@ action long 'printf "%0300d\n" 0 >&2; exit 1'
 run long
 grep -qE 'failed: 0{200}$' "$TMP/notes.log" && ok "a long line is cut at 200" || bad "notes: $(cat "$TMP/notes.log")"
 
-# Faster than the reader starts.
 action quick 'echo quick >&2; exit 1'
 missed=0
 for _ in $(seq 20); do run quick; grep -q 'quick in alpha failed: quick' "$TMP/notes.log" || missed=$((missed + 1)); done
@@ -181,8 +165,6 @@ for _ in $(seq 20); do run quick; grep -q 'quick in alpha failed: quick' "$TMP/n
 nothing_left && ok "nothing left in XDG_RUNTIME_DIR" || bad "left: $(ls -R "$XDG_RUNTIME_DIR")"
 
 echo "10. no XDG_RUNTIME_DIR: nothing in /tmp"
-# /tmp is everyone's: a folder the reader still writes into after rigdo has
-# removed it could be made again by someone else, with a link inside.
 in_tmp() { ls -d /tmp/rigdo.* 2>/dev/null | LC_ALL=C sort; }
 action where "ls -d /tmp/rigdo.* > '$TMP/in-tmp' 2>/dev/null; ls -d '$XDG_STATE_HOME'/rigger/rigdo.* > '$TMP/in-state' 2>/dev/null; echo 'no runtime dir' >&2; exit 1"
 before="$(in_tmp)"
@@ -193,8 +175,6 @@ grep -q 'where in alpha failed: no runtime dir' "$TMP/notes.log" && ok "the acti
 [ -s "$TMP/in-state" ] && ok "it is in rigger's state folder" || bad "no folder in the state folder"
 [ -z "$(ls -d "$XDG_STATE_HOME"/rigger/rigdo.* 2>/dev/null)" ] && ok "and gone afterwards" || bad "left: $(ls "$XDG_STATE_HOME/rigger")"
 
-# Nowhere to make it: the action runs as it is, not watched.
-# (The active rig is then found through the old "active =" line.)
 export XDG_STATE_HOME="$TMP/state-file"
 : > "$XDG_STATE_HOME"
 printf 'active = %s\n' "$TMP/active-link" >> "$XDG_CONFIG_HOME/rigger/rigs.conf"

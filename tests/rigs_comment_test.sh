@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# A comment at the end of a rigs.conf line. A "#" at the start of a line, or one
-# after a space or tab, starts a comment; a "#" inside a word stays. Both parsers
-# (lib/rigs.sh and lib/rigs.lua) and the registry editor (lib/rigreg.lua) must
-# read the file the same way.
-#
-# Sandboxed HOME/XDG_*, exported from inside this script.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,7 +52,6 @@ grep -q "^Hash	$TMP/dots#2	" <<<"$lua_out" && ok "lua: a # inside a word stays" 
 [[ "$(rigs_directive dotfiles)" == "$TMP/df" ]] && ok "bash: dotfiles directive without its comment" || bad "bash dotfiles: $(rigs_directive dotfiles)"
 [[ "$(rigs_directive active)" == "$TMP/act#1" ]] && ok "bash: directive keeps a # inside a word" || bad "bash active: $(rigs_directive active)"
 
-# ── the editor: a rename keeps the comment and every other line ─────────────
 before_other="$(grep -v '^Work' "$CONF")"
 "$REPO/bin/rigger" rigs rename Work Job >/dev/null 2>&1
 grep -q "^Job = $TMP/work[[:space:]]*# tab before the comment$" "$CONF" \
