@@ -35,10 +35,9 @@ ShellRoot {
     property string fromName: ""
     property int direction: 1
 
-    readonly property var stageOrder: ["preflight", "links", "settings", "animations", "rules", "reload", "theme", "daemons", "hooks"]
+    readonly property var stageOrder: ["preflight", "links", "reload", "theme", "daemons", "hooks"]
     property var stageState: ({
-        preflight: "pending", links: "pending", settings: "pending", animations: "pending",
-        rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
+        preflight: "pending", links: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
     })
     property bool anyFailed: false
     property bool kept: false
@@ -160,8 +159,7 @@ ShellRoot {
         root.target = name;
         root.direction = root.computeDirection(root.fromName, root.target);
         root.stageState = {
-            preflight: "pending", links: "pending", settings: "pending", animations: "pending",
-            rules: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
+            preflight: "pending", links: "pending", reload: "pending", theme: "pending", daemons: "pending", hooks: "pending"
         };
         root.anyFailed = false;
         root.problem = "";

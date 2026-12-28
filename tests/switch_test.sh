@@ -299,8 +299,8 @@ OUT="$(WAYLAND_DISPLAY=test HYPRLAND_INSTANCE_SIGNATURE=test "$REPO/bin/rigger" 
 [ -f "$ls_file" ] && ok "last-switch exists" || bad "no last-switch"
 head -n 1 "$ls_file" | grep -Eq '^switch alpha -> beta [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4}$' \
     && ok "the header names old and new and the time" || bad "header: $(head -n 1 "$ls_file")"
-stages="$(awk '$1 ~ /^(health|preflight|links|settings|animations|rules|reload|theme|daemons|hooks)$/ {printf "%s ", $1}' "$ls_file")"
-[ "$stages" = "health preflight links settings animations rules reload theme daemons hooks " ] \
+stages="$(awk '$1 ~ /^(health|preflight|links|reload|theme|daemons|hooks)$/ {printf "%s ", $1}' "$ls_file")"
+[ "$stages" = "health preflight links reload theme daemons hooks " ] \
     && ok "one line per stage, in order" || bad "stages: $stages"
 badlines="$(grep -vE '^(switch |active )' "$ls_file" | grep -vE '^[a-z.]+ (ok|warn|fail|skip) [0-9]+ [0-9]+ [0-9]+$' || true)"
 [ -z "$badlines" ] && ok "every stage line has five fields with integer ms" || bad "malformed: $badlines"

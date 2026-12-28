@@ -118,14 +118,6 @@ stage() {
     fi
 }
 
-apply_chunk() {
-    local name="$1" chunk
-    chunk="$(rig_file "$name" "$2")" || return 0
-    have_session || return 0
-    chunk="${chunk//\\/\\\\}"; chunk="${chunk//\'/\\\'}"
-    hyprctl eval "dofile('$chunk')" >/dev/null
-}
-
 apply_reload() {
     have_session || return 0
     rm -f -- "$(rigger_state_dir)/last-error"
@@ -400,9 +392,6 @@ cmd_switch() {
         exit 1
     fi
 
-    stage settings   apply_chunk "$name" settings-runtime.lua
-    stage animations apply_chunk "$name" animations-runtime.lua
-    stage rules      apply_chunk "$name" rules-runtime.lua
     stage reload     apply_reload
     stage theme      apply_theme "$name"
     stage daemons    apply_daemons "$old" "$name"

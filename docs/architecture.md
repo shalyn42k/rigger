@@ -161,12 +161,11 @@ something was not its shell.
 2. **links** — write `active.new`, the record and the manifest; remove the
    old rig's symlinks, make the new ones; rename `active.new`; for another rig,
    remove `autostart` and `env`. The only step whose failure aborts the switch.
-3. **settings, animations, rules** — runtime chunks, if the rig has them.
-4. **reload** — `hyprctl reload`. Hyprland runs `entry.lua` again in a fresh
+3. **reload** — `hyprctl reload`. Hyprland runs `entry.lua` again in a fresh
    Lua state, so the old rig's binds are simply gone.
-5. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
+4. **theme** — the rig's `theme/apply`, then running GTK apps and kitty are
    told to re-read their colours.
-6. **daemons** — move the person's programs out of the old rig's scopes
+5. **daemons** — move the person's programs out of the old rig's scopes
    (`lib/programs.sh`), stop what only the old rig started, start what the new one
    needs, leave running what both share. When the rig really changes (told by
    `session`), the notification daemon's user service is stopped between the
@@ -175,7 +174,7 @@ something was not its shell.
    may be the session's own unit and is left alone. A notify-send before the
    new shell is up starts the service again. Players that were Playing before the
    stop and pause during it are sent Play (`lib/players.sh`).
-7. **hooks** — the user's `post-switch`.
+6. **hooks** — the user's `post-switch`.
 
 `install.sh`, updating a clone inside a session, runs one `hyprctl reload` when
 `hyprctl configerrors` names `hyprland.lua`: Hyprland may have read `entry.lua`
