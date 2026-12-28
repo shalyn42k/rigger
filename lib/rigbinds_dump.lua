@@ -1,6 +1,4 @@
 local rigload = require("rigload")
-local rigs    = require("rigs")
-local twins   = require("twins")
 local combo   = require("combo")
 local json    = require("json")
 
@@ -20,7 +18,6 @@ end
 
 function M.build(rig)
     local CONTRACT = contract_actions()
-    local declared = twins.read(rigs.path(rig) .. "/twins")
     local binds, partial, remaps, remap_error, local_error = rigload.load(rig)
 
     local out = {}
@@ -31,8 +28,6 @@ function M.build(rig)
         local named = (b.render or ""):match("rigdo'?%s+'?([%w_-]+)")
         if named and CONTRACT[named] then
             action, source = named, "contract"
-        elseif declared[keys] then
-            action, source = declared[keys], "twin"
         end
 
         out[#out + 1] = {

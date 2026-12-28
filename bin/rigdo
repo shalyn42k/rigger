@@ -6,20 +6,6 @@ source "$RIGGER/lib/rigs.sh"
 
 hint() { notify-send -u low "rigdo" "$1"; }
 
-twin_hint() {
-    local rig="$1" want="$2" dir
-    dir="$(rigs_path "$rig")" || return 0
-    [[ -f "$dir/twins" ]] || return 0
-    awk -v want="$want" '
-        /^[[:space:]]*#/ { next }
-        $1 == want { $1 = ""; sub(/^[[:space:]]+/, ""); print; exit }
-    ' "$dir/twins"
-}
-
-if [[ -n "${RIGDO_SOURCE_ONLY:-}" ]]; then
-    return 0
-fi
-
 action="${1:-}"
 [[ -n "$action" ]] || { echo "usage: rigdo <action>" >&2; exit 1; }
 
@@ -97,9 +83,4 @@ if [[ -x "$cmd" ]]; then
     exit "$rc"
 fi
 
-twin="$(twin_hint "$rig" "$action")"
-if [[ -n "$twin" ]]; then
-    hint "\"$action\" in rig \"$rig\" is on $twin"
-else
-    hint "rig \"$rig\" has no \"$action\" action"
-fi
+hint "rig \"$rig\" has no \"$action\" action"
