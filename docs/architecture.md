@@ -255,7 +255,8 @@ and on `hyprland.start` calls `rigger login` for daemons, theme and hook.
   notification, not a session without keys.
 - **Rigger's own two keys depend on nothing the user edits.** `contract-binds.lua`
   binds the switcher and the settings first, then the shared keys if
-  `contract.conf` can be read, each on its own, and only then reports an error. If that file or
+  `contract.conf` can be read, and only then reports the error. A combo with no such
+  key costs nothing else: Hyprland skips it and names it in `hyprctl configerrors`. If that file or
   `contract.lua` is broken itself, `entry.lua` binds the two, taking off first what
   a half-done load may have left.
 - **The settings window is started, not checked.** What it needs is looked for only
