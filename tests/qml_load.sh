@@ -28,12 +28,6 @@ problems() {
 }
 
 mapfile -t top < <(cd "$REPO/src/switch" && ls ./*.qml | sed 's|^\./||; s|\.qml$||' | grep -vx shell)
-mapfile -t trans < <(cd "$REPO/src/switch/transitions" 2>/dev/null && ls ./*.qml 2>/dev/null | sed 's|^\./||; s|\.qml$||')
-
-if (( ${#trans[@]} == 0 )); then
-    bad "src/switch/transitions has no transition files"
-    exit 1
-fi
 
 for n in "${top[@]}"; do
     if [[ "$n" == Quantizer ]] && grep -q '"Quantizer\.qml"' "$REPO/src/switch/Palettes.qml"; then continue; fi
@@ -67,36 +61,25 @@ else
 fi
 
 cp -rL "$REPO/src/switch" "$tmp/harness"
-{
-    echo 'import Quickshell'
-    echo 'import QtQuick'
-    echo 'ShellRoot {'
-    for n in "${trans[@]}"; do
-        id="r_${n//-/_}"
-        echo "    Reveal { id: $id; visible: true; width: 200; height: 120; output: \"t\"; wallpaper: \"\""
-        echo "        stageState: ({a: \"ok\", b: \"pending\"}); stageOrder: [\"a\", \"b\"]; name: \"$n\" }"
-    done
-    echo '    Timer { interval: 700; running: true; onTriggered: {'
-    for n in "${trans[@]}"; do
-        id="r_${n//-/_}"
-        echo "        console.log(\"HARNESS $n loaded=\" + $id.loaded + \" progress=\" + $id.progress);"
-    done
-    echo '        Qt.quit(); } }'
-    echo '}'
-} > "$tmp/harness/shell.qml"
+cat > "$tmp/harness/shell.qml" <<'QML'
+import Quickshell
+import QtQuick
+ShellRoot {
+    Reveal { id: r; visible: true; width: 200; height: 120; output: "t"; wallpaper: ""
+        stageState: ({a: "ok", b: "pending"}); stageOrder: ["a", "b"] }
+    Timer { interval: 700; running: true; onTriggered: {
+        console.log("HARNESS sweep progress=" + r.progress);
+        Qt.quit(); } }
+}
+QML
 out="$(timeout 30 "$QS" -p "$tmp/harness" 2>&1)"
 rc=$?
 probs="$(printf '%s\n' "$out" | problems)"
-for n in "${trans[@]}"; do
-    line="$(printf '%s\n' "$out" | strip | grep -E "HARNESS $n loaded=" || true)"
-    if [[ "$line" == *"loaded=true"* ]]; then
-        ok "src/switch/transitions/$n.qml: loads"
-    else
-        bad "src/switch/transitions/$n.qml did not load (exit $rc)" "${line:-no answer from the harness}"
-    fi
-done
-if [[ -n "$probs" ]]; then
-    bad "the loader reported problems" "$probs"
+line="$(printf '%s\n' "$out" | strip | grep -oE 'HARNESS sweep progress=0\.[0-9]+' || true)"
+if [[ -n "$line" && -z "$probs" ]]; then
+    ok "src/switch/Sweep.qml: loads, and the edge moves"
+else
+    bad "src/switch/Sweep.qml did not load or its edge stands still (exit $rc)" "$probs" "$(printf '%s\n' "$out" | strip | tail -5)"
 fi
 
 away="$tmp/elsewhere"

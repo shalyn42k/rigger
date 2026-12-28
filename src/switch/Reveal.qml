@@ -7,7 +7,6 @@ Item {
     required property string wallpaper
     required property var stageState
     required property var stageOrder
-    property string name: "sweep"
     property real expectedMs: 0
     property real startedAt: 0
     property string style: "drift"
@@ -16,7 +15,6 @@ Item {
     property bool relogin: false
     property bool failed: false
     property bool finished: false
-    property bool settling: false
 
     Frame {
         id: probe
@@ -35,12 +33,6 @@ Item {
         ? reveal.reported
         : Math.min(reveal.reported, reveal.firstFail + 1)
 
-    readonly property bool nameOk: /^[a-z0-9-]+$/.test(reveal.name)
-    property bool broken: false
-    readonly property string effective: reveal.nameOk && !reveal.broken ? reveal.name : "sweep"
-    onNameChanged: reveal.broken = false
-
-    readonly property bool loaded: loader.status === Loader.Ready && reveal.effective === reveal.name
     readonly property var current: loader.item
     readonly property bool covered: reveal.current ? reveal.current.covered : false
     readonly property real progress: reveal.current ? reveal.current.progress : 0
@@ -49,32 +41,21 @@ Item {
         id: loader
         anchors.fill: parent
         active: reveal.visible
-        source: "transitions/" + reveal.effective + ".qml"
-        onStatusChanged: {
-            if (loader.status === Loader.Error && reveal.effective !== "sweep") {
-                console.warn("rigger: transition \"" + reveal.effective + "\" did not load, using sweep");
-                reveal.broken = true;
-            }
+        sourceComponent: Sweep {
+            frameSource: reveal.framePresent ? probe.source : ""
+            wallpaper: reveal.wallpaper
+            landed: reveal.landed
+            total: reveal.total
+            failed: reveal.failed
+            finished: reveal.finished
+            startedAt: reveal.startedAt
+            expectedMs: reveal.expectedMs
+            style: reveal.style
+            direction: reveal.direction
+            accent: reveal.accent
+            relogin: reveal.relogin
+            hasStages: reveal.stageOrder.length > 0
+            failColor: Tokens.c.onErrorContainer
         }
     }
-
-    Binding { target: loader.item; property: "frameSource"; value: reveal.framePresent ? probe.source : ""; when: loader.item !== null }
-    Binding { target: loader.item; property: "wallpaper"; value: reveal.wallpaper; when: loader.item !== null }
-    Binding { target: loader.item; property: "landed"; value: reveal.landed; when: loader.item !== null }
-    Binding { target: loader.item; property: "total"; value: reveal.total; when: loader.item !== null }
-    Binding { target: loader.item; property: "failed"; value: reveal.failed; when: loader.item !== null }
-    Binding { target: loader.item; property: "finished"; value: reveal.finished; when: loader.item !== null }
-    Binding { target: loader.item; property: "startedAt"; value: reveal.startedAt; when: loader.item !== null }
-    Binding { target: loader.item; property: "expectedMs"; value: reveal.expectedMs; when: loader.item !== null }
-    Binding { target: loader.item; property: "style"; value: reveal.style; when: loader.item !== null }
-    Binding { target: loader.item; property: "direction"; value: reveal.direction; when: loader.item !== null }
-    Binding { target: loader.item; property: "accent"; value: reveal.accent; when: loader.item !== null }
-    Binding { target: loader.item; property: "relogin"; value: reveal.relogin; when: loader.item !== null }
-    Binding { target: loader.item; property: "settling"; value: reveal.settling; when: loader.item !== null }
-    Binding { target: loader.item; property: "hasStages"; value: reveal.stageOrder.length > 0; when: loader.item !== null }
-    Binding { target: loader.item; property: "failColor"; value: Tokens.c.onErrorContainer; when: loader.item !== null }
-    Binding { target: loader.item; property: "inkColor"; value: Tokens.c.onSurface; when: loader.item !== null }
-    Binding { target: loader.item; property: "markColor"; value: Tokens.c.primary; when: loader.item !== null }
-    Binding { target: loader.item; property: "stepMs"; value: Tokens.durDecel; when: loader.item !== null }
-    Binding { target: loader.item; property: "stepCurve"; value: Tokens.decelCurve; when: loader.item !== null }
 }

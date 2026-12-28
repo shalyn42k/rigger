@@ -1,42 +1,18 @@
-# Transitions, colours, logos
+# Colours, logos
 
 <!-- Checked against the code at 0.7.3. -->
 
 [Back to the README](../README.md)
 
-## Choosing how a switch looks
+## What a switch looks like
 
-The switcher plays one of four transitions while a switch runs:
+The old desktop is swept away from one side. The edge moves fast at first and
+slows down, and arrives about when the new desktop is drawn; its pace comes from
+how long your last switches to that rig took. The new wallpaper then holds until
+the new shell has drawn the same one on every screen.
 
-| Name | What you see |
-| :--- | :--- |
-| `sweep` (default) | The old desktop is swept away from one side. The edge moves fast at first and slows down, and arrives about when the new desktop is drawn; the new wallpaper then holds until the new shell has drawn the same one |
-| `snap` | A quick sweep (about 0.6 s), then the new wallpaper drifts slowly with a thin progress mark until the new shell is up |
-| `stages` | The edge advances one step each time a stage of the switch finishes, and never moves on its own |
-| `none` | No sweep: the new wallpaper cuts in at once and holds |
-
-Write the name, alone, in a file called `transition`. The first file found wins:
-
-1. `~/.config/rigger/rigs/<rig>/transition`, your choice for switching to that rig;
-2. `transition` in the rig's own folder, the rig author's choice (rigger only
-   reads it);
-3. `~/.config/rigger/transition`, your choice for every rig;
-4. otherwise `sweep`.
-
-Blank lines and lines starting with `#` are ignored. A word that is not one of
-the four is reported on stderr by `rigger transition`, and the switch plays
-`sweep`. The settings window's Rigs dialog sets the per-rig and the global file
-for you (`Default` removes the file); `rigger rigs transition <rig | --global>
-<name | ->` does the same from a shell.
-
-`rigger transition <rig>` prints what the switcher will do for a switch to that
-rig, as `<name> <milliseconds>`. The number is how long such a switch usually
-takes to put the new wallpaper on screen (the median over your last ten
-switches to that rig, from `~/.local/state/rigger/last-switch*`; 0 with no
-history), which `sweep` uses to set its pace.
-
-Whatever the transition, the overlay leaves only when the new rig's wallpaper is
-on every screen; that part is not a choice.
+A `transition` file left from an older rigger is not read any more; you can
+delete it.
 
 ## The switcher's colours
 

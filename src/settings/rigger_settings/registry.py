@@ -1,6 +1,3 @@
-import re
-from pathlib import Path
-
 
 def dirs(rig):
     excluded = set(rig.get("exclude") or [])
@@ -64,53 +61,3 @@ def art_cmd(rig, kind, path):
 
 def chosen(path, rig, kind, config_home):
     return bool(path) and path.startswith(f"{config_home}/rigger/rigs/{rig}/{kind}.")
-
-
-_KNOWN_TRANSITIONS = ("sweep", "snap", "stages", "none")
-
-
-def transition_names(root):
-    found = set()
-    folder = Path(root) / "src" / "switch" / "transitions"
-    if folder.is_dir():
-        for f in folder.glob("*.qml"):
-            if re.fullmatch(r"[a-z0-9-]+", f.stem):
-                found.add(f.stem)
-    known = [n for n in _KNOWN_TRANSITIONS if n in found]
-    return known + sorted(found - set(known))
-
-
-def parse_transition(text):
-    for line in text.splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            return line
-    return ""
-
-
-def transition_file(rig, config_home):
-    base = Path(config_home) / "rigger"
-    if rig is None:
-        return base / "transition"
-    if rig in ("", ".", "..") or "/" in rig:
-        return None
-    return base / "rigs" / rig / "transition"
-
-
-def read_transition(rig, config_home):
-    path = transition_file(rig, config_home)
-    if path is None:
-        return ""
-    try:
-        return parse_transition(path.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
-        return ""
-
-
-def transition_cmd(rig, name):
-    return ["rigger", "rigs", "transition", rig if rig is not None else "--global",
-            name if name else "-"]
-
-
-def transition_index(value, names):
-    return names.index(value) + 1 if value in names else 0

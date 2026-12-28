@@ -48,8 +48,7 @@ looks is your choice: see [Choosing how a switch looks](looks.md#choosing-how-a-
   and shrink with the window; where that leaves them larger, as in a narrow or
   tall window, the panel goes below them.
 - **Folder button.** Add a rig by picking its folder, rename it, or switch to it.
-  Also here: a rig's logo and wallpaper, the transition for every rig, and one
-  per rig.
+  Also here: a rig's logo and wallpaper.
 - **Health button.** Shows whether anything is wrong with your setup. It turns
   into a warning sign when something needs attention.
 
@@ -78,8 +77,6 @@ rigger rigs exclude <rig> <dir>  don't link this folder of the rig into ~/.confi
 rigger rigs include <rig> <dir>  link it again
 rigger rigs logo <rig> <file | ->        choose the logo the switcher shows
 rigger rigs wallpaper <rig> <file | ->   choose the wallpaper the switcher shows
-rigger transition <rig> the look a switch to that rig plays, and its usual duration
-rigger rigs transition <rig | --global> <name | ->   choose that look
 rigger doctor           check what's wrong, if anything
 rigger check <name>     list what a rig asks for and this machine lacks
 rigger uninstall        undo everything; --force doesn't ask

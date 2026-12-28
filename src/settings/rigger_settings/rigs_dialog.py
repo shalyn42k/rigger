@@ -14,8 +14,6 @@ def _plain(row):
 
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 
-_TRANSITION_HELP = "Default: the rig's own choice, else the one for every rig, else sweep"
-
 _NONE = {
     "logo": "none found — the switcher shows the rig's first letter",
     "wallpaper": "none found — the switch reveals no wallpaper",
@@ -63,8 +61,6 @@ class RigsDialog(Adw.Dialog):
         self.toasts = Adw.ToastOverlay(child=view)
         self.set_child(self.toasts)
         self.group = None
-        self.global_group = None
-        self.names = registry.transition_names(commands._root())
         self.queue, self.busy, self.wrote = [], False, False
         self.expanded = set()
         self.reload()
@@ -85,16 +81,8 @@ class RigsDialog(Adw.Dialog):
 
     def _listed(self, code, out, err, art=None):
         art = art or {}
-        if self.global_group:
-            self.page.remove(self.global_group)
         if self.group:
             self.page.remove(self.group)
-        self.global_group = Adw.PreferencesGroup(
-            title="Switching",
-            description="How the switcher changes from one rig to another. A rig can "
-                        "choose its own below; the rig's author may have chosen one too.")
-        self.global_group.add(self._transition_row(None))
-        self.page.add(self.global_group)
         self.group = Adw.PreferencesGroup(
             description="A rig is a folder with a Hyprland config inside. "
                         "Switches on mark which of its directories go to ~/.config.")
@@ -138,7 +126,6 @@ class RigsDialog(Adw.Dialog):
         row.add_row(rename)
         row.add_row(self._art_row(name, "logo", art.get("logo", "")))
         row.add_row(self._art_row(name, "wallpaper", art.get("wallpaper", "")))
-        row.add_row(self._transition_row(name))
 
         for d, on in registry.dirs(rig):
             sw = _plain(Adw.SwitchRow())
@@ -148,26 +135,6 @@ class RigsDialog(Adw.Dialog):
             sw.connect("notify::active",
                        lambda s, _p, d=d: self._toggled(s, name, d))
             row.add_row(sw)
-        return row
-
-    def _transition_row(self, rig):
-        row = _plain(Adw.ComboRow())
-        row.set_title("Transition" if rig else "Transition for every rig")
-        row.set_subtitle(_TRANSITION_HELP if rig else "Default: sweep")
-        choices = ["Default"] + self.names
-        row.set_model(Gtk.StringList.new(choices))
-        row.set_selected(registry.transition_index(
-            registry.read_transition(rig, CONFIG_HOME), self.names))
-        who = f"{rig}'s" if rig else "every rig's"
-
-        def changed(r, _p):
-            i = r.get_selected()
-            if i == Gtk.INVALID_LIST_POSITION:
-                return
-            name = self.names[i - 1] if i > 0 else None
-            self._write(registry.transition_cmd(rig, name),
-                        f"{who} transition is {name}" if name else f"{who} transition is the default")
-        row.connect("notify::selected", changed)
         return row
 
     def _art_row(self, name, kind, path):

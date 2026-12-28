@@ -2,7 +2,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIRS=("shared" "switch" "switch/transitions")
+DIRS=("shared" "switch")
 QMLLINT="$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)"
 
 if [[ ! -x "$QMLLINT" ]]; then

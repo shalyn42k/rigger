@@ -28,18 +28,7 @@ ShellRoot {
     property int askCode: 0
     property var askNeeds: []
 
-    property string transitionName: "sweep"
-    property real transitionMs: 0
-
-    function transitionAnswer(text) {
-        if (root.quitting)
-            return;
-        const m = /^([a-z0-9-]+) ([0-9]{1,9})$/.exec(text.trim());
-        if (!m)
-            return;
-        root.transitionName = m[1];
-        root.transitionMs = parseInt(m[2], 10);
-    }
+    property real usualMs: 0
 
     property string phase: "picker"
     property string target: ""
@@ -182,8 +171,7 @@ ShellRoot {
         root.kept = false;
         root.switchDone = false;
         root.switchT0 = Date.now();
-        root.transitionName = "sweep";
-        root.transitionMs = 0;
+        root.usualMs = 0;
         phase = "transition";
 
         root.baseBg = ({});
@@ -194,8 +182,8 @@ ShellRoot {
 
         root.launchSwitch(name, force);
 
-        transitionProc.command = [Rigs.bin + "rigger", "transition", name];
-        transitionProc.running = true;
+        usualProc.command = [Rigs.bin + "rigger", "usual", name];
+        usualProc.running = true;
 
         tailProc.command = ["timeout", "120", "tail", "-n", "+1", "-F", root.logPath];
         tailProc.running = true;
@@ -260,10 +248,10 @@ ShellRoot {
     }
 
     Process {
-        id: transitionProc
+        id: usualProc
         running: false
         stdout: StdioCollector {
-            onStreamFinished: root.transitionAnswer(this.text)
+            onStreamFinished: root.usualMs = parseInt(this.text, 10) || 0
         }
     }
 
@@ -481,9 +469,7 @@ ShellRoot {
                 id: reveal
                 anchors.fill: parent
                 visible: root.phase === "transition"
-                settling: root.quitting
-                name: root.transitionName
-                expectedMs: root.transitionMs
+                expectedMs: root.usualMs
                 startedAt: root.switchT0
                 stageState: root.stageState
                 stageOrder: root.stageOrder

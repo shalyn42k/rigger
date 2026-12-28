@@ -118,7 +118,7 @@ Save it and run `hyprctl reload`. [More about your own keys](docs/rigs.md#your-o
 | Key or command | What it does |
 | :--- | :--- |
 | `SUPER + SHIFT + D` | Pick a rig, press Enter |
-| `SUPER + SHIFT + B` | Settings: keybinds, rigs, transitions, health |
+| `SUPER + SHIFT + B` | Settings: keybinds, rigs, health |
 | `rigger doctor` | Says what is wrong, if anything |
 | `rigger uninstall` | Puts your own `~/.config/hypr` back, as it was before rigger |
 
@@ -144,7 +144,7 @@ and serpantinum were switched again.
 ## More
 
 [Rigs in detail](docs/rigs.md) ·
-[Transitions, colours, logos](docs/looks.md) ·
+[Colours, logos](docs/looks.md) ·
 [Telling rigger what a rig needs](docs/requires.md) ·
 [Keys, settings window, commands](docs/commands.md) ·
 [Uninstalling](docs/uninstall.md) ·
