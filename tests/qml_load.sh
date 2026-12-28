@@ -106,6 +106,17 @@ else
     bad "XDG_CONFIG_HOME: what ran: $ran" "$(printf '%s\n' "$out" | strip | tail -5)"
 fi
 
+rm -f "$tmp"/ran-*
+printf 'alpha\tlua\t\t\t\t1\t\t\t\n' > "$tmp/scanned"
+sed -i 's|property var b: Tokens.c|&; onAChanged: console.log("RIGS " + a.map(r => r.name))|' "$tmp/xdg/shell.qml"
+out="$(RIGGER_SCAN="$tmp/scanned" XDG_CONFIG_HOME="$away" timeout 30 "$QS" -p "$tmp/xdg" 2>&1)"
+ran="$(cd "$tmp" && echo ran-*)"
+if [[ "$ran" == "ran-rig-active-" && "$out" == *"RIGS alpha"* ]]; then
+    ok "a list of rigs made beforehand is read, and not made again"
+else
+    bad "RIGGER_SCAN: what ran: $ran" "$(printf '%s\n' "$out" | strip | tail -5)"
+fi
+
 if ! command -v python3 >/dev/null; then
     echo "  skip  python3 not found, the palette fixtures were not made — this is NOT a pass"
     exit $failed

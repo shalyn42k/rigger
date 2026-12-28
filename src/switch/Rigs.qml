@@ -18,7 +18,8 @@ Singleton {
     }
 
     Process {
-        command: [root.bin + "rigger", "scan"]
+        command: ["sh", "-c", 'i=0; while [ -n "$1" ] && [ ! -e "$1" ] && [ $i -lt 200 ]; do sleep 0.01; i=$((i+1)); done; cat "$1" 2>/dev/null || exec "$2" scan',
+                  "sh", Quickshell.env("RIGGER_SCAN") || "", root.bin + "rigger"]
         running: true
         stdout: StdioCollector { onStreamFinished: root.parseScan(this.text) }
     }
