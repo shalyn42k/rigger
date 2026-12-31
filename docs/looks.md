@@ -1,6 +1,6 @@
 # Colours, logos
 
-<!-- Checked against the code at 0.7.4. -->
+<!-- Checked against the code at 0.7.5. -->
 
 [Back to the README](../README.md)
 

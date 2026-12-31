@@ -1,6 +1,6 @@
 # Tested on
 
-<!-- Checked against the code at 0.7.4. -->
+<!-- Checked against the code at 0.7.5. -->
 
 [Back to the README](../README.md)
 
@@ -30,6 +30,12 @@ a clean Arch, updating from 0.7.2 and uninstalling. The other rigs were not repe
 In the virtual machine, with rigs that have no shell of their own: installing on a clean
 Arch, logging in, switching, updating from 0.7.3 and uninstalling, and opening the switcher
 and the settings by their keys while `contract.conf` couldn't be read.
+
+**On 0.7.5 before its release, in the virtual machine:** the original serpantinum (the
+package from its own repository, not its installer) and end-4 (`./setup install-deps`),
+each on a clean system: adding, the panel on the screen, switching there and back twice,
+uninstalling. The later fix to how a rig's needs are judged was tried there by switching
+from end-4 to a rig with such a need and back.
 
 **How long a switch takes.** Ten switches between caelestia and serpantinum on the laptop,
 27 December 2026, rigger 0.7.2: 3.0 to 4.0 seconds until the switcher began to fade out.
