@@ -37,6 +37,9 @@ each on a clean system: adding, the panel on the screen, switching there and bac
 uninstalling. The later fix to how a rig's needs are judged was tried there by switching
 from end-4 to a rig with such a need and back.
 
+**On 0.7.5 before its release, on the laptop:** switching between caelestia, end-4 and
+serpantinum, from end-4 straight to caelestia too.
+
 **How long a switch takes.** Ten switches between caelestia and serpantinum on the laptop,
 27 December 2026, rigger 0.7.2: 3.0 to 4.0 seconds until the switcher began to fade out.
 The commands behind it were done after 1.0 to 1.5 seconds, once after 2.8.
